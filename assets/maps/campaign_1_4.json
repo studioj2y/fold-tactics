@@ -1,0 +1,106 @@
+{
+  "id": "campaign_1_4",
+  "name": "泥沼赌局",
+  "mode": "campaign",
+  "size": [14, 10],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . ~ . . . @ . T ^",
+    ". H . = = = # = = . . . f .",
+    ". . F . . T ~ % % . . T . h",
+    ". C . = . . ~ % . = = = . .",
+    ". @ . % = = # = = = . c @ .",
+    ". T % % . . ~ . % % . T . .",
+    ". . % % = = # = = % . . . .",
+    ". C . . . T ~ . . = . @ . .",
+    ". . F = . . ~ . . = = f . .",
+    "^ . . . @ . ~ . . . T . . ^"
+  ],
+  "players": [
+    { "faction": "amber", "cos": ["seven", "claudia"], "funds": 6000, "ai": null },
+    { "faction": "soot", "cos": ["cog", "cinder"], "funds": 4000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "HOV", "owner": 0, "pos": [3, 4], "hp": 100 },
+    { "type": "HOV", "owner": 0, "pos": [3, 5], "hp": 100 },
+    { "type": "SUP", "owner": 0, "pos": [2, 5], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [3, 1], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [2, 2], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [2, 7], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [9, 4], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [10, 2], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [9, 6], "hp": 100 },
+    { "type": "SCT", "owner": 1, "pos": [8, 1], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [11, 2], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [10, 7], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "1-4",
+    "objectiveSummary": "驾驭气垫坦泥沼穿插与补给续航，12 天内夺取敌方 HQ (13, 2)",
+    "parDays": 8,
+    "turnLimitDays": 12,
+    "lockLoadout": true,
+    "nextMapId": "campaign_2_1",
+    "introScript": [
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "穿过管廊就是琥珀工业湿地了，这里遍布深泥沼，重履带很难展开。"
+      },
+      {
+        "speakerCo": "seven",
+        "side": "right",
+        "text": "哈哈，正好让我的气垫艇在泥地里漂移一把！全压这局怎么看都是稳赚！"
+      },
+      {
+        "speakerCo": "claudia",
+        "side": "left",
+        "text": "别把弹药全挥霍光了，赛文——补给车跟在后头，算清油耗再冲。"
+      },
+      {
+        "speakerCo": "cog",
+        "side": "right",
+        "text": "真可惜呢，辛迪加的工坊可不欢迎赌徒，乖乖交出泥沼水道吧。",
+        "focusCoord": [6, 4]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "seven",
+        "side": "right",
+        "text": "头奖 777！绕过桥梁直接端掉对岸指挥所，这波赔率太香了！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "干得漂亮！前方山脊有三座辛迪加增幅电塔，四国主力准备汇合强攻。"
+      }
+    ],
+    "hints": [
+      {
+        "id": "1_4_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 1-4 · 泥沼赌局",
+        "body": "涡轮气垫坦（HOV）进入河流与泥沼仅消耗 1 移动力，能直接绕开桥梁硬控直插敌后！",
+        "focusCoord": [3, 4]
+      },
+      {
+        "id": "1_4_sup",
+        "trigger": "unit_selected",
+        "speakerCo": "claudia",
+        "title": "补给车后勤与赛文波动",
+        "body": "气垫坦弹药偏少，每回合开始停在补给车（SUP）相邻 6 格可免费补满油弹；赛文主将期间伤害浮动扩大至 -8~+18。",
+        "focusCoord": [2, 5]
+      },
+      {
+        "id": "1_4_day3",
+        "trigger": "day_3",
+        "speakerCo": "seven",
+        "title": "豪赌号出击",
+        "body": "第 3 天己方 HQ (1, 1) 可免费派出赛文「豪赌号」，若幸运骰掷出 7 以上还会追加 +25% 暴击！",
+        "focusCoord": [1, 1]
+      }
+    ]
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "id": "campaign_1_2",
+  "name": "空中旋翼",
+  "mode": "campaign",
+  "size": [14, 10],
+  "weather": "acid_rain",
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . ~ . . . @ . ^ .",
+    ". . . T . R ~ . . . . T . .",
+    ". = = A = = ~ = = = . f h .",
+    ". = . T . . ~ . . = . . c .",
+    ". = . . % = D = = = . T . .",
+    ". . = . % . ~ . . ^ . . . .",
+    ". . = . . . ~ . . = = . . .",
+    ". H F = = = # = = = A . T .",
+    ". C . . . . ~ . R . . . @ .",
+    ". . ^ . T . ~ . . T ^ . . ."
+  ],
+  "players": [
+    { "faction": "azure", "cos": ["celine", "noah"], "funds": 7000, "ai": null },
+    { "faction": "soot", "cos": ["cog", "cinder"], "funds": 4000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "GUN", "owner": 0, "pos": [2, 6], "hp": 100 },
+    { "type": "FLK", "owner": 0, "pos": [3, 7], "hp": 100 },
+    { "type": "HOV", "owner": 0, "pos": [4, 5], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [2, 3], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [3, 8], "hp": 100 },
+    { "type": "GUN", "owner": 1, "pos": [10, 3], "hp": 100 },
+    { "type": "GUN", "owner": 1, "pos": [9, 5], "hp": 100 },
+    { "type": "FLK", "owner": 1, "pos": [10, 2], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [8, 4], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [9, 7], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [10, 6], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "1-2",
+    "objectiveSummary": "酸雨迷雾下抢占空港，防空反制敌炮艇并夺取 HQ (12, 2)",
+    "parDays": 9,
+    "turnLimitDays": 14,
+    "lockLoadout": true,
+    "nextMapId": "campaign_1_3",
+    "introScript": [
+      {
+        "speakerCo": "celine",
+        "side": "right",
+        "text": "空中全是腐蚀酸雨，空港也被辛迪加抢占了！赶紧夺回停机坪拉起制空权！"
+      },
+      {
+        "speakerCo": "noah",
+        "side": "right",
+        "text": "呵呵，论天气可没人能压过我。风势紧张时记得把老夫换上主席席。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "酸雨会加倍消耗空军燃料，同时别忘了在桥头森林埋伏高射炮防空反制！",
+        "focusCoord": [3, 2]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "celine",
+        "side": "right",
+        "text": "云端航线安全了！侦察机发现辛迪加在边境砌了一整堵黄铜管线城墙。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "琥珀财团的克劳迪娅小姐决定赞助军费，准备联手布雷兹队长炸开那道管廊！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "1_2_start",
+        "trigger": "match_start",
+        "speakerCo": "celine",
+        "title": "简报 1-2 · 空中旋翼",
+        "body": "河谷降下腐蚀酸雨并触发战争迷雾！抢占空港 (3, 2) 可生产与整补炮艇，同时用对空防空战车在森林与桥头伏击敌军旋翼机。",
+        "focusCoord": [3, 2]
+      },
+      {
+        "id": "1_2_noah",
+        "trigger": "day_2",
+        "speakerCo": "noah",
+        "title": "酸雨油耗与换席时机",
+        "body": "酸雨会加倍消耗空军燃油，但我的座驾与全军在天气下享有专属机动与免耗补正！合适时可点击主/副将「换席」接管战线。",
+        "focusCoord": [2, 6]
+      }
+    ]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "id": "campaign_2_2",
+  "name": "双重轰鸣",
+  "mode": "campaign",
+  "size": [16, 12],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . . W . . @ . . T ^ .",
+    ". H . = = = . W . . = = = . f .",
+    ". . F . . = . S = = = . . . . h",
+    ". C . = T = . W . . . = . c . .",
+    ". . . = . ^ % W . T . = . @ . .",
+    ". @ . = = = . S = = = = . . . .",
+    ". T . % . . T W . . % . = . f .",
+    ". . F . = = = W = = . . = . . .",
+    ". . . . = . . S = = = = . c . .",
+    ". C . T = . . W . . . ^ . . @ .",
+    ". . @ . = = . W . T . . . . . .",
+    "^ . . . . . T W . . . @ . T ^ ."
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze", "dolly"], "funds": 8000, "ai": null },
+    { "faction": "soot", "cos": ["cinder", "zero"], "funds": 6000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "WLK", "owner": 0, "pos": [5, 5], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [5, 2], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [5, 7], "hp": 100 },
+    { "type": "HOV", "owner": 0, "pos": [4, 6], "hp": 100 },
+    { "type": "HOW", "owner": 0, "pos": [4, 2], "hp": 100 },
+    { "type": "EXO", "owner": 0, "pos": [4, 4], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [3, 3], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [3, 8], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [9, 2], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [9, 8], "hp": 100 },
+    { "type": "KAT", "owner": 1, "pos": [11, 5], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [10, 3], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [9, 5], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [10, 7], "hp": 100 },
+    { "type": "FLK", "owner": 1, "pos": [11, 2], "hp": 100 },
+    { "type": "EXO", "owner": 1, "pos": [8, 4], "hp": 100 },
+    { "type": "EXO", "owner": 1, "pos": [8, 9], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "2-2",
+    "objectiveSummary": "集结主副双座驾并发动「双重轰鸣」，12 天内击穿要塞夺取 HQ (14, 2)",
+    "parDays": 8,
+    "turnLimitDays": 12,
+    "lockLoadout": true,
+    "nextMapId": "campaign_2_3",
+    "introScript": [
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "整整三道管线阀门堵在前面，零号总裁和灰烬男爵还缩在重甲后面！"
+      },
+      {
+        "speakerCo": "dolly",
+        "side": "left",
+        "text": "放心！我的天元螺旋号敲管线接缝双倍伤害，还能带大家翻山钻泥地！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "right",
+        "text": "本关是「双重轰鸣」演练重点：等第 5 天主副两台座驾同时在场且能量攒满 6★，就能连打两轮破防！",
+        "focusCoord": [7, 5]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "dolly",
+        "side": "left",
+        "text": "轰穿啦！热血钻头合击一开，铜墙铁壁也像薄脆饼干一样！"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "不对，零号总裁居然在总部前方部署了那台「末日巨像」……联合司令部有危险！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "right",
+        "text": "没关系，这一战我也一起上阵！备好「白羽传令号」，我们直接迎战零号总裁！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "2_2_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 2-2 · 双重轰鸣",
+        "body": "本关要塞纵深厚且有多处管线接缝 (7,2)/(7,5)/(7,8)。积极交火为布雷兹与多莉同时积攒 6★ SCOP 能量！",
+        "focusCoord": [7, 5]
+      },
+      {
+        "id": "2_2_tag",
+        "trigger": "day_3",
+        "speakerCo": "blaze",
+        "title": "主副双座驾与 Tag Power",
+        "body": "第 3 天起可派出主将赤铁男爵，第 5 天再派出副将天元螺旋号！当两台座驾均在场且满星时，底角会亮起「双重轰鸣」连动必杀！",
+        "focusCoord": [1, 1]
+      }
+    ]
+  }
+}

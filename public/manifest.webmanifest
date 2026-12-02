@@ -1,0 +1,10 @@
+{
+  "name": "折页战记",
+  "short_name": "Foldout",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#E8DAC3",
+  "theme_color": "#C85652",
+  "icons": []
+}

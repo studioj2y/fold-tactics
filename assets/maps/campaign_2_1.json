@@ -1,0 +1,101 @@
+{
+  "id": "campaign_2_1",
+  "name": "电塔争锋",
+  "mode": "campaign",
+  "size": [16, 10],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . . . . . @ . . . T ^",
+    ". H . = A = = . T . . = = . f .",
+    ". . F . . . = R ~ . . = . . . h",
+    ". C . = . T . ~ # = = . . c . .",
+    ". . . = . . . ~ . . . = . @ . .",
+    ". @ . = = # = R = = . = . . . .",
+    ". . . = . . . ~ . . . = . . f .",
+    ". C . = . T . ~ # = = . . . c .",
+    ". . F . . . = R ~ . A = . . . .",
+    "^ . . . @ . . . . . @ . . . T ^"
+  ],
+  "players": [
+    { "faction": "verdant", "cos": ["hilda", "celine"], "funds": 7000, "ai": null },
+    { "faction": "soot", "cos": ["cinder", "cog"], "funds": 5000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "HOW", "owner": 0, "pos": [4, 2], "hp": 100 },
+    { "type": "HOW", "owner": 0, "pos": [4, 7], "hp": 100 },
+    { "type": "GUN", "owner": 0, "pos": [3, 1], "hp": 100 },
+    { "type": "HOV", "owner": 0, "pos": [5, 5], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [5, 2], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [5, 1], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [5, 8], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [10, 4], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [11, 3], "hp": 100 },
+    { "type": "KAT", "owner": 1, "pos": [12, 5], "hp": 100 },
+    { "type": "FLK", "owner": 1, "pos": [11, 6], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [9, 7], "hp": 100 },
+    { "type": "GUN", "owner": 1, "pos": [11, 8], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [9, 2], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [9, 8], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "2-1",
+    "objectiveSummary": "争夺中线 3 座增幅电塔并灵活换席，14 天内夺取敌方 HQ (15, 2)",
+    "parDays": 9,
+    "turnLimitDays": 14,
+    "lockLoadout": true,
+    "nextMapId": "campaign_2_2",
+    "introScript": [
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "中线河谷立着三座无线电增幅电塔！每夺下一座，全军攻击力都会额外提升 +10%。",
+        "focusCoord": [7, 5]
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "right",
+        "text": "炮群已校准河对岸坐标。但如果需要空中抢点，我可以随时让赛琳接手指挥。"
+      },
+      {
+        "speakerCo": "celine",
+        "side": "left",
+        "text": "苍隼与气垫编队随时待命——电塔和空港交给我，你安心洗地吧！"
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "hilda",
+        "side": "right",
+        "text": "电塔频道截获了陌生的冰冷信号……对方的演算中心正在接管防线。"
+      },
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "text": "四国联军的推进速度仍在误差之内。下一道防线，你们的胜率只有 0.03%。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "那是辛迪加的「零号总裁」！大家稳住，绯红前锋队准备用双重轰鸣强行破阵。"
+      }
+    ],
+    "hints": [
+      {
+        "id": "2_1_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 2-1 · 电塔争锋",
+        "body": "优先用步兵抢占中线三座增幅电塔 (7,2)/(7,5)/(7,8)，每座为全军提供 +10% 攻击且不可让给辛迪加！",
+        "focusCoord": [7, 5]
+      },
+      {
+        "id": "2_1_swap",
+        "trigger": "day_2",
+        "speakerCo": "celine",
+        "title": "回合前主副「换席」",
+        "body": "每回合行动前可点击右下角「换席」：炮兵交火由希尔达（远程+20%攻+1射程）压阵，空军气垫突击则换我当主席！",
+        "focusCoord": [3, 1]
+      }
+    ]
+  }
+}

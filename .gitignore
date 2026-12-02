@@ -1,0 +1,29 @@
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+qa/screenshots/*.png
+!qa/screenshots/.gitkeep
+assets/vox_generated/*.vox
+*.log
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local agent scratch / build artifacts
+.superpowers/
+coverage/
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

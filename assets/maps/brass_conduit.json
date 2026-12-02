@@ -1,0 +1,24 @@
+{
+  "id": "brass_conduit",
+  "name": "黄铜管廊",
+  "mode": "skirmish",
+  "size": [14, 10],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . @ . . ~ . . . @ T . ^",
+    ". H F = = = # = = . . @ T .",
+    ". C . = . T ~ . . % % = . .",
+    ". . ^ = . . W . . . = & . R",
+    ". T . @ = = S W . T = . . .",
+    ". . . = T . W S = = @ . T .",
+    "R . & = . . . W . . = ^ . .",
+    ". . = % % . . ~ T . = . c .",
+    ". T @ . . = = # = = = f h .",
+    "^ . T @ . . . ~ . . @ . T ^"
+  ],
+  "players": [
+    { "faction": "amber", "cos": ["claudia", "seven"], "funds": 0, "ai": null },
+    { "faction": "verdant", "cos": ["hilda", "robin"], "funds": 1000, "ai": "dionysus_v1" }
+  ],
+  "units": []
+}

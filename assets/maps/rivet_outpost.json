@@ -1,0 +1,26 @@
+{
+  "id": "rivet_outpost",
+  "name": "铆钉前哨",
+  "mode": "skirmish",
+  "size": [10, 8],
+  "rows": [
+    ". . . ^ T ~ . @ T ^",
+    "H F = = = # = T ^ .",
+    "C . . . T ~ % % . @",
+    ". . @ . ~ ~ ^ % . R",
+    "R . % ^ ~ ~ . @ . .",
+    "@ . % % ~ T . . . c",
+    ". ^ T = # = = = f h",
+    "^ T @ . ~ T ^ . . ."
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze", "dolly"], "funds": 0, "ai": null },
+    { "faction": "azure", "cos": ["noah", "celine"], "funds": 1000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "LT", "owner": 0, "pos": [2, 1], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [1, 3], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [7, 6], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [8, 4], "hp": 100 }
+  ]
+}

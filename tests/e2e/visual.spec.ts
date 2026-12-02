@@ -1,0 +1,1238 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
+
+declare global {
+  interface Window {
+    __IRONSTACK_FRAMES__?: number;
+    __IRONSTACK_PROJECT__?: (gx: number, gy: number, yLayers?: number) => { x: number; y: number };
+  }
+}
+
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'qa/screenshots');
+
+interface ImageMetrics {
+  readonly width: number;
+  readonly height: number;
+  readonly distinctColors: number;
+  readonly nonBgRatio: number;
+  readonly crimsonCount: number;
+}
+
+function analyzePng(buffer: Buffer): ImageMetrics {
+  const png = PNG.sync.read(buffer);
+  const { width, height, data } = png;
+  const totalPixels = width * height;
+  const colors = new Set<number>();
+  let nonBgCount = 0;
+  let crimsonCount = 0;
+
+  // 纸艺工作室暖橡木底色 #E8DAC3 => (232, 218, 195)
+  const bgR = 232;
+  const bgG = 218;
+  const bgB = 195;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] ?? 0;
+    const g = data[i + 1] ?? 0;
+    const b = data[i + 2] ?? 0;
+
+    colors.add((r << 16) | (g << 8) | b);
+
+    if (
+      Math.abs(r - bgR) > 10 ||
+      Math.abs(g - bgG) > 10 ||
+      Math.abs(b - bgB) > 10
+    ) {
+      nonBgCount++;
+    }
+
+    // 绯红阵营陶土卡纸 (#C85652 / #9B3B37 / #B8342A)
+    if (r > 155 && g < 115 && b < 110) {
+      crimsonCount++;
+    }
+  }
+
+  return {
+    width,
+    height,
+    distinctColors: colors.size,
+    nonBgRatio: nonBgCount / totalPixels,
+    crimsonCount
+  };
+}
+
+function trackPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => {
+    errors.push(`pageerror: ${err.message}`);
+  });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      errors.push(`console.error: ${msg.text()}`);
+    }
+  });
+  return errors;
+}
+
+async function waitForFrames(page: Page, minFrames = 10, timeout = 45000): Promise<void> {
+  await page.waitForFunction(
+    (target) => (window.__IRONSTACK_FRAMES__ ?? 0) >= target,
+    minFrames,
+    { timeout }
+  );
+}
+
+async function waitForMoreFrames(page: Page, deltaFrames = 12, timeout = 45000): Promise<void> {
+  const cur = await page.evaluate(() => window.__IRONSTACK_FRAMES__ ?? 0);
+  await waitForFrames(page, cur + deltaFrames, timeout);
+}
+
+async function projectTile(page: Page, gx: number, gy: number, yLayers = 4): Promise<{ x: number; y: number }> {
+  return page.evaluate(
+    ([tx, ty, yl]) => window.__IRONSTACK_PROJECT__?.(tx, ty, yl) ?? { x: 0, y: 0 },
+    [gx, gy, yLayers] as const
+  );
+}
+
+async function dismissTurnBannerIfVisible(page: Page): Promise<void> {
+  const backdrop = page.getByTestId('turn-pause-backdrop');
+  if (await backdrop.isVisible().catch(() => false)) {
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-testid="turn-pause-backdrop"]')?.click();
+    });
+    await expect(backdrop).toBeHidden();
+  }
+}
+
+test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
+  test.beforeAll(() => {
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  });
+
+  test.beforeEach(() => {
+    // Headless SwiftShader 渲染全分辨率 Normal/Depth + GTAO + Outlines 耗时较长，放宽单测超时避免误超时
+    test.setTimeout(180_000);
+  });
+
+  test('desktop-1280x720-diorama', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?view=diorama');
+    await waitForFrames(page, 10);
+
+    await expect(page).toHaveTitle('折页战记 · Foldout Tactics');
+    await expect(page.locator('.journal-strip')).toContainText('FOLDOUT');
+    await expect(page.locator('.journal-strip')).toContainText('折页战记 · 纸艺立体书陈列');
+
+    const filePath = path.join(SCREENSHOT_DIR, 'desktop-1280x720-diorama.png');
+    const buffer = await page.screenshot({ path: filePath });
+    const metrics = analyzePng(buffer);
+    console.log('desktop-1280x720-diorama:', JSON.stringify(metrics));
+
+    expect(errors).toEqual([]);
+    expect(metrics.distinctColors).toBeGreaterThanOrEqual(48);
+    expect(metrics.nonBgRatio).toBeGreaterThanOrEqual(0.15);
+    expect(metrics.crimsonCount).toBeGreaterThanOrEqual(20);
+  });
+
+  test('desktop-1280x720-g0-3d-spike', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?view=diorama&g0cam=1');
+    await waitForFrames(page, 10);
+
+    const filePath = path.join(SCREENSHOT_DIR, 'g0_3d_spike_cam.png');
+    const buffer = await page.screenshot({ path: filePath });
+    const metrics = analyzePng(buffer);
+    console.log('g0_3d_spike_cam:', JSON.stringify(metrics));
+
+    expect(errors).toEqual([]);
+    expect(metrics.distinctColors).toBeGreaterThanOrEqual(48);
+    expect(metrics.nonBgRatio).toBeGreaterThanOrEqual(0.15);
+    expect(metrics.crimsonCount).toBeGreaterThanOrEqual(20);
+  });
+
+  test('desktop-1280x720-g2-hex-macro-3x-tanks', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 3x 近距微距特写 A：重坦/轻坦/步兵 + 3mm倒角砖缝 + 和纸移动片 + 3D路径箭
+    await page.goto('/?view=diorama&zoom=3&panx=-1.65&panz=1.15');
+    await waitForFrames(page, 8, 30000);
+    const tanksBuf = await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'g2_hex_macro_3x_tanks.png')
+    });
+    const tanksMetrics = analyzePng(tanksBuf);
+    console.log('g2_hex_macro_3x_tanks:', JSON.stringify(tanksMetrics));
+    expect(tanksMetrics.distinctColors).toBeGreaterThanOrEqual(96);
+    expect(tanksMetrics.crimsonCount).toBeGreaterThanOrEqual(40);
+
+    // 验证 [微距镜头] 开关实时切换无报错
+    const macroBtn = page.getByTestId('macro-post-btn');
+    await expect(macroBtn).toBeVisible();
+    await macroBtn.click();
+    await page.waitForTimeout(120);
+    await macroBtn.click();
+    await page.waitForTimeout(120);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('desktop-1280x720-g2-hex-macro-3x-bridge', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 3x 近距微距特写 B：下沉水彩河床 + 3D 象牙拱桥 + 东岸火炮/防空/红虚线 ZOC
+    await page.goto('/?view=diorama&zoom=3&panx=0.35&panz=0.35');
+    await waitForFrames(page, 8, 30000);
+    const bridgeBuf = await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'g2_hex_macro_3x_river_bridge.png')
+    });
+    const bridgeMetrics = analyzePng(bridgeBuf);
+    console.log('g2_hex_macro_3x_river_bridge:', JSON.stringify(bridgeMetrics));
+    expect(bridgeMetrics.distinctColors).toBeGreaterThanOrEqual(96);
+    expect(bridgeMetrics.nonBgRatio).toBeGreaterThanOrEqual(0.4);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('desktop-1280x720-g2-hex-macro-3x-mountain-forest', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 3x 近距微距特写 C：蓝灰连绵群山 + 山地驻守步兵 + 4 格连片大型森林
+    await page.goto('/?view=diorama&zoom=3&panx=-2.25&panz=-1.45');
+    await waitForFrames(page, 6, 30000);
+    const mtnBuf = await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'g2_hex_macro_3x_mountain_forest.png')
+    });
+    const mtnMetrics = analyzePng(mtnBuf);
+    console.log('g2_hex_macro_3x_mountain_forest:', JSON.stringify(mtnMetrics));
+    expect(mtnMetrics.distinctColors).toBeGreaterThanOrEqual(96);
+    expect(mtnMetrics.nonBgRatio).toBeGreaterThanOrEqual(0.4);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('desktop-1280x720-peek-yaw8', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?view=diorama');
+    await waitForFrames(page, 10);
+
+    await page.keyboard.press('e');
+    await page.waitForTimeout(700);
+    await expect(page.locator('.yaw-readout')).toHaveText('8°');
+
+    const filePath = path.join(SCREENSHOT_DIR, 'desktop-1280x720-peek-yaw8.png');
+    const buffer = await page.screenshot({ path: filePath });
+    const metrics = analyzePng(buffer);
+    console.log('desktop-1280x720-peek-yaw8:', JSON.stringify(metrics));
+
+    expect(errors).toEqual([]);
+    expect(metrics.distinctColors).toBeGreaterThanOrEqual(48);
+    expect(metrics.nonBgRatio).toBeGreaterThanOrEqual(0.15);
+    expect(metrics.crimsonCount).toBeGreaterThanOrEqual(20);
+  });
+
+  test('desktop-1280x720-pitch58', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?view=diorama');
+    await waitForFrames(page, 10);
+
+    await page.keyboard.press('v');
+    await page.waitForTimeout(700);
+    await expect(page.getByRole('button', { name: '切换视角俯角' })).toContainText('58°');
+
+    const filePath = path.join(SCREENSHOT_DIR, 'desktop-1280x720-pitch58.png');
+    const buffer = await page.screenshot({ path: filePath });
+    const metrics = analyzePng(buffer);
+    console.log('desktop-1280x720-pitch58:', JSON.stringify(metrics));
+
+    expect(errors).toEqual([]);
+    expect(metrics.distinctColors).toBeGreaterThanOrEqual(48);
+    expect(metrics.nonBgRatio).toBeGreaterThanOrEqual(0.15);
+    expect(metrics.crimsonCount).toBeGreaterThanOrEqual(20);
+  });
+
+  test('mobile-landscape-844x390', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/?view=diorama');
+    await waitForFrames(page, 10);
+
+    await expect(page.locator('.portrait-guard')).toBeHidden();
+
+    const filePath = path.join(SCREENSHOT_DIR, 'mobile-landscape-844x390.png');
+    const buffer = await page.screenshot({ path: filePath });
+    const metrics = analyzePng(buffer);
+    console.log('mobile-landscape-844x390:', JSON.stringify(metrics));
+
+    expect(errors).toEqual([]);
+    expect(metrics.distinctColors).toBeGreaterThanOrEqual(48);
+    expect(metrics.nonBgRatio).toBeGreaterThanOrEqual(0.15);
+    expect(metrics.crimsonCount).toBeGreaterThanOrEqual(20);
+  });
+
+  test('mobile-portrait-390x844', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await waitForFrames(page, 10);
+
+    await expect(page.locator('.portrait-guard')).toBeVisible();
+    await expect(page.locator('.match-hud')).toBeHidden();
+
+    const filePath = path.join(SCREENSHOT_DIR, 'mobile-portrait-390x844.png');
+    await page.screenshot({ path: filePath });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('desktop-1280x720-catalog', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?view=catalog');
+    await waitForFrames(page, 10);
+
+    const filePath = path.join(SCREENSHOT_DIR, 'desktop-1280x720-catalog.png');
+    const buffer = await page.screenshot({ path: filePath });
+    const metrics = analyzePng(buffer);
+    console.log('desktop-1280x720-catalog:', JSON.stringify(metrics));
+
+    expect(errors).toEqual([]);
+    expect(metrics.distinctColors).toBeGreaterThanOrEqual(48);
+    expect(metrics.nonBgRatio).toBeGreaterThanOrEqual(0.15);
+    expect(metrics.crimsonCount).toBeGreaterThanOrEqual(20);
+  });
+
+  test('m1-skirmish-desktop-1280x720', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost&autostart=1');
+    await waitForFrames(page, 10);
+
+    await expect(page.getByTestId('funds-readout')).toHaveText('3,000G');
+
+    // 选择 P0 LT (2,1) 并移动至 (5,1) 跨河铁桥待机，确认信息栏准确显示 轻型巡洋坦 + 控制区 ZOC 印章
+    const ltPt = await projectTile(page, 2, 1, 6);
+    await page.mouse.click(ltPt.x, ltPt.y);
+    await waitForFrames(page, 14);
+    await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦');
+    await expect(page.getByTestId('zoc-badge')).toHaveText('控制区 ZOC');
+
+    const destPt = await projectTile(page, 5, 1, 12);
+    await page.mouse.click(destPt.x, destPt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible();
+    await page.getByTestId('action-wait-btn').click();
+    await expect(page.getByTestId('action-menu')).toBeHidden();
+
+    // 选择 P0 INF (1,3) 验证 无控制区 印章，并移动到中立城 (2,3) 弹出 [占领]/[待机] 菜单后截图
+    const infPt = await projectTile(page, 1, 3, 5);
+    await page.mouse.click(infPt.x, infPt.y);
+    await expect(page.getByTestId('info-card')).toContainText('突击步兵');
+    await expect(page.getByTestId('zoc-badge')).toHaveText('无控制区');
+
+    const cityPt = await projectTile(page, 2, 3, 3);
+    await page.mouse.click(cityPt.x, cityPt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible();
+    await page.waitForTimeout(200);
+    await waitForFrames(page, 18);
+
+    const shotPath = path.join(SCREENSHOT_DIR, 'm1-skirmish-desktop-1280x720.png');
+    await page.screenshot({ path: shotPath });
+
+    await page.locator('.action-btn.is-capture').click();
+    await expect(page.getByTestId('action-menu')).toBeHidden();
+
+    // 验证设定抽屉内 [微距镜头] 开关在实机对战中可用
+    await page.getByTestId('settings-btn').click();
+    const matchMacroBtn = page.getByTestId('match-macro-btn');
+    await expect(matchMacroBtn).toBeVisible();
+    await matchMacroBtn.click();
+    await matchMacroBtn.click();
+    await page.getByTestId('settings-btn').click();
+
+    // 己方铸造厂 (1,1) 仍空置且资金 3,000G >= 1,000G：不会抢先自动结束，手动点一次需二次确认
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId('funds-readout')).toHaveText('3,000G');
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+
+    // 点击己方空置铸造厂 (1,1) 打开征用单（含 2D 印刷缩略图）并生产 INF (-1,000G -> 2,000G)
+    const factoryPt = await projectTile(page, 1, 1, 4);
+    await page.mouse.click(factoryPt.x, factoryPt.y);
+    await expect(page.getByTestId('build-modal')).toBeVisible();
+    await expect(page.locator('.build-thumb').first()).toBeVisible();
+    await page.getByTestId('build-unit-INF').click();
+    await expect(page.getByTestId('funds-readout')).toHaveText('2,000G');
+
+    // 本回合单位与生产建筑均已穷尽：~0.48s 后自动切换至 P1 蔚蓝同盟 4,000G
+    await expect(page.getByTestId('funds-readout')).toHaveText('4,000G');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m1-skirmish-mobile-844x390', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/?map=rivet_outpost&autostart=1');
+    await waitForFrames(page, 10);
+
+    // 验证顶栏与底角情报卡互不重叠、缩放/俯角按钮在 <960px 时收纳入抽屉、且卡片都在视口内
+    await expect(page.locator('.match-top-right .desktop-only-tab')).toHaveCount(2);
+    await expect(page.locator('.match-top-right .desktop-only-tab').first()).toBeHidden();
+
+    const topLeft = await page.locator('.match-top-left').boundingBox();
+    const topRight = await page.locator('.match-top-right').boundingBox();
+    const infoCard = await page.getByTestId('info-card').boundingBox();
+    expect(topLeft).not.toBeNull();
+    expect(topRight).not.toBeNull();
+    expect(infoCard).not.toBeNull();
+    expect(topLeft!.x + topLeft!.width).toBeLessThan(topRight!.x);
+    expect(infoCard!.y).toBeGreaterThan(topLeft!.y + topLeft!.height);
+    expect(infoCard!.y + infoCard!.height).toBeLessThanOrEqual(390);
+
+    // 记录 1× 全景下单格像素跨度，校验自动结束与战术自动推镜开关都在且不溢出 844×390
+    const idleA = await projectTile(page, 1, 3, 2);
+    const idleB = await projectTile(page, 2, 3, 2);
+    const spanIdlePx = Math.hypot(idleB.x - idleA.x, idleB.y - idleA.y);
+
+    await page.getByTestId('settings-btn').click();
+    await expect(page.getByTestId('settings-drawer')).toBeVisible();
+    await expect(page.getByTestId('audio-mute-btn')).toHaveText('音效开');
+    await page.getByTestId('audio-mute-btn').click();
+    await expect(page.getByTestId('audio-mute-btn')).toHaveText('静音');
+    await page.getByTestId('audio-mute-btn').click();
+    await expect(page.getByTestId('audio-mute-btn')).toHaveText('音效开');
+    await expect(page.getByTestId('auto-end-turn-btn')).toHaveText('开启');
+    await expect(page.getByTestId('auto-focus-btn')).toHaveText('推镜开');
+    await expect(page.getByTestId('opponent-mode-btn')).toHaveText('热座');
+    const drawerBox = await page.getByTestId('settings-drawer').boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(drawerBox!.y + drawerBox!.height).toBeLessThanOrEqual(390);
+    await page.getByTestId('scheme-quick-btn').click();
+
+    // 点选 INF (1,3)：移动端平滑推近至 1.55×–1.80× 并居中行动包络
+    const infPt = await projectTile(page, 1, 3, 5);
+    await page.mouse.click(infPt.x, infPt.y);
+    await expect(page.getByTestId('info-card')).toContainText('突击步兵');
+    await waitForMoreFrames(page, 12);
+
+    const zoomA = await projectTile(page, 1, 3, 2);
+    const zoomB = await projectTile(page, 2, 3, 2);
+    const spanZoomedPx = Math.hypot(zoomB.x - zoomA.x, zoomB.y - zoomA.y);
+    expect(spanZoomedPx).toBeGreaterThan(spanIdlePx * 1.25);
+
+    const shotPath = path.join(SCREENSHOT_DIR, 'm1-skirmish-mobile-844x390.png');
+    await page.screenshot({ path: shotPath });
+
+    // 执行待机移动至 (1,4)：由于己方 LT 与铸造厂仍有可操作空间，方案 B 保持近景锁存不回退
+    const targetPt = await projectTile(page, 1, 4, 2);
+    await page.mouse.click(targetPt.x, targetPt.y);
+    await expect(page.getByTestId('action-menu')).toBeHidden();
+    await waitForMoreFrames(page, 8);
+
+    const latchA = await projectTile(page, 1, 3, 2);
+    const latchB = await projectTile(page, 2, 3, 2);
+    const spanLatchedPx = Math.hypot(latchB.x - latchA.x, latchB.y - latchA.y);
+    expect(spanLatchedPx).toBeGreaterThan(spanIdlePx * 1.25);
+
+    // 轻点空白平地 (3,3) 取消操作：平滑退回 1× 全景视野
+    const emptyPt = await projectTile(page, 3, 3, 2);
+    await page.mouse.click(emptyPt.x, emptyPt.y);
+    await waitForMoreFrames(page, 14);
+
+    const resetA = await projectTile(page, 1, 3, 2);
+    const resetB = await projectTile(page, 2, 3, 2);
+    const spanResetPx = Math.hypot(resetB.x - resetA.x, resetB.y - resetA.y);
+    expect(Math.abs(spanResetPx - spanIdlePx)).toBeLessThan(3);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('back-row-behind-building-selection', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost&autostart=1');
+    await waitForFrames(page, 10);
+
+    // 将 P0 LT (2,1) 移动至铸造厂 (1,1) 正后方的平地 (1,0) 并待机
+    const ltStart = await projectTile(page, 2, 1, 8);
+    await page.mouse.click(ltStart.x, ltStart.y);
+    await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦');
+
+    const behindFactory = await projectTile(page, 1, 0, 2);
+    await page.mouse.click(behindFactory.x, behindFactory.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible();
+    await page.getByTestId('action-wait-btn').click();
+
+    // 跳过 P0 Day 1 剩余行动，再跳过 P1 Day 1 推进至 P0 Day 2
+    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('funds-readout')).toHaveText('4,000G');
+    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.locator('.day-text')).toHaveText('Day 2');
+    await dismissTurnBannerIfVisible(page);
+
+    // 等待 Cardstock Peek 52% 渐隐与 Day 2 自动聚焦滑行、待机呼吸稳定
+    await page.waitForTimeout(450);
+    await waitForMoreFrames(page, 18, 45000);
+
+    // 直接点击被 Factory (1,1) 上屋顶遮挡的 LT (1,0) 中上立牌区域：必须命中后排轻坦而非前方工厂造兵弹窗
+    const occludedUpperTorso = await projectTile(page, 1, 0, 12);
+    await page.mouse.click(occludedUpperTorso.x, occludedUpperTorso.y);
+    await waitForFrames(page, 20);
+
+    await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦');
+    await expect(page.getByTestId('build-modal')).toBeHidden();
+
+    const shotPath = path.join(SCREENSHOT_DIR, 'back-row-behind-building-selection.png');
+    await page.screenshot({ path: shotPath });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('mode-switch-match-diorama-match', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost&autostart=1');
+    await waitForFrames(page, 10);
+
+    // match -> catalog -> diorama
+    await page.getByTestId('settings-btn').click();
+    await page.getByRole('button', { name: '纸艺图鉴' }).click();
+    await page.getByRole('button', { name: '立体书' }).click();
+    await waitForFrames(page, 6, 30000);
+    await expect(page.getByTestId('macro-post-btn')).toBeVisible();
+
+    // diorama -> match：必须完整清理 MacroPostPipeline 并重建对战棋盘与交互
+    await page.getByRole('button', { name: '返回对战' }).click();
+    await waitForFrames(page, 6);
+    const ltPt = await projectTile(page, 2, 1, 6);
+    await page.mouse.click(ltPt.x, ltPt.y);
+    await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦');
+    expect(errors).toEqual([]);
+  });
+
+  test('ai-turn-autofocus-and-skip', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('launcher-modal')).toContainText('FOLDOUT');
+    await expect(page.getByTestId('launcher-modal')).toContainText('折页战记 · 战地沙盘手册');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-foldout-1280x720.png') });
+    await expect(page.getByTestId('launcher-mode-ai')).toHaveClass(/is-active/);
+    await page.getByTestId('start-rivet_outpost').click();
+    await waitForFrames(page, 10);
+
+    await expect(page.getByTestId('funds-readout')).toHaveText('3,000G');
+
+    // Day 1 结束回合 -> AI 开播，立即验证横幅出现与「跳过」一键结算推进至 Day 2
+    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').click();
+    if (await page.getByTestId('ai-skip-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('ai-skip-btn').dispatchEvent('click').catch(() => {});
+    }
+    await expect(page.getByTestId('ai-turn-banner')).toBeHidden();
+    await expect(page.locator('.day-text')).toHaveText('Day 2');
+    await expect(page.getByTestId('funds-readout')).toHaveText('6,000G');
+
+    // Day 2 结束回合 -> 切换 2.5× 加速等待 AI 自动跟焦打完并切回 Day 3
+    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').click();
+    if (await page.getByTestId('ai-speed-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('ai-speed-btn').dispatchEvent('click').catch(() => {});
+    }
+    await expect(page.locator('.day-text')).toHaveText('Day 3');
+    await expect(page.getByTestId('ai-turn-banner')).toBeHidden();
+    await waitForMoreFrames(page, 10);
+
+    const shotPath = path.join(SCREENSHOT_DIR, 'ai-skirmish-day2-1280x720.png');
+    await page.screenshot({ path: shotPath });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m2a-commander-hangar-deploy-and-swap', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('launcher-co-picker')).toBeVisible();
+
+    // 选择罗宾（主）与希尔达（副），切换热座模式后开始对局
+    await page.getByTestId('pick-co-robin').click();
+    await page.getByTestId('pick-co-hilda').click();
+    await page.getByTestId('launcher-mode-hotseat').click();
+    await page.getByTestId('start-rivet_outpost').click();
+    await waitForFrames(page, 6);
+    await dismissTurnBannerIfVisible(page);
+
+    // Day 1: 可在行动前切换一次主副席（罗宾 <-> 希尔达），切换后本回合禁用换席按钮
+    await expect(page.getByTestId('swap-co-btn')).toBeEnabled();
+    await expect(page.getByTestId('info-card')).toContainText('主 罗宾');
+    await page.getByTestId('swap-co-btn').click();
+    await expect(page.getByTestId('info-card')).toContainText('主 希尔达');
+    await expect(page.getByTestId('swap-co-btn')).toBeDisabled();
+
+    // Day 1 此时 HQ 尚未解锁（Day 3 解锁）
+    const hqPt = await projectTile(page, 0, 1, 4);
+    await page.mouse.click(hqPt.x, hqPt.y);
+    await expect(page.getByTestId('hq-modal')).toBeVisible();
+    await expect(page.getByTestId('deploy-co-hilda')).toBeDisabled();
+    await expect(page.getByTestId('deploy-co-hilda')).toContainText('Day 3 解锁');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('hq-modal')).toBeHidden();
+
+    // 推进至 Day 3 Player 0（Day 1 P0->P1->Day 2 P0->P1->Day 3 P0）
+    for (let i = 0; i < 4; i++) {
+      await page.getByTestId('end-turn-btn').click();
+      await page.getByTestId('end-turn-btn').click();
+    }
+    await expect(page.locator('.day-text')).toHaveText('Day 3');
+    await dismissTurnBannerIfVisible(page);
+    await expect(page.getByTestId('swap-co-btn')).toBeEnabled();
+
+    // Day 3 点击 HQ (0,1) 打开机库整备单并免费出击希尔达（天穹之耳 HOW）
+    const hqPtDay3 = await projectTile(page, 0, 1, 4);
+    await page.mouse.click(hqPtDay3.x, hqPtDay3.y);
+    await expect(page.getByTestId('hq-modal')).toBeVisible();
+    await expect(page.getByTestId('deploy-co-hilda')).toBeEnabled();
+    await expect(page.getByTestId('deploy-co-hilda')).toContainText('免费出击 (0G)');
+    await page.getByTestId('deploy-co-hilda').click();
+    await expect(page.getByTestId('hq-modal')).toBeHidden();
+
+    await waitForMoreFrames(page, 4);
+    await expect(page.getByTestId('co-badge-hilda')).toBeVisible();
+    await expect(page.getByTestId('co-badge-hilda')).toContainText('主将');
+    await expect(page.getByTestId('co-d2d-status')).toHaveText('D2D 生效');
+    await expect(page.getByTestId('info-card')).toContainText('天穹之耳★');
+
+    const shotPath = path.join(SCREENSHOT_DIR, 'm2a-commander-vehicle-1280x720.png');
+    await page.screenshot({ path: shotPath });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m2b-commander-powers-tag-and-cutin', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 验证开局手册中的双重轰鸣开关与羁绊预览
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('launcher-tag-toggle')).toHaveText('双重轰鸣：开');
+    await page.getByTestId('launcher-tag-toggle').click();
+    await expect(page.getByTestId('launcher-tag-toggle')).toHaveText('双重轰鸣：关');
+    await page.getByTestId('launcher-tag-toggle').click();
+    await expect(page.getByTestId('launcher-synergy-line')).toContainText('热血钻头');
+
+    // 2. 加载含双将满能量的对局，验收 [COP / SCOP / 双重轰鸣] 印章触控热区、Gainax Cut-in 与二段雷暴天气
+    await page.goto('/?map=rivet_outpost&autostart=1&co1=blaze&co2=noah&e2e_m2b=tag');
+    await waitForFrames(page, 6);
+
+    await expect(page.locator('.day-text')).toHaveText('Day 5');
+    await expect(page.getByTestId('activate-cop-btn')).toBeVisible();
+    await expect(page.getByTestId('activate-scop-btn')).toBeVisible();
+    await expect(page.getByTestId('activate-tag-btn')).toBeVisible();
+
+    const tagBtnBox = await page.getByTestId('activate-tag-btn').boundingBox();
+    expect(tagBtnBox).not.toBeNull();
+    expect(tagBtnBox!.width).toBeGreaterThanOrEqual(43.5);
+    expect(tagBtnBox!.height).toBeGreaterThanOrEqual(43.5);
+
+    // 发动 Tag Power（双重轰鸣）：展示 Gainax 3:1 双将斜切横幅并截图
+    await page.getByTestId('activate-tag-btn').click();
+    await expect(page.getByTestId('power-cutin-banner')).toBeVisible();
+    await expect(page.getByTestId('power-cutin-banner')).toContainText('布雷兹');
+    await expect(page.getByTestId('power-cutin-banner')).toContainText('诺亚');
+    await expect(page.getByTestId('power-cutin-banner')).toContainText('燃烧吧，钢铁之魂！');
+    await expect(page.getByTestId('active-power-chip')).toHaveText('TAG R1');
+    await page.waitForTimeout(240);
+
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm2b-tag-cutin-1280x720.png') });
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="power-cutin-banner"]')?.click());
+    await expect(page.getByTestId('power-cutin-banner')).toBeHidden();
+
+    // 结束第 1 回合 -> 自动进入 Tag Turn 2（不增加 Day、诺亚接力天罚雷暴、天降纸片雨丝与冷蓝雷暴光照）
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+    await page.getByTestId('end-turn-btn').click();
+
+    await expect(page.locator('.day-text')).toHaveText('Day 5');
+    await expect(page.getByTestId('active-power-chip')).toHaveText('TAG R2');
+    await expect(page.getByTestId('weather-chip')).toHaveText('雷暴 2D');
+    await expect(page.getByTestId('power-cutin-banner')).toContainText('天罚雷暴');
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="power-cutin-banner"]')?.click());
+    await expect(page.getByTestId('power-cutin-banner')).toBeHidden();
+
+    await waitForMoreFrames(page, 5, 45000);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm2b-storm-weather-1280x720.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m3a-campaign-prologue-and-receipt', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 打开序章战役页签，确认 0-1 ~ 0-3 三关就绪并启动 0-2 铁壁防线
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await page.getByTestId('launcher-tab-campaign').click();
+    await expect(page.getByTestId('start-prologue_0_1')).toBeVisible();
+    await expect(page.getByTestId('start-prologue_0_2')).toBeVisible();
+    await expect(page.getByTestId('start-prologue_0_3')).toBeVisible();
+    await expect(page.getByTestId('campaign-rank-prologue_0_2')).toHaveText('待出击');
+
+    await page.getByTestId('start-prologue_0_2').click();
+    await waitForFrames(page, 6);
+
+    await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await page.getByTestId('story-skip-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeHidden();
+
+    await expect(page.getByTestId('objective-chip')).toHaveText('坚守 1/6D');
+    await expect(page.getByTestId('tutorial-sticky')).toContainText('简报 0-2 · 铁壁防线');
+    const dismissBox = await page.getByTestId('dismiss-hint-btn').boundingBox();
+    expect(dismissBox).not.toBeNull();
+    expect(dismissBox!.width).toBeGreaterThanOrEqual(43.5);
+    expect(dismissBox!.height).toBeGreaterThanOrEqual(43.5);
+
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3a-prologue-sticky-1280x720.png') });
+    await page.getByTestId('dismiss-hint-btn').click();
+    await expect(page.getByTestId('tutorial-sticky')).toBeHidden();
+
+    // 2. 加载第 6 天防线结算调试态 -> 结束 P1 第 6 天触发坚守胜利与 300 分 S 级热敏收据，并持久化至战役选关页签
+    await page.goto('/?map=prologue_0_2&autostart=1&e2e_m3a=win');
+    await waitForFrames(page, 6);
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+    await page.getByTestId('end-turn-btn').click();
+
+    await expect(page.getByTestId('victory-modal')).toBeVisible();
+    await expect(page.getByTestId('victory-rank-stamp')).toHaveText('S');
+    await expect(page.getByTestId('victory-score-breakdown')).toContainText('速度');
+    await expect(page.getByTestId('victory-score-breakdown')).toContainText('战力');
+    await expect(page.getByTestId('victory-score-breakdown')).toContainText('技术');
+    await expect(page.getByTestId('victory-next-mission-btn')).toContainText('0-3');
+
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3a-victory-receipt-1280x720.png') });
+    await page.getByTestId('victory-open-launcher-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('campaign-rank-prologue_0_2')).toContainText('S 级');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m3b-fog-ambush-and-hotseat-curtain', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 进入 1-1 迷雾哨站，验证迷雾标签、森林隐蔽角标与暖棕手绘侦察边线
+    await page.goto('/?map=campaign_1_1&autostart=1');
+    await waitForFrames(page, 6);
+
+    await expect(page.getByTestId('fog-chip')).toHaveText('迷雾');
+    await expect(page.getByTestId('objective-chip')).toHaveText('1-1 · 限 12D');
+    await expect(page.getByTestId('tutorial-sticky')).toContainText('简报 1-1 · 迷雾哨站');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3b-fog-outpost-1280x720.png') });
+    await page.getByTestId('dismiss-hint-btn').click();
+    await expect(page.getByTestId('tutorial-sticky')).toBeHidden();
+
+    // 点选森林格 (3, 4) 中的我方侦察车，验证森林隐蔽角标显现
+    const sctPt = await projectTile(page, 3, 4, 6);
+    await page.mouse.click(sctPt.x, sctPt.y);
+    await expect(page.getByTestId('info-card')).toContainText('轮式侦察车');
+    await expect(page.getByTestId('concealed-badge')).toHaveText('隐蔽');
+
+    // 收起第二条战术贴士并悬停桥梁 (6, 4)，验证插件 1 个体视野圈 + 探路新开雾格预标并拍图
+    const sticky = page.getByTestId('tutorial-sticky');
+    if (await sticky.isVisible()) {
+      await page.getByTestId('dismiss-hint-btn').click();
+      await expect(sticky).toBeHidden();
+    }
+    const bridgePt = await projectTile(page, 6, 4, 4);
+    await page.mouse.move(bridgePt.x, bridgePt.y);
+    await waitForMoreFrames(page, 5, 30000);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3b-fog-scout-preview-1280x720.png') });
+
+    // 点击移动至 (6, 4) 并待命，验证插件 2 揭雾翻折消散与零控制台错误
+    await page.mouse.click(bridgePt.x, bridgePt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible();
+    await page.getByTestId('action-wait-btn').click();
+    await expect(page.getByTestId('action-menu')).toBeHidden();
+    await waitForMoreFrames(page, 8, 30000);
+
+    // 2. 验证开局 [战争迷雾：开/关] 与双人热座换手保密遮罩卡
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('launcher-fog-toggle')).toHaveText('战争迷雾：关');
+    await page.getByTestId('launcher-mode-hotseat').click();
+    await page.getByTestId('launcher-fog-toggle').click();
+    await expect(page.getByTestId('launcher-fog-toggle')).toHaveText('战争迷雾：开');
+    await page.getByTestId('start-rivet_outpost').click();
+    await waitForFrames(page, 6);
+    await dismissTurnBannerIfVisible(page);
+
+    await expect(page.getByTestId('fog-chip')).toHaveText('迷雾');
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+    await page.getByTestId('end-turn-btn').click();
+
+    await expect(page.getByTestId('fog-handoff-modal')).toBeVisible();
+    await expect(page.getByTestId('fog-handoff-modal')).toContainText('蔚蓝同盟');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3b-hotseat-curtain-1280x720.png') });
+    await page.getByTestId('reveal-fog-turn-btn').click();
+    await expect(page.getByTestId('fog-handoff-modal')).toBeHidden();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m3c-airfield-conduit-and-campaign-act1', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 验证开局菜单新增两张遭遇战图「云端空港」与「黄铜管廊」，点击启动云端空港
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('start-skyline_airfield')).toBeVisible();
+    await expect(page.getByTestId('start-brass_conduit')).toBeVisible();
+
+    await page.getByTestId('start-skyline_airfield').click();
+    await waitForFrames(page, 6);
+    await expect(page.getByTestId('launcher-modal')).toBeHidden();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3c-skyline-airfield-1280x720.png') });
+
+    // 2. 启动战役 1-3「烟囱管廊」，验证常驻煤烟标签（无 1D 后缀）、迷雾标签、99HP 管线墙与手稿迷雾
+    await page.goto('/?map=campaign_1_3&autostart=1');
+    await waitForFrames(page, 6);
+
+    await expect(page.getByTestId('weather-chip')).toHaveText('煤烟');
+    await expect(page.getByTestId('fog-chip')).toHaveText('迷雾');
+    await expect(page.getByTestId('objective-chip')).toHaveText('1-3 · 限 15D');
+    await expect(page.getByTestId('tutorial-sticky')).toContainText('简报 1-3 · 烟囱管廊');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3c-campaign-smog-conduit-1280x720.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('ux-focus-capture-bar-and-move-range', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost&autostart=1');
+    await waitForFrames(page, 10);
+
+    // 1. 选定 P0 突击步兵 (1,3)，实拍青蓝水彩高对比移动范围 + 待命单位/铸造厂呼吸高光
+    const infPt = await projectTile(page, 1, 3, 5);
+    await page.mouse.click(infPt.x, infPt.y);
+    await waitForFrames(page, 6);
+    await expect(page.getByTestId('info-card')).toContainText('突击步兵');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'ux-move-range-highlight-1280x720.png') });
+
+    // 2. 进城 (2,3) 首次占领 (10/20)：核验头顶悬浮进度条
+    const cityPt = await projectTile(page, 2, 3, 3);
+    await page.mouse.click(cityPt.x, cityPt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible();
+    await page.locator('.action-btn.is-capture').click();
+    await expect(page.getByTestId('unit-capture-pill-u_2')).toContainText('10/20');
+
+    // 3. 推进至 Day 2，确认未满占领建筑与底角情报卡进度条、以及误移开时弹出「移开将清零占领 (10/20)！」拦截警告
+    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('funds-readout')).toHaveText('4,000G');
+    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.locator('.day-text')).toHaveText('Day 2');
+    await dismissTurnBannerIfVisible(page);
+    await waitForMoreFrames(page, 8, 30000);
+
+    const capInfPt = await projectTile(page, 2, 3, 5);
+    await page.mouse.click(capInfPt.x, capInfPt.y);
+    await expect(page.getByTestId('info-capture-bar')).toContainText('10/20');
+
+    const awayPt = await projectTile(page, 2, 2, 2);
+    await page.mouse.click(awayPt.x, awayPt.y);
+    await expect(page.getByTestId('abandon-capture-warning')).toContainText('10/20');
+    await expect(page.getByTestId('action-wait-btn')).toContainText('放弃占领待机');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'ux-capture-guard-1280x720.png') });
+    await page.locator('.action-menu .action-btn.is-cancel').click();
+    await expect(page.getByTestId('action-menu')).toBeHidden();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('title-screen-and-zero-button-overflow', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const collectButtonOverflows = async () =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        const buttons = document.querySelectorAll<HTMLElement>('.touch-btn');
+        for (const el of buttons) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+            out.push(`${el.textContent?.trim() ?? ''}(${el.scrollWidth}>${el.clientWidth})`);
+          }
+        }
+        return out;
+      });
+
+    // 1. 桌面 1280×720 根路径默认进入开场 Welcome Page（浅景深巡礼 + 定制 SVG 徽标 + 点击开始）
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/');
+    await waitForFrames(page, 8);
+
+    await expect(page.getByTestId('welcome-screen')).toBeVisible();
+    await expect(page.getByTestId('welcome-emblem')).toBeVisible();
+    await expect(page.getByTestId('welcome-start-prompt')).toBeVisible();
+    await expect(page.getByTestId('title-audio-btn')).toBeVisible();
+    await expect(page.getByTestId('title-campaign-btn')).toBeHidden();
+    await expect(page.getByTestId('launcher-modal')).toBeHidden();
+    expect(await collectButtonOverflows()).toEqual([]);
+
+    // 切换静音仅改变按钮文案，不退出欢迎页
+    await page.getByTestId('title-audio-btn').click();
+    await expect(page.getByTestId('title-audio-btn')).toHaveText('静音');
+    await expect(page.getByTestId('welcome-screen')).toBeVisible();
+    await page.getByTestId('title-audio-btn').click();
+    await expect(page.getByTestId('title-audio-btn')).toHaveText('音效开');
+
+    // 验证 3D 巡礼相机在持续平滑平移
+    const tourPtA = await projectTile(page, 5, 3, 4);
+    await page.waitForTimeout(360);
+    await waitForMoreFrames(page, 6, 30000);
+    const tourPtB = await projectTile(page, 5, 3, 4);
+    expect(Math.hypot(tourPtB.x - tourPtA.x, tourPtB.y - tourPtA.y)).toBeGreaterThan(1.5);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'welcome-page-1280x720.png') });
+
+    // 2. 手机横屏 844×390 Welcome Page 同样零溢出且中景视野通透
+    await page.setViewportSize({ width: 844, height: 390 });
+    await waitForFrames(page, 4, 30000);
+    await expect(page.getByTestId('welcome-screen')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+    const emblemBox = await page.getByTestId('welcome-emblem').boundingBox();
+    const promptBox = await page.getByTestId('welcome-start-prompt').boundingBox();
+    expect(emblemBox).not.toBeNull();
+    expect(promptBox).not.toBeNull();
+    expect(emblemBox!.y).toBeGreaterThanOrEqual(0);
+    expect(promptBox!.y + promptBox!.height).toBeLessThanOrEqual(390);
+    expect(promptBox!.y - (emblemBox!.y + emblemBox!.height)).toBeGreaterThanOrEqual(40);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'welcome-page-mobile-844x390.png') });
+
+    // 3. 切回桌面点击任意处翻开战记 -> 一镜拉远定格至书签主菜单
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await waitForFrames(page, 4, 30000);
+    await page.getByTestId('welcome-screen').click();
+    await expect(page.getByTestId('welcome-screen')).toBeHidden();
+    await expect(page.getByTestId('title-screen')).toContainText('折页战记');
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible();
+    await expect(page.getByTestId('title-skirmish-btn')).toBeVisible();
+    await expect(page.getByTestId('title-diorama-btn')).toBeVisible();
+    await expect(page.getByTestId('title-catalog-btn')).toBeVisible();
+    await page.waitForTimeout(750);
+    await waitForMoreFrames(page, 6, 30000);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'title-screen-1280x720.png') });
+
+    // 4. 点击「遭遇战」进入选单，验证无内部代号、零按钮文字溢出，返回首页不重复弹欢迎页
+    await page.getByTestId('title-skirmish-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('launcher-mode-ai')).toHaveText('人机对战');
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-clean-1280x720.png') });
+
+    // 5. 选单返回首页 -> 立体书展示 -> 返回首页（均直达主菜单，不再重弹 Welcome Page）
+    await page.getByTestId('launcher-home-btn').click();
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible();
+    await expect(page.getByTestId('welcome-screen')).toBeHidden();
+    await page.getByTestId('title-diorama-btn').click();
+    await waitForFrames(page, 6, 30000);
+    await expect(page.getByTestId('title-screen')).toBeHidden();
+    await page.getByRole('button', { name: '返回首页' }).click();
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible();
+    await expect(page.getByTestId('welcome-screen')).toBeHidden();
+
+    // 6. 手机横屏 844×390 下主菜单与选单同样零按钮溢出
+    await page.setViewportSize({ width: 844, height: 390 });
+    await waitForFrames(page, 4, 30000);
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'title-screen-mobile-844x390.png') });
+
+    await page.getByTestId('title-skirmish-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-mobile-844x390.png') });
+
+    // 7. 验证 ?skip_welcome=1 可直达主菜单
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?skip_welcome=1');
+    await waitForFrames(page, 6, 30000);
+    await expect(page.getByTestId('welcome-screen')).toBeHidden();
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('campaign-story-theater-and-ariel-unlock', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+
+    const collectButtonOverflows = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        const buttons = Array.from(document.querySelectorAll('button.touch-btn')) as HTMLElement[];
+        for (const el of buttons) {
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+            out.push(`${el.textContent?.trim() ?? ''}(${el.scrollWidth}>${el.clientWidth})`);
+          }
+        }
+        return out;
+      });
+
+    // 1. 遭遇战选将池默认显示锁定态「爱芮尔」，且所有 9 枚 CO 胶囊零文字溢出；战役页签包含 10 关
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    const arielLocked = page.getByTestId('pick-co-ariel');
+    await expect(arielLocked).toBeVisible();
+    await expect(arielLocked).toBeDisabled();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-ariel-locked-1280x720.png') });
+
+    await page.getByTestId('launcher-tab-campaign').click();
+    await expect(page.getByTestId('start-campaign_1_4')).toBeVisible();
+    await expect(page.getByTestId('start-campaign_2_1')).toBeVisible();
+    await expect(page.getByTestId('start-campaign_2_2')).toBeVisible();
+    await expect(page.getByTestId('start-campaign_2_3')).toBeVisible();
+
+    // 2. 启动 2-3 白羽出击 -> 验证战前折页战情剧场桌面/手机横屏与带头像教学便签
+    await page.getByTestId('start-campaign_2_3').click();
+    await waitForFrames(page, 6, 30000);
+    await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await expect(page.getByTestId('story-dialogue-text')).toContainText('末日巨像');
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-2-3-1280x720.png') });
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await waitForFrames(page, 4, 30000);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-mobile-844x390.png') });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await waitForFrames(page, 4, 30000);
+    await page.getByTestId('story-next-btn').click();
+    await expect(page.getByTestId('story-dialogue-text')).toContainText('白羽传令号');
+    await page.getByTestId('story-skip-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeHidden();
+
+    await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
+    await expect(page.getByTestId('tutorial-sticky-avatar')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'tutorial-sticky-avatar-1280x720.png') });
+
+    // 3. 写入 campaign_2_3 通关存档 -> 刷新进入遭遇战选单，爱芮尔解锁且可编入「白羽炽拳」羁绊
+    await page.evaluate(() => {
+      window.localStorage.setItem(
+        'ironstack_campaign_v1',
+        JSON.stringify({
+          campaign_2_3: { bestScore: 292, bestRank: 'S', bestDays: 9 }
+        })
+      );
+    });
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    const arielUnlocked = page.getByTestId('pick-co-ariel');
+    await expect(arielUnlocked).toBeEnabled();
+    await arielUnlocked.click();
+    await page.getByTestId('pick-co-blaze').click();
+    await expect(page.getByTestId('launcher-synergy-line')).toContainText('白羽炽拳 +20%');
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-ariel-unlocked-1280x720.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('fhd-1920x1080-ui-and-portraits-scale', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+
+    const collectButtonOverflows = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        const buttons = Array.from(document.querySelectorAll('button.touch-btn')) as HTMLElement[];
+        for (const el of buttons) {
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+            out.push(`${el.textContent?.trim() ?? ''}(${el.scrollWidth}>${el.clientWidth})`);
+          }
+        }
+        return out;
+      });
+
+    // 1. FHD 首页 Welcome Page：超大徽标与提示字标比例协调
+    await page.goto('/');
+    await waitForFrames(page, 6, 30000);
+    await expect(page.getByTestId('welcome-screen')).toBeVisible();
+    const emblemBox = await page.getByTestId('welcome-emblem').boundingBox();
+    expect(emblemBox).not.toBeNull();
+    expect(emblemBox!.width).toBeGreaterThanOrEqual(920);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-welcome.png') });
+
+    // 2. FHD 遭遇战选将面板：双栏摊开手册 + 放大主副将及 9 将半身头像框
+    await page.getByTestId('welcome-screen').click();
+    await expect(page.getByTestId('title-skirmish-btn')).toBeVisible();
+    await page.getByTestId('title-skirmish-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    const slotAvatarBox = await page.locator('.launcher-slot-avatar-frame').first().boundingBox();
+    const gridAvatarBox = await page.locator('.launcher-co-avatar-frame').first().boundingBox();
+    expect(slotAvatarBox).not.toBeNull();
+    expect(gridAvatarBox).not.toBeNull();
+    expect(slotAvatarBox!.width).toBeGreaterThanOrEqual(64);
+    expect(gridAvatarBox!.width).toBeGreaterThanOrEqual(48);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-launcher.png') });
+
+    // 3. FHD 战役 2-3 折页战情剧场：放大双角色立绘卡与对白框
+    await page.getByTestId('launcher-tab-campaign').click();
+    await page.getByTestId('start-campaign_2_3').click();
+    await waitForFrames(page, 6, 30000);
+    await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await page.waitForTimeout(300);
+    const theaterPortraitBox = await page.locator('.story-portrait-slot.is-speaking').boundingBox();
+    expect(theaterPortraitBox).not.toBeNull();
+    expect(theaterPortraitBox!.width).toBeGreaterThanOrEqual(240);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-story-theater.png') });
+
+    // 4. FHD 对局 HUD：教学便签头像与底角拍立得 CO 肖像同步放大
+    await page.getByTestId('story-skip-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeHidden();
+    await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
+    const stickyAvatarBox = await page.locator('.tutorial-sticky-avatar-frame').boundingBox();
+    const polaroidBox = await page.locator('.polaroid-photo').first().boundingBox();
+    expect(stickyAvatarBox).not.toBeNull();
+    expect(polaroidBox).not.toBeNull();
+    expect(stickyAvatarBox!.width).toBeGreaterThanOrEqual(90);
+    expect(polaroidBox!.width).toBeGreaterThanOrEqual(105);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-match-hud.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('fhd-1920x1080-tag-cutin', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+
+    // FHD Gainax 3:1 双重轰鸣必杀横幅
+    await page.goto('/?map=rivet_outpost&autostart=1&unlock_all=1&co1=blaze&co2=ariel&e2e_m2b=tag');
+    await waitForFrames(page, 6, 30000);
+    await page.getByTestId('activate-tag-btn').click();
+    await expect(page.getByTestId('power-cutin-banner')).toBeVisible();
+    const cutinStripBox = await page.locator('.cutin-strip').boundingBox();
+    expect(cutinStripBox).not.toBeNull();
+    expect(cutinStripBox!.height).toBeGreaterThanOrEqual(250);
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-cutin.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('ux-turn-banner-ready-locator-and-elite-markers', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    const collectButtonOverflows = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const issues: string[] = [];
+        for (const el of document.querySelectorAll('button, .building-ready-pill, .unit-pip')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          if (el.scrollWidth - el.clientWidth > 2) {
+            issues.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
+          }
+          if (el.scrollHeight - el.clientHeight > 2) {
+            issues.push(`V(${el.textContent?.trim()}:${el.scrollHeight}>${el.clientHeight})`);
+          }
+        }
+        return issues;
+      });
+
+    // 1. 待命定位器（Tab 循环定位未行动单位 / 可征用建筑）+ 精英单位徽标（末日巨像）
+    await page.goto('/?map=campaign_2_3&autostart=1&ai=1');
+    await waitForFrames(page, 4, 30_000);
+    if (await page.getByTestId('tutorial-sticky').isVisible()) {
+      await page.getByTestId('dismiss-hint-btn').click();
+    }
+    const readyBtn = page.getByTestId('next-ready-btn');
+    await expect(readyBtn).toBeVisible();
+    await expect(readyBtn).toContainText('待命');
+    await expect(readyBtn).toHaveClass(/faction-border-azure/);
+    await expect(page.locator('.unit-pip.is-ready-pip.faction-azure').first()).toBeVisible();
+    await expect(page.locator('.building-ready-pill').first()).toBeVisible();
+    await expect(page.locator('[data-testid^="elite-badge-"]').first()).toContainText('精英');
+    const firstInfo = await page.getByTestId('info-card').innerText();
+    await page.keyboard.press('Tab');
+    await waitForFrames(page, 4);
+    const secondInfo = await page.getByTestId('info-card').innerText();
+    expect(secondInfo).not.toEqual(firstInfo);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'ready-and-elite-markers-1280x720.png') });
+
+    // 2. 回合切换折页横幅：结束回合进入敌方回合时游戏暂停（AI 不提前出手）& 延长动效展示 & 点击遮罩恢复推进至 Day 2
+    await page.getByTestId('end-turn-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+    await page.getByTestId('end-turn-btn').click();
+    const toast = page.getByTestId('turn-toast');
+    const backdrop = page.getByTestId('turn-pause-backdrop');
+    await expect(toast).toContainText('煤烟辛迪加 行动', { timeout: 10_000 });
+    await expect(backdrop).toBeVisible();
+    await page.waitForTimeout(850);
+    const toastMeta = await toast.evaluate((el) => ({
+      bannerAttr: el.getAttribute('data-turn-banner'),
+      text: el.textContent ?? '',
+      pointerEvents: window.getComputedStyle(el).pointerEvents
+    }));
+    expect(toastMeta.bannerAttr).toBe('true');
+    expect(toastMeta.text).toContain('第 1 回合');
+    expect(toastMeta.text).toContain('煤烟辛迪加 行动');
+    expect(toastMeta.pointerEvents).toBe('auto');
+    await waitForMoreFrames(page, 2);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'turn-transition-banner-1280x720.png') });
+
+    await dismissTurnBannerIfVisible(page);
+    if (await page.getByTestId('ai-skip-btn').isVisible()) {
+      await page.getByTestId('ai-skip-btn').click();
+    }
+    await expect(toast).toContainText('第 2 回合', { timeout: 15_000 });
+    await expect(toast).toContainText('蔚蓝同盟 行动');
+
+    expect(errors).toEqual([]);
+  });
+});

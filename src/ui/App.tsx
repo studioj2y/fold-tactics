@@ -1,0 +1,2410 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { pickNextAiCommand } from '../ai';
+import { SoundBank, mapAttackToCue, mapMoveTypeToCue } from '../audio';
+import {
+  applyCommand,
+  computeBuildingVisionCoords,
+  computeEnemyZocKeys,
+  computeNewlyRevealedFogCoords,
+  computeUnitVisionCoords,
+  computeVisionState,
+  coordKey,
+  createInitialStateFromMap,
+  doesUnitIgnoreZoc,
+  evaluateMatchScore,
+  findOwnedHqPos,
+  getBoardAuraHexes,
+  getEffectiveUnitMove,
+  getHexNeighbors,
+  getUnitAt,
+  hasRemainingPlayerActions,
+  hexDistance,
+  isEffectiveFogActive,
+  maskStateForViewer,
+  sameCoord,
+  unitExertsZoc
+} from '../core';
+import type {
+  CampaignHintSpec,
+  CoId,
+  Command,
+  Coord,
+  DomainEvent,
+  GameState,
+  MapSpec,
+  UnitTypeId
+} from '../core/types';
+import { CO_DEFS, PLAYABLE_CO_IDS } from '../data/cos';
+import { BUILTIN_MAPS, CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
+import {
+  hasForceUnlockParam,
+  isCoUnlocked,
+  loadCampaignProgress,
+  recordMissionVictory,
+  type CampaignProgressMap
+} from './campaignProgress';
+import { TERRAIN_DEFS } from '../data/terrain';
+import { UNIT_DEFS } from '../data/units';
+import { attachInputListeners } from '../input';
+import { hexToWorld } from '../render/hexGeometry';
+import { PAPER_PALETTE } from '../render/palette';
+import {
+  SceneRenderer,
+  computeCameraDistance,
+  type CameraPitch,
+  type IntegerZoom,
+  type MatchRenderOverlay,
+  type SceneViewMode
+} from '../render/SceneRenderer';
+import {
+  DEFAULT_AUTO_FOCUS_POLICY,
+  buildTacticalFocusKey,
+  computeAiCommandFocus,
+  computeDesktopActionFocusPan,
+  computeTacticalFocusTarget,
+  findNextActionableFocusCoord,
+  isNarrowTacticalViewport,
+  listActionableTargets,
+  stepTacticalFocusLatch
+} from '../render/tacticalFocus';
+import {
+  findBestQuickAttack,
+  handleInteraction,
+  initialUiSelectionState,
+  type ControlScheme,
+  type InteractionEvent,
+  type UiMenuAction,
+  type UiSelectionState
+} from './interaction';
+import { MatchHud, type OpponentMode } from './MatchHud';
+import type { CutInBannerPayload } from './PowerCutInBanner';
+import type { TurnBannerPayload } from './TurnTransitionBanner';
+import { StampIcon } from './StampIcons';
+import { StoryTheaterModal } from './StoryTheaterModal';
+import { TitleScreen } from './TitleScreen';
+import { computeUiScale } from './uiScale';
+
+declare global {
+  interface Window {
+    __IRONSTACK_PROJECT__?: (gx: number, gy: number, yLayers?: number) => { x: number; y: number };
+  }
+}
+
+const FACTION_LABELS: Record<'crimson' | 'azure' | 'amber' | 'verdant' | 'soot', string> = {
+  crimson: '绯红联邦',
+  azure: '蔚蓝同盟',
+  amber: '琥珀共和',
+  verdant: '苍翠议会',
+  soot: '煤烟辛迪加'
+};
+
+function readInitialViewMode(): SceneViewMode {
+  const view = new URLSearchParams(window.location.search).get('view');
+  if (view === 'catalog') return 'catalog';
+  if (view === 'diorama') return 'diorama';
+  return 'match';
+}
+
+function readInitialMapId(): string {
+  const mapParam = new URLSearchParams(window.location.search).get('map');
+  if (mapParam && BUILTIN_MAPS.some((m) => m.id === mapParam)) {
+    return mapParam;
+  }
+  return 'rivet_outpost';
+}
+
+function readAutostart(): boolean {
+  return new URLSearchParams(window.location.search).get('autostart') === '1';
+}
+
+function shouldStartOnTitle(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  if (readInitialViewMode() !== 'match') return false;
+  if (readAutostart()) return false;
+  if (params.has('map')) return false;
+  return true;
+}
+
+function readSkipWelcome(): boolean {
+  return new URLSearchParams(window.location.search).get('skip_welcome') === '1';
+}
+
+function readInitialTagEnabled(): boolean {
+  return new URLSearchParams(window.location.search).get('tag') !== '0';
+}
+
+function readInitialFogEnabled(): boolean {
+  return new URLSearchParams(window.location.search).get('fog') === '1';
+}
+
+function readInitialCos(
+  progress: CampaignProgressMap = loadCampaignProgress(),
+  forceUnlockAll: boolean = hasForceUnlockParam()
+): readonly [CoId, CoId] {
+  const params = new URLSearchParams(window.location.search);
+  const c1 = params.get('co1') as CoId | null;
+  const c2 = params.get('co2') as CoId | null;
+  const p1: CoId = c1 && isCoUnlocked(c1, progress, forceUnlockAll) ? c1 : 'blaze';
+  let p2: CoId = c2 && isCoUnlocked(c2, progress, forceUnlockAll) ? c2 : 'dolly';
+  if (p2 === p1) {
+    p2 = PLAYABLE_CO_IDS.find((id) => id !== p1) ?? 'dolly';
+  }
+  return [p1, p2];
+}
+
+function buildMapSpecWithPlayerCos(
+  base: MapSpec,
+  cos: readonly [CoId, CoId] | null,
+  tagEnabled: boolean,
+  fogEnabled?: boolean
+): MapSpec {
+  const isLockedCampaign = base.mode === 'campaign' && base.campaign?.lockLoadout !== false;
+  const withTag: MapSpec = isLockedCampaign
+    ? base
+    : { ...base, tagEnabled, ...(fogEnabled !== undefined ? { fogEnabled } : {}) };
+  if (!cos) {
+    return withTag;
+  }
+  const [primary, secondary] = cos;
+  return {
+    ...withTag,
+    players: base.players.map((p, idx) =>
+      idx === 0
+        ? {
+            ...p,
+            faction: CO_DEFS[primary].faction,
+            cos: [primary, secondary]
+          }
+        : p
+    )
+  };
+}
+
+function findSpawnTileForCo(state: GameState, coId: CoId, preferCoord?: Coord | null): Coord {
+  const def = UNIT_DEFS[CO_DEFS[coId].vehicleBenchmark];
+  const isPassable = (c: Coord): boolean => {
+    if (getUnitAt(state, c)) return false;
+    const tile = state.tiles[c.y]?.[c.x];
+    return Boolean(tile && TERRAIN_DEFS[tile.terrain].moveCost[def.moveType] !== null);
+  };
+  if (preferCoord && isPassable(preferCoord)) {
+    return preferCoord;
+  }
+  for (let y = 0; y < state.height; y++) {
+    for (let x = 0; x < state.width; x++) {
+      const c = { x, y };
+      if (isPassable(c)) return c;
+    }
+  }
+  return { x: 0, y: 0 };
+}
+
+function createInitialAppState(): GameState {
+  const base = getBuiltinMap(readInitialMapId());
+  const params = new URLSearchParams(window.location.search);
+  const hasCoParam = params.has('co1') || params.has('co2');
+  const tagEnabled = readInitialTagEnabled();
+  const fogEnabled = params.get('fog') === '1' ? true : undefined;
+  const state = createInitialStateFromMap(
+    buildMapSpecWithPlayerCos(base, hasCoParam ? readInitialCos() : null, tagEnabled, fogEnabled),
+    20261124
+  );
+
+  // 仅当显式携带 E2E 调试参数时直接预置双将满能现场，默认开局流程零改动
+  if (readAutostart() && params.get('e2e_m2b') === 'tag') {
+    const p0 = state.players[0]!;
+    const pri = p0.primaryCo;
+    const sec = p0.secondaryCo ?? 'dolly';
+    const hq = findOwnedHqPos(state, 0);
+    const priPos = findSpawnTileForCo(state, pri, hq);
+    const priDef = UNIT_DEFS[CO_DEFS[pri].vehicleBenchmark];
+    let nextSeq = state.nextUnitSeq;
+    const priUnit = {
+      id: `u_${nextSeq++}`,
+      type: priDef.id,
+      owner: 0,
+      pos: priPos,
+      hp: 100,
+      fuel: priDef.maxFuel,
+      ammo: priDef.maxAmmo,
+      acted: false,
+      isCoVehicle: pri,
+      cargoIds: [],
+      loadedInId: null
+    };
+    const withPri: GameState = { ...state, units: [...state.units, priUnit], nextUnitSeq: nextSeq };
+    const secPos = findSpawnTileForCo(withPri, sec, { x: Math.min(state.width - 1, priPos.x + 1), y: priPos.y + 1 });
+    const secDef = UNIT_DEFS[CO_DEFS[sec].vehicleBenchmark];
+    const secUnit = {
+      id: `u_${nextSeq++}`,
+      type: secDef.id,
+      owner: 0,
+      pos: secPos,
+      hp: 100,
+      fuel: secDef.maxFuel,
+      ammo: secDef.maxAmmo,
+      acted: false,
+      isCoVehicle: sec,
+      cargoIds: [],
+      loadedInId: null
+    };
+    return {
+      ...withPri,
+      day: 5,
+      units: [...withPri.units, secUnit],
+      nextUnitSeq: nextSeq,
+      players: withPri.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              freeSortiesUsed: 2,
+              coDeployedOnce: { ...p.coDeployedOnce, [pri]: true, [sec]: true },
+              energy: {
+                ...p.energy,
+                [pri]: CO_DEFS[pri].scopStars,
+                [sec]: CO_DEFS[sec].scopStars
+              }
+            }
+          : p
+      )
+    };
+  }
+
+  if (readAutostart() && params.get('e2e_m3a') === 'win') {
+    return {
+      ...state,
+      day: state.campaign?.surviveDays ?? 6,
+      activePlayer: 1
+    };
+  }
+
+  return state;
+}
+
+function readInitialOpponentMode(): OpponentMode {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('ai') === '1') return 'ai';
+  if (params.get('ai') === '0') return 'hotseat';
+  if (params.get('autostart') === '1') return 'hotseat';
+  return 'ai';
+}
+
+function isAiActiveTurn(state: GameState, mode: OpponentMode): boolean {
+  if (mode !== 'ai' || state.winner !== null || state.activePlayer === 0) {
+    return false;
+  }
+  const active = state.players[state.activePlayer];
+  return Boolean(active?.ai ?? true);
+}
+
+function computeValidPickTargetKeys(
+  state: GameState,
+  uiState: UiSelectionState,
+  scheme: ControlScheme
+): ReadonlySet<string> | undefined {
+  if (uiState.mode === 'action_menu') {
+    return new Set(uiState.actions.attackTargets.map(coordKey));
+  }
+  if (uiState.mode === 'unit_selected') {
+    const keys = new Set<string>(uiState.reachable.keys());
+    for (const c of uiState.staticAttackTargets) {
+      keys.add(coordKey(c));
+    }
+    if (uiState.hoverPreview) {
+      keys.add(coordKey(uiState.hoverPreview.target));
+    }
+    if (scheme === 'quick') {
+      const attacker = state.units.find((u) => u.id === uiState.unitId);
+      if (attacker) {
+        for (const u of state.units) {
+          if (u.loadedInId || u.owner === attacker.owner || u.type !== 'GUN') continue;
+          const k = coordKey(u.pos);
+          if (!keys.has(k) && findBestQuickAttack(state, uiState.unitId, uiState.reachable, u.pos)) {
+            keys.add(k);
+          }
+        }
+      }
+    }
+    return keys;
+  }
+  if (uiState.mode === 'aiming') {
+    return new Set(uiState.actions.attackTargets.map(coordKey));
+  }
+  if (uiState.mode === 'quick_aim_confirm') {
+    return new Set([coordKey(uiState.target)]);
+  }
+  if (uiState.mode === 'drop_select') {
+    return new Set(uiState.dropTargets.map((d) => coordKey(d.dropPos)));
+  }
+  return undefined;
+}
+
+function computeYawFromPath(
+  path: readonly Coord[],
+  cols: number,
+  rows: number
+): number | undefined {
+  if (path.length >= 2) {
+    const a = path[path.length - 2]!;
+    const b = path[path.length - 1]!;
+    const aw = hexToWorld(a.x, a.y, cols, rows);
+    const bw = hexToWorld(b.x, b.y, cols, rows);
+    return Math.atan2(bw.wx - aw.wx, bw.wz - aw.wz);
+  }
+  return undefined;
+}
+
+function computeYawBetween(from: Coord, to: Coord, cols: number, rows: number): number | undefined {
+  const fw = hexToWorld(from.x, from.y, cols, rows);
+  const tw = hexToWorld(to.x, to.y, cols, rows);
+  const dx = tw.wx - fw.wx;
+  const dz = tw.wz - fw.wz;
+  return Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : undefined;
+}
+
+function computeVisibleZocCoords(
+  state: GameState,
+  uiState: UiSelectionState,
+  hoveredCoord: Coord | null
+): Coord[] {
+  if (uiState.mode === 'unit_selected') {
+    const unit = state.units.find((u) => u.id === uiState.unitId && !u.loadedInId);
+    if (!unit || doesUnitIgnoreZoc(state, unit)) {
+      return [];
+    }
+    const maxDist = getEffectiveUnitMove(state, unit) + 2;
+    const keys = computeEnemyZocKeys(state, unit.owner);
+    const out: Coord[] = [];
+    for (const k of keys) {
+      const [xs, ys] = k.split(',');
+      const c: Coord = { x: Number(xs), y: Number(ys) };
+      if (hexDistance(unit.pos, c) <= maxDist) {
+        out.push(c);
+      }
+    }
+    return out;
+  }
+
+  if (uiState.mode === 'idle' && hoveredCoord) {
+    const u = getUnitAt(state, hoveredCoord);
+    if (u && unitExertsZoc(u)) {
+      return getHexNeighbors(u.pos, state.width, state.height);
+    }
+  }
+  return [];
+}
+
+function computeOverlay(
+  state: GameState,
+  uiState: UiSelectionState,
+  hoveredCoord: Coord | null,
+  cursorCoord: Coord | null,
+  vision: { readonly fogActive: boolean; readonly visibleTileKeys: ReadonlySet<string> },
+  hideAllForHandoff: boolean,
+  precomputedFogCoords?: readonly Coord[],
+  precomputedAuraHexes?: ReadonlyArray<{ readonly coord: Coord; readonly colorHex: string }>
+): MatchRenderOverlay {
+  let reachableCoords: readonly Coord[] = [];
+  let attackableCoords: readonly Coord[] = [];
+  let pathCoords: readonly Coord[] = [];
+  let pendingUnitOverride: MatchRenderOverlay['pendingUnitOverride'] = null;
+  const fogCoords =
+    precomputedFogCoords ??
+    (() => {
+      const out: Coord[] = [];
+      if (hideAllForHandoff || vision.fogActive) {
+        for (let y = 0; y < state.height; y++) {
+          for (let x = 0; x < state.width; x++) {
+            if (hideAllForHandoff || !vision.visibleTileKeys.has(`${x},${y}`)) {
+              out.push({ x, y });
+            }
+          }
+        }
+      }
+      return out;
+    })();
+  const zocCoords = computeVisibleZocCoords(state, uiState, hoveredCoord);
+  const auraHexes =
+    precomputedAuraHexes ??
+    getBoardAuraHexes(state).map((a) => ({
+      coord: a.coord,
+      colorHex: a.coId === 'noah' ? PAPER_PALETTE.riverLine : PAPER_PALETTE.factions.soot[1]
+    }));
+
+  if (uiState.mode === 'unit_selected') {
+    reachableCoords = [...uiState.reachable.values()].map((r) => r.pos);
+    attackableCoords = uiState.staticAttackTargets;
+
+    if (uiState.hoverPreview) {
+      attackableCoords = [uiState.hoverPreview.target];
+      pathCoords = uiState.hoverPreview.path;
+    } else if (hoveredCoord) {
+      const hoverReach = uiState.reachable.get(coordKey(hoveredCoord));
+      if (hoverReach) {
+        pathCoords = hoverReach.path;
+      }
+    }
+  } else if (uiState.mode === 'action_menu' || uiState.mode === 'aiming') {
+    attackableCoords = uiState.actions.attackTargets;
+    pathCoords = uiState.path;
+    const hullYaw = computeYawFromPath(uiState.path, state.width, state.height);
+    const turretYaw =
+      uiState.mode === 'aiming' && uiState.previewTarget
+        ? computeYawBetween(uiState.dest, uiState.previewTarget, state.width, state.height) ?? hullYaw
+        : hullYaw;
+    pendingUnitOverride = { unitId: uiState.unitId, pos: uiState.dest, hullYaw, turretYaw };
+  } else if (uiState.mode === 'quick_aim_confirm') {
+    attackableCoords = [uiState.target];
+    pathCoords = uiState.path;
+    const hullYaw = computeYawFromPath(uiState.path, state.width, state.height);
+    const turretYaw =
+      computeYawBetween(uiState.dest, uiState.target, state.width, state.height) ?? hullYaw;
+    pendingUnitOverride = {
+      unitId: uiState.unitId,
+      pos: uiState.dest,
+      hullYaw,
+      turretYaw
+    };
+  } else if (uiState.mode === 'drop_select') {
+    attackableCoords = uiState.dropTargets.map((d) => d.dropPos);
+    pathCoords = uiState.path;
+    const hullYaw = computeYawFromPath(uiState.path, state.width, state.height);
+    pendingUnitOverride = {
+      unitId: uiState.unitId,
+      pos: uiState.dest,
+      hullYaw,
+      turretYaw: hullYaw
+    };
+  }
+
+  let visionRingCoords: readonly Coord[] = [];
+  let visionPreviewFogCoords: readonly Coord[] = [];
+  if (vision.fogActive && !hideAllForHandoff) {
+    if (
+      uiState.mode === 'unit_selected' ||
+      uiState.mode === 'action_menu' ||
+      uiState.mode === 'aiming' ||
+      uiState.mode === 'quick_aim_confirm' ||
+      uiState.mode === 'drop_select'
+    ) {
+      const activeUnit = state.units.find((u) => u.id === uiState.unitId && !u.loadedInId);
+      if (activeUnit && activeUnit.owner === state.activePlayer) {
+        const previewDest =
+          uiState.mode === 'unit_selected'
+            ? pathCoords.length >= 2
+              ? pathCoords[pathCoords.length - 1]!
+              : null
+            : uiState.dest;
+        if (previewDest && (previewDest.x !== activeUnit.pos.x || previewDest.y !== activeUnit.pos.y)) {
+          visionRingCoords = computeUnitVisionCoords(state, activeUnit, previewDest);
+          visionPreviewFogCoords = computeNewlyRevealedFogCoords(
+            visionRingCoords,
+            vision.visibleTileKeys
+          );
+        } else {
+          visionRingCoords = computeUnitVisionCoords(state, activeUnit);
+        }
+      }
+    } else if (uiState.mode === 'idle' && hoveredCoord) {
+      const hoveredUnit = getUnitAt(state, hoveredCoord);
+      if (hoveredUnit && hoveredUnit.owner === state.activePlayer) {
+        visionRingCoords = computeUnitVisionCoords(state, hoveredUnit);
+      } else if (!hoveredUnit) {
+        const hoveredTile = state.tiles[hoveredCoord.y]?.[hoveredCoord.x];
+        if (
+          hoveredTile &&
+          hoveredTile.owner === state.activePlayer &&
+          hoveredTile.terrain === 'com_tower'
+        ) {
+          visionRingCoords = computeBuildingVisionCoords(state, hoveredCoord);
+        }
+      }
+    }
+  }
+
+  return {
+    reachableCoords,
+    attackableCoords,
+    zocCoords,
+    pathCoords,
+    auraHexes,
+    fogCoords,
+    visionRingCoords,
+    visionPreviewFogCoords,
+    cursorCoord: hoveredCoord ?? cursorCoord,
+    pendingUnitOverride
+  };
+}
+
+export function App() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<SceneRenderer | null>(null);
+
+  const [viewMode, setViewMode] = useState<SceneViewMode>(readInitialViewMode);
+  const [mapId, setMapId] = useState<string>(readInitialMapId);
+  const [campaignProgress, setCampaignProgress] = useState<CampaignProgressMap>(() =>
+    loadCampaignProgress()
+  );
+  const [forceUnlockAllCos] = useState<boolean>(hasForceUnlockParam);
+  const [selectedCos, setSelectedCos] = useState<readonly [CoId, CoId]>(() =>
+    readInitialCos(loadCampaignProgress(), hasForceUnlockParam())
+  );
+  const [coPickSlot, setCoPickSlot] = useState<'primary' | 'secondary'>('primary');
+  const [tagEnabled, setTagEnabled] = useState<boolean>(readInitialTagEnabled);
+  const [fogEnabled, setFogEnabled] = useState<boolean>(readInitialFogEnabled);
+  const [hotseatHandoffOpen, setHotseatHandoffOpen] = useState<boolean>(false);
+  const [ambushToastText, setAmbushToastText] = useState<string | null>(null);
+  const [cutInBanner, setCutInBanner] = useState<CutInBannerPayload | null>(null);
+  const [storyStage, setStoryStage] = useState<'intro' | 'outro' | null>(null);
+  const [storyLineIndex, setStoryLineIndex] = useState<number>(0);
+  const [justUnlockedAriel, setJustUnlockedAriel] = useState<boolean>(false);
+  const [launcherTab, setLauncherTab] = useState<'skirmish' | 'campaign'>(() =>
+    getBuiltinMap(readInitialMapId()).mode === 'campaign' ? 'campaign' : 'skirmish'
+  );
+  const [activeHint, setActiveHint] = useState<CampaignHintSpec | null>(null);
+  const [matchState, setMatchState] = useState<GameState>(createInitialAppState);
+  const [uiState, setUiState] = useState<UiSelectionState>(initialUiSelectionState);
+  const [scheme, setScheme] = useState<ControlScheme>('classic');
+  const [hoveredCoord, setHoveredCoord] = useState<Coord | null>(null);
+  const [cursorCoord, setCursorCoord] = useState<Coord | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [titleOpen, setTitleOpen] = useState<boolean>(shouldStartOnTitle);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => shouldStartOnTitle() && !readSkipWelcome());
+  const [hasStartedMatch, setHasStartedMatch] = useState<boolean>(() => readAutostart());
+  const [showcaseOrigin, setShowcaseOrigin] = useState<'title' | 'match'>(() =>
+    readAutostart() ? 'match' : 'title'
+  );
+  const [launcherOpen, setLauncherOpen] = useState<boolean>(
+    () => readInitialViewMode() === 'match' && !readAutostart() && !shouldStartOnTitle()
+  );
+  const [endTurnConfirm, setEndTurnConfirm] = useState(false);
+  const [autoEndTurn, setAutoEndTurn] = useState(true);
+  const [autoFocusEnabled, setAutoFocusEnabled] = useState(true);
+  const [autoFocusLatched, setAutoFocusLatched] = useState(false);
+  const [opponentMode, setOpponentMode] = useState<OpponentMode>(readInitialOpponentMode);
+  const [aiSpeed, setAiSpeed] = useState<1 | 2.5>(1);
+  const [audioMuted, setAudioMuted] = useState(false);
+  const [turnBanner, setTurnBanner] = useState<TurnBannerPayload | null>(null);
+  const [actedThisTurn, setActedThisTurn] = useState(false);
+  const [autoEndingSoon, setAutoEndingSoon] = useState(false);
+
+  const [yawDeg, setYawDeg] = useState(0);
+  const [pitchDeg, setPitchDeg] = useState<CameraPitch>(46);
+  const [macroPostEnabled, setMacroPostEnabled] = useState(true);
+  const [zoom, setZoom] = useState<IntegerZoom>(() =>
+    window.innerWidth < 960 || window.innerHeight < 500 ? 1 : 2
+  );
+  const [viewportSize, setViewportSize] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight
+  }));
+  const [, setProjectionTick] = useState(0);
+  const lastFocusKeyRef = useRef('');
+  const soundBankRef = useRef<SoundBank | null>(null);
+  const prevTurnSigRef = useRef('');
+  const turnBannerSeqRef = useRef(1);
+  const turnBannerTimerRef = useRef<number | null>(null);
+  const readyCycleIndexRef = useRef(0);
+  const aiStepCountRef = useRef(0);
+  const nextAiStepDelayRef = useRef(260);
+  const cutInSeqRef = useRef(1);
+  const cutInTimerRef = useRef<number | null>(null);
+  const ambushTimerRef = useRef<number | null>(null);
+  const postActionFocusTimerRef = useRef<number | null>(null);
+  const lastFogPeelAudioAtRef = useRef(0);
+  const seenHintIdsRef = useRef<Set<string>>(new Set());
+  const outroShownForMatchRef = useRef<boolean>(false);
+  const hotseatTurnSigRef = useRef(`${matchState.day}:${matchState.activePlayer}`);
+
+  const clearPostActionFocusTimer = (): void => {
+    if (postActionFocusTimerRef.current !== null) {
+      window.clearTimeout(postActionFocusTimerRef.current);
+      postActionFocusTimerRef.current = null;
+    }
+  };
+
+  const dismissTurnBanner = (): void => {
+    if (turnBannerTimerRef.current !== null) {
+      window.clearTimeout(turnBannerTimerRef.current);
+      turnBannerTimerRef.current = null;
+    }
+    setTurnBanner(null);
+  };
+
+  const cycleNextReadyTarget = (): boolean => {
+    const cur = latestRef.current;
+    if (
+      cur.viewMode !== 'match' ||
+      cur.titleOpen ||
+      cur.launcherOpen ||
+      cur.storyModalOpen ||
+      cur.hotseatHandoffOpen ||
+      cur.isTurnBannerPaused ||
+      cur.isAiTurn ||
+      cur.matchState.winner !== null
+    ) {
+      return false;
+    }
+    if (cur.actionableTargets.length === 0) {
+      return false;
+    }
+    const entry = cur.actionableTargets[readyCycleIndexRef.current % cur.actionableTargets.length]!;
+    readyCycleIndexRef.current += 1;
+    dismissTurnBanner();
+    clearPostActionFocusTimer();
+    setEndTurnConfirm(false);
+    setDrawerOpen(false);
+    if (cur.uiState.mode !== 'idle') {
+      setUiState(initialUiSelectionState());
+    }
+    setCursorCoord(entry.coord);
+    soundBankRef.current?.play('ui_tap');
+    const w = hexToWorld(entry.coord.x, entry.coord.y, cur.matchState.width, cur.matchState.height);
+    rendererRef.current?.focusWorldPoint(w.wx, w.wz, null, 0.35);
+    return true;
+  };
+
+  const focusNextPlayerTarget = (
+    targetState: GameState,
+    refCoord: Coord | null,
+    snap = false
+  ): void => {
+    const renderer = rendererRef.current;
+    if (!renderer || !latestRef.current.autoFocusEnabled) {
+      return;
+    }
+    if (isNarrowTacticalViewport(window.innerWidth, window.innerHeight) && renderer.getZoom() === 1) {
+      return;
+    }
+    const nextCoord = findNextActionableFocusCoord(targetState, targetState.activePlayer, refCoord);
+    if (!nextCoord) {
+      return;
+    }
+    const { panX, panZ } = computeDesktopActionFocusPan(
+      nextCoord,
+      targetState.width,
+      targetState.height,
+      0.62
+    );
+    renderer.focusWorldPoint(panX, panZ, null, snap ? 0 : 0.55, snap);
+    setCursorCoord(nextCoord);
+  };
+
+  const frameTitleStage = (renderer: SceneRenderer, asWelcome = false): void => {
+    renderer.setViewMode('welcome_book');
+    if (asWelcome) {
+      renderer.setWelcomeAttractMode(true, true);
+      setZoom(renderer.getZoom());
+      return;
+    }
+    renderer.setWelcomeAttractMode(false, false);
+    renderer.resetCamera();
+    if (window.innerWidth >= 820 && window.innerHeight >= 460) {
+      renderer.focusWorldPoint(-1.45, 0.04, 1, 0, true);
+    }
+    setZoom(renderer.getZoom());
+  };
+
+  const storyModalOpen = storyStage !== null;
+
+  const isAiTurn =
+    viewMode === 'match' &&
+    !titleOpen &&
+    !launcherOpen &&
+    !storyModalOpen &&
+    isAiActiveTurn(matchState, opponentMode);
+
+  const isTurnBannerPaused =
+    turnBanner !== null &&
+    cutInBanner === null &&
+    viewMode === 'match' &&
+    !titleOpen &&
+    !launcherOpen &&
+    !storyModalOpen &&
+    !hotseatHandoffOpen &&
+    matchState.winner === null;
+
+  const viewerOwner = opponentMode === 'hotseat' ? matchState.activePlayer : 0;
+  const vision = useMemo(
+    () => computeVisionState(matchState, viewerOwner),
+    [matchState, viewerOwner]
+  );
+  const viewState = useMemo(
+    () =>
+      hotseatHandoffOpen
+        ? { ...matchState, units: [] }
+        : maskStateForViewer(matchState, viewerOwner),
+    [matchState, viewerOwner, hotseatHandoffOpen]
+  );
+  const actionableTargets = useMemo(
+    () => (isAiTurn || hotseatHandoffOpen ? [] : listActionableTargets(matchState, matchState.activePlayer)),
+    [matchState, isAiTurn, hotseatHandoffOpen]
+  );
+  const fogCoords = useMemo(() => {
+    const out: Coord[] = [];
+    if (hotseatHandoffOpen || vision.fogActive) {
+      for (let y = 0; y < viewState.height; y++) {
+        for (let x = 0; x < viewState.width; x++) {
+          if (hotseatHandoffOpen || !vision.visibleTileKeys.has(`${x},${y}`)) {
+            out.push({ x, y });
+          }
+        }
+      }
+    }
+    return out;
+  }, [viewState.width, viewState.height, vision, hotseatHandoffOpen]);
+  const auraHexes = useMemo(
+    () =>
+      getBoardAuraHexes(viewState).map((a) => ({
+        coord: a.coord,
+        colorHex: a.coId === 'noah' ? PAPER_PALETTE.riverLine : PAPER_PALETTE.factions.soot[1]
+      })),
+    [viewState]
+  );
+  const validPickTargetKeys = useMemo(
+    () => computeValidPickTargetKeys(viewState, uiState, scheme),
+    [viewState, uiState, scheme]
+  );
+
+  const latestRef = useRef({
+    viewMode,
+    matchState,
+    viewState,
+    vision,
+    hotseatHandoffOpen,
+    uiState,
+    scheme,
+    titleOpen,
+    welcomeOpen,
+    hasStartedMatch,
+    launcherOpen,
+    storyModalOpen,
+    drawerOpen,
+    hoveredCoord,
+    autoFocusEnabled,
+    autoFocusLatched,
+    isAiTurn,
+    aiSpeed,
+    turnBanner,
+    cutInBanner,
+    isTurnBannerPaused,
+    validPickTargetKeys,
+    actionableTargets
+  });
+  latestRef.current = {
+    viewMode,
+    matchState,
+    viewState,
+    vision,
+    hotseatHandoffOpen,
+    uiState,
+    scheme,
+    titleOpen,
+    welcomeOpen,
+    hasStartedMatch,
+    launcherOpen,
+    storyModalOpen,
+    drawerOpen,
+    hoveredCoord,
+    autoFocusEnabled,
+    autoFocusLatched,
+    isAiTurn,
+    aiSpeed,
+    turnBanner,
+    cutInBanner,
+    isTurnBannerPaused,
+    validPickTargetKeys,
+    actionableTargets
+  };
+
+  const triggerAttackPaperFx = (
+    prevState: GameState,
+    nextState: GameState,
+    unitId: string,
+    path: readonly Coord[],
+    target: Coord
+  ): void => {
+    const prevAtk = prevState.units.find((u) => u.id === unitId);
+    const attackerFrom = path[path.length - 1] ?? prevAtk?.pos ?? target;
+    const prevDef = getUnitAt(prevState, target);
+    const nextDef = getUnitAt(nextState, target);
+    let destroyedTarget: { readonly coord: Coord; readonly faction: 'crimson' | 'azure' | 'amber' | 'verdant' | 'soot' } | null = null;
+    if (prevDef && (!nextDef || nextDef.id !== prevDef.id)) {
+      const defFaction = prevState.players[prevDef.owner]?.faction ?? 'crimson';
+      destroyedTarget = { coord: target, faction: defFaction };
+    } else if (
+      prevState.tiles[target.y]?.[target.x]?.terrain === 'pipe_seam' &&
+      nextState.tiles[target.y]?.[target.x]?.terrain !== 'pipe_seam'
+    ) {
+      destroyedTarget = { coord: target, faction: 'crimson' };
+    }
+    let destroyedAttacker: { readonly coord: Coord; readonly faction: 'crimson' | 'azure' | 'amber' | 'verdant' | 'soot' } | null = null;
+    if (prevAtk && !nextState.units.some((u) => u.id === unitId)) {
+      const atkFaction = prevState.players[prevAtk.owner]?.faction ?? 'crimson';
+      destroyedAttacker = { coord: attackerFrom, faction: atkFaction };
+    }
+    rendererRef.current?.triggerCombatFx(
+      unitId,
+      attackerFrom,
+      target,
+      destroyedTarget,
+      destroyedAttacker
+    );
+  };
+
+  const dismissCutIn = (): void => {
+    if (cutInTimerRef.current !== null) {
+      window.clearTimeout(cutInTimerRef.current);
+      cutInTimerRef.current = null;
+    }
+    setCutInBanner(null);
+  };
+
+  const triggerPresentationEvents = (
+    events: readonly DomainEvent[],
+    isFastAi = false
+  ): void => {
+    const bank = soundBankRef.current;
+    const cutInHoldMs = isFastAi
+      ? 1200
+      : new URLSearchParams(window.location.search).has('e2e_m2b')
+        ? 16000
+        : 4200;
+    for (const ev of events) {
+      if (ev.type === 'PowerActivated') {
+        const cue =
+          ev.kind === 'tag'
+            ? 'power_tag'
+            : ev.kind === 'scop'
+              ? 'power_scop'
+              : 'power_cop';
+        bank?.play(cue);
+        if (ev.raisedCoords?.length || ev.spawnedUnitIds?.length) {
+          bank?.play('paper_flap');
+        }
+        if (cutInTimerRef.current !== null) {
+          window.clearTimeout(cutInTimerRef.current);
+        }
+        setCutInBanner({
+          id: cutInSeqRef.current++,
+          kind: ev.kind,
+          primaryCo: ev.coId,
+          secondaryCo: ev.secondaryCoId,
+          powerName: ev.powerName,
+          tagline: ev.tagline,
+          tagSynergyName: ev.tagSynergyName,
+          tagSynergyBonusPct: ev.tagSynergyBonusPct,
+          sevenRoll: ev.sevenRoll
+        });
+        cutInTimerRef.current = window.setTimeout(() => {
+          cutInTimerRef.current = null;
+          setCutInBanner(null);
+        }, cutInHoldMs);
+      } else if (ev.type === 'TagTurnStarted') {
+        bank?.play('power_scop');
+        if (ev.spawnedUnitIds?.length) {
+          bank?.play('paper_flap');
+        }
+        if (cutInTimerRef.current !== null) {
+          window.clearTimeout(cutInTimerRef.current);
+        }
+        setCutInBanner({
+          id: cutInSeqRef.current++,
+          kind: 'tag_relay',
+          primaryCo: ev.primaryCo,
+          secondaryCo: ev.partnerCo,
+          powerName: ev.powerName,
+          tagline: ev.tagline,
+          sevenRoll: ev.sevenRoll
+        });
+        cutInTimerRef.current = window.setTimeout(() => {
+          cutInTimerRef.current = null;
+          setCutInBanner(null);
+        }, cutInHoldMs);
+      } else if (ev.type === 'CoDeployed') {
+        bank?.play('paper_flap');
+      } else if (ev.type === 'UnitTrapped') {
+        if (ev.owner === 0 || opponentMode === 'hotseat') {
+          bank?.play('ui_cancel');
+          bank?.play('paper_flap');
+          if (ambushTimerRef.current !== null) {
+            window.clearTimeout(ambushTimerRef.current);
+          }
+          setAmbushToastText(`遭遇伏击！部队在 (${ev.stopPos.x}, ${ev.stopPos.y}) 被迫刹停`);
+          ambushTimerRef.current = window.setTimeout(() => {
+            ambushTimerRef.current = null;
+            setAmbushToastText(null);
+          }, 2600);
+        }
+      }
+    }
+  };
+
+  const playCommandAudio = (
+    prevState: GameState,
+    nextState: GameState,
+    cmd: Command,
+    events: readonly DomainEvent[] = []
+  ): void => {
+    const bank = soundBankRef.current;
+    if (!bank) {
+      return;
+    }
+    if (cmd.type === 'ActivatePower') {
+      return;
+    }
+    if (cmd.type === 'EndTurn') {
+      if (!events.some((e) => e.type === 'TagTurnStarted')) {
+        bank.play('ui_stamp');
+      }
+      return;
+    }
+    if (cmd.type === 'SwapCo') {
+      bank.play('ui_stamp');
+      return;
+    }
+    if (cmd.type === 'DeployCo') {
+      bank.play('build');
+      return;
+    }
+    if (cmd.type === 'Build') {
+      bank.play('build');
+      return;
+    }
+    if (cmd.type === 'Attack') {
+      const atk = prevState.units.find((u) => u.id === cmd.unitId);
+      if (atk) {
+        bank.play(mapAttackToCue(atk.type, atk.ammo));
+      }
+      const prevDef = getUnitAt(prevState, cmd.target);
+      const nextDef = getUnitAt(nextState, cmd.target);
+      const targetDead = Boolean(prevDef && (!nextDef || nextDef.id !== prevDef.id));
+      const attackerDead = Boolean(atk && !nextState.units.some((u) => u.id === cmd.unitId));
+      const seamDestroyed =
+        prevState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain === 'pipe_seam' &&
+        nextState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain !== 'pipe_seam';
+      if (targetDead || attackerDead || seamDestroyed) {
+        window.setTimeout(() => soundBankRef.current?.play('explode'), 130);
+      }
+    } else {
+      if ('path' in cmd && cmd.path.length >= 2) {
+        const unit = prevState.units.find((u) => u.id === cmd.unitId);
+        if (unit) {
+          bank.play(mapMoveTypeToCue(UNIT_DEFS[unit.type].moveType));
+        }
+      }
+      if (cmd.type === 'Capture') {
+        bank.play('capture');
+      } else if (cmd.type === 'Wait' || cmd.type === 'Move') {
+        if (events.some((e) => e.type === 'UnitRestHealed')) {
+          bank.play('ui_stamp');
+        } else if (!('path' in cmd) || cmd.path.length < 2) {
+          bank.play('ui_tap');
+        }
+      } else if (cmd.type === 'Join' || cmd.type === 'Load' || cmd.type === 'Drop' || cmd.type === 'Supply') {
+        bank.play('ui_stamp');
+      }
+    }
+    if (nextState.winner !== null) {
+      window.setTimeout(() => soundBankRef.current?.play('victory'), 240);
+    }
+    if (!hotseatHandoffOpen && prevState.activePlayer === nextState.activePlayer) {
+      const prevSnap = computeVisionState(prevState, viewerOwner);
+      if (prevSnap.fogActive) {
+        const nextSnap = computeVisionState(nextState, viewerOwner);
+        let revealedAny = false;
+        for (const k of nextSnap.visibleTileKeys) {
+          if (!prevSnap.visibleTileKeys.has(k)) {
+            revealedAny = true;
+            break;
+          }
+        }
+        if (revealedAny) {
+          const nowMs = performance.now();
+          if (nowMs - lastFogPeelAudioAtRef.current > 380) {
+            lastFogPeelAudioAtRef.current = nowMs;
+            bank.play('fog_peel');
+          }
+        }
+      }
+    }
+  };
+
+  const dispatchInteraction = (event: InteractionEvent): void => {
+    clearPostActionFocusTimer();
+    const cur = latestRef.current;
+    if (
+      cur.viewMode !== 'match' ||
+      cur.launcherOpen ||
+      cur.storyModalOpen ||
+      cur.hotseatHandoffOpen ||
+      cur.isTurnBannerPaused ||
+      cur.isAiTurn
+    ) {
+      return;
+    }
+    const { uiState: nextUi, commandToDispatch } = handleInteraction(
+      cur.viewState,
+      cur.uiState,
+      cur.scheme,
+      event
+    );
+    setUiState(nextUi);
+    setEndTurnConfirm(false);
+
+    const applied = commandToDispatch ? applyCommand(cur.matchState, commandToDispatch) : null;
+    const nextState = applied ? applied.state : cur.matchState;
+    const nextEvents = applied ? applied.events : [];
+    const eligible =
+      cur.autoFocusEnabled &&
+      isNarrowTacticalViewport(window.innerWidth, window.innerHeight) &&
+      (rendererRef.current?.getZoom() ?? 1) === 1;
+    const nextLatched = eligible
+      ? stepTacticalFocusLatch({
+          prevLatched: cur.autoFocusLatched,
+          policy: DEFAULT_AUTO_FOCUS_POLICY,
+          nextUiMode: nextUi.mode,
+          commandDispatched: Boolean(commandToDispatch),
+          isEndTurn: commandToDispatch?.type === 'EndTurn',
+          hasRemainingActions: hasRemainingPlayerActions(nextState)
+        })
+      : false;
+    setAutoFocusLatched(nextLatched);
+    if (!nextLatched) {
+      lastFocusKeyRef.current = '';
+    }
+
+    if (commandToDispatch) {
+      const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
+      if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
+        rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
+      }
+      setMatchState(nextState);
+      if (commandToDispatch.type !== 'SwapCo') {
+        setActedThisTurn(commandToDispatch.type !== 'EndTurn');
+      }
+      playCommandAudio(cur.matchState, nextState, commandToDispatch, nextEvents);
+      triggerPresentationEvents(nextEvents, false);
+      if (commandToDispatch.type === 'Attack' && nextEvents.some((e) => e.type === 'UnitAttacked')) {
+        triggerAttackPaperFx(
+          cur.matchState,
+          nextState,
+          commandToDispatch.unitId,
+          commandToDispatch.path,
+          commandToDispatch.target
+        );
+      }
+      if (
+        commandToDispatch.type !== 'EndTurn' &&
+        commandToDispatch.type !== 'SwapCo' &&
+        commandToDispatch.type !== 'ActivatePower' &&
+        nextState.winner === null &&
+        nextState.activePlayer === cur.matchState.activePlayer &&
+        hasRemainingPlayerActions(nextState)
+      ) {
+        const refCoord =
+          'pos' in commandToDispatch
+            ? commandToDispatch.pos
+            : 'path' in commandToDispatch && commandToDispatch.path.length > 0
+              ? commandToDispatch.path[commandToDispatch.path.length - 1]!
+              : null;
+        postActionFocusTimerRef.current = window.setTimeout(() => {
+          postActionFocusTimerRef.current = null;
+          const latest = latestRef.current;
+          if (
+            latest.viewMode !== 'match' ||
+            latest.launcherOpen ||
+            latest.hotseatHandoffOpen ||
+            latest.isAiTurn ||
+            latest.uiState.mode !== 'idle' ||
+            latest.matchState.winner !== null
+          ) {
+            return;
+          }
+          focusNextPlayerTarget(latest.matchState, refCoord, false);
+        }, commandToDispatch.type === 'Attack' ? 420 : 280);
+      }
+    } else if (event.type === 'Cancel') {
+      if (cur.uiState.mode !== 'idle') {
+        soundBankRef.current?.play('ui_cancel');
+      }
+    } else if (event.type === 'TileClick' || event.type === 'MenuAction') {
+      if (nextUi.mode !== 'idle') {
+        soundBankRef.current?.play('ui_tap');
+        if (
+          event.type === 'TileClick' &&
+          cur.autoFocusEnabled &&
+          (!isNarrowTacticalViewport(window.innerWidth, window.innerHeight) ||
+            (rendererRef.current?.getZoom() ?? 1) > 1)
+        ) {
+          const { panX, panZ } = computeDesktopActionFocusPan(
+            event.coord,
+            cur.matchState.width,
+            cur.matchState.height,
+            0.62
+          );
+          rendererRef.current?.focusWorldPoint(panX, panZ, null, 1.65);
+        }
+      } else if (cur.uiState.mode !== 'idle') {
+        soundBankRef.current?.play('ui_cancel');
+      }
+    }
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return;
+    }
+
+    const bank = new SoundBank();
+    soundBankRef.current = bank;
+    const unlockAudio = (): void => bank.unlock();
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+
+    const initialMode = readInitialViewMode();
+    const initialRendererMode: SceneViewMode =
+      initialMode === 'match' && latestRef.current.titleOpen ? 'welcome_book' : initialMode;
+    const renderer = new SceneRenderer(
+      canvas,
+      (deg) => setYawDeg(deg),
+      initialRendererMode,
+      (pitch) => setPitchDeg(pitch),
+      () => {
+        const cur = latestRef.current;
+        if (cur.viewMode === 'match' && !cur.titleOpen && !cur.launcherOpen && !cur.storyModalOpen) {
+          setProjectionTick((t) => (t + 1) % 100000);
+        }
+      }
+    );
+    rendererRef.current = renderer;
+    window.__IRONSTACK_PROJECT__ = (gx, gy, yLayers) => renderer.projectGridToScreen(gx, gy, yLayers);
+    if (initialMode === 'match' && latestRef.current.titleOpen) {
+      frameTitleStage(renderer, latestRef.current.welcomeOpen);
+    }
+    setZoom(renderer.getZoom());
+    setPitchDeg(renderer.getTargetPitchDeg());
+    setMacroPostEnabled(renderer.isMacroPostEnabled());
+    if (initialMode === 'match' && !latestRef.current.titleOpen) {
+      renderer.setMatchState(
+        latestRef.current.viewState,
+        computeOverlay(
+          latestRef.current.viewState,
+          latestRef.current.uiState,
+          null,
+          null,
+          latestRef.current.vision,
+          latestRef.current.hotseatHandoffOpen
+        )
+      );
+      if (!latestRef.current.launcherOpen && !latestRef.current.hotseatHandoffOpen) {
+        focusNextPlayerTarget(latestRef.current.viewState, null, true);
+      }
+    }
+    renderer.start();
+
+    const syncUiScale = (w: number, h: number): void => {
+      document.documentElement.style.setProperty('--ui-scale', String(computeUiScale(w, h)));
+    };
+    syncUiScale(window.innerWidth, window.innerHeight);
+
+    const onResize = (): void => {
+      renderer.resize();
+      syncUiScale(window.innerWidth, window.innerHeight);
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+      if (latestRef.current.viewMode === 'match' && latestRef.current.titleOpen && !latestRef.current.welcomeOpen) {
+        frameTitleStage(renderer, false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+
+    const detachInput = attachInputListeners(window, canvas, {
+      onRotateStep: (delta) => renderer.rotateStep(delta),
+      onTogglePitch: () => renderer.togglePitch(),
+      onRecenter: () => {
+        setAutoFocusLatched(false);
+        lastFocusKeyRef.current = buildTacticalFocusKey(latestRef.current.uiState);
+        renderer.resetCamera();
+      },
+      onCycleNextReady: () => cycleNextReadyTarget(),
+      onPointerMoveNorm: (nx, ny) => renderer.setPointerParallax(nx, ny),
+      onPan: (dx, dy) => {
+        if (latestRef.current.isTurnBannerPaused) {
+          return;
+        }
+        clearPostActionFocusTimer();
+        renderer.panByPixels(dx, dy);
+      },
+      onZoomDelta: (dir) => {
+        if (latestRef.current.isTurnBannerPaused) {
+          return;
+        }
+        const cur = renderer.getZoom();
+        const next = Math.max(1, Math.min(3, cur + dir)) as IntegerZoom;
+        if (next !== cur) {
+          setAutoFocusLatched(false);
+          lastFocusKeyRef.current = '';
+          renderer.setZoom(next);
+          setZoom(next);
+        }
+      },
+      onHover: (clientX, clientY) => {
+        if (
+          latestRef.current.viewMode !== 'match' ||
+          latestRef.current.titleOpen ||
+          latestRef.current.launcherOpen ||
+          latestRef.current.storyModalOpen ||
+          latestRef.current.hotseatHandoffOpen ||
+          latestRef.current.isTurnBannerPaused ||
+          latestRef.current.isAiTurn
+        ) {
+          return;
+        }
+        const curUi = latestRef.current.uiState;
+        const coord = renderer.screenToGrid(
+          clientX,
+          clientY,
+          curUi.mode,
+          latestRef.current.validPickTargetKeys
+        );
+        const prevHover = latestRef.current.hoveredCoord;
+        const sameHover =
+          (prevHover === null && coord === null) ||
+          (prevHover !== null && coord !== null && sameCoord(prevHover, coord));
+        if (sameHover) {
+          return;
+        }
+        latestRef.current.hoveredCoord = coord;
+        setHoveredCoord(coord);
+        if (curUi.mode === 'aiming' || (curUi.mode === 'unit_selected' && latestRef.current.scheme === 'quick')) {
+          const { uiState: nextUi } = handleInteraction(
+            latestRef.current.viewState,
+            curUi,
+            latestRef.current.scheme,
+            { type: 'TileHover', coord }
+          );
+          setUiState(nextUi);
+        }
+      },
+      onTap: (clientX, clientY, pointerType) => {
+        if (
+          latestRef.current.viewMode !== 'match' ||
+          latestRef.current.titleOpen ||
+          latestRef.current.launcherOpen ||
+          latestRef.current.storyModalOpen ||
+          latestRef.current.hotseatHandoffOpen
+        ) {
+          return;
+        }
+        if (latestRef.current.drawerOpen) {
+          setDrawerOpen(false);
+          return;
+        }
+        if (latestRef.current.isTurnBannerPaused) {
+          dismissTurnBanner();
+          return;
+        }
+        if (latestRef.current.isAiTurn) {
+          setAiSpeed(2.5);
+          return;
+        }
+        const curUi = latestRef.current.uiState;
+        const coord = renderer.screenToGrid(
+          clientX,
+          clientY,
+          curUi.mode,
+          latestRef.current.validPickTargetKeys
+        );
+        if (!coord) {
+          dispatchInteraction({ type: 'Cancel' });
+          return;
+        }
+        dismissTurnBanner();
+        setCursorCoord(coord);
+        dispatchInteraction({ type: 'TileClick', coord, pointerType });
+      },
+      onCancel: () => {
+        setEndTurnConfirm(false);
+        setDrawerOpen(false);
+        dispatchInteraction({ type: 'Cancel' });
+      }
+    });
+
+    return () => {
+      clearPostActionFocusTimer();
+      dismissTurnBanner();
+      detachInput();
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('resize', onResize);
+      delete window.__IRONSTACK_PROJECT__;
+      bank.dispose();
+      soundBankRef.current = null;
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (
+      !renderer ||
+      viewMode !== 'match' ||
+      titleOpen ||
+      (launcherOpen && !hasStartedMatch && renderer.getViewMode() !== 'match')
+    ) {
+      return;
+    }
+    const overlay = computeOverlay(
+      viewState,
+      uiState,
+      hoveredCoord,
+      cursorCoord,
+      vision,
+      hotseatHandoffOpen,
+      fogCoords,
+      auraHexes
+    );
+    renderer.setMatchState(viewState, overlay);
+  }, [viewMode, titleOpen, launcherOpen, hasStartedMatch, viewState, vision, hotseatHandoffOpen, uiState, hoveredCoord, cursorCoord, fogCoords, auraHexes]);
+
+  useEffect(() => {
+    const sig = `${matchState.day}:${matchState.activePlayer}`;
+    if (sig === hotseatTurnSigRef.current) {
+      return;
+    }
+    hotseatTurnSigRef.current = sig;
+    if (
+      viewMode === 'match' &&
+      !titleOpen &&
+      !launcherOpen &&
+      opponentMode === 'hotseat' &&
+      isEffectiveFogActive(matchState) &&
+      matchState.winner === null
+    ) {
+      setHotseatHandoffOpen(true);
+    }
+  }, [
+    viewMode,
+    titleOpen,
+    launcherOpen,
+    opponentMode,
+    matchState.day,
+    matchState.activePlayer,
+    matchState.winner,
+    matchState.fogEnabled,
+    matchState.weather
+  ]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer) {
+      return;
+    }
+    if (isAiTurn) {
+      lastFocusKeyRef.current = '';
+      if (autoFocusLatched) {
+        setAutoFocusLatched(false);
+      }
+      return;
+    }
+    const eligible =
+      viewMode === 'match' &&
+      !launcherOpen &&
+      autoFocusEnabled &&
+      isNarrowTacticalViewport(viewportSize.width, viewportSize.height) &&
+      zoom === 1;
+    if (!eligible) {
+      lastFocusKeyRef.current = '';
+      renderer.setTacticalAutoFocus(null);
+      if (autoFocusLatched) {
+        setAutoFocusLatched(false);
+      }
+      return;
+    }
+
+    if (uiState.mode !== 'idle') {
+      if (!autoFocusLatched) {
+        setAutoFocusLatched(true);
+      }
+      const key = buildTacticalFocusKey(uiState);
+      if (key !== lastFocusKeyRef.current) {
+        lastFocusKeyRef.current = key;
+        const aspect = viewportSize.width / Math.max(1, viewportSize.height);
+        const d1x = computeCameraDistance(
+          matchState.width,
+          matchState.height,
+          aspect,
+          pitchDeg,
+          1,
+          true
+        );
+        const target = computeTacticalFocusTarget(
+          matchState,
+          uiState,
+          viewportSize.width,
+          viewportSize.height,
+          pitchDeg,
+          d1x
+        );
+        if (target) {
+          renderer.setTacticalAutoFocus(target);
+        }
+      }
+      return;
+    }
+
+    lastFocusKeyRef.current = '';
+    if (!autoFocusLatched || matchState.winner !== null || !hasRemainingPlayerActions(matchState)) {
+      if (autoFocusLatched) {
+        setAutoFocusLatched(false);
+      }
+      renderer.setTacticalAutoFocus(null);
+    }
+  }, [
+    viewMode,
+    launcherOpen,
+    isAiTurn,
+    autoFocusEnabled,
+    autoFocusLatched,
+    viewportSize.width,
+    viewportSize.height,
+    zoom,
+    pitchDeg,
+    matchState,
+    uiState
+  ]);
+
+  useEffect(() => {
+    if (!isAiTurn) {
+      aiStepCountRef.current = 0;
+      nextAiStepDelayRef.current = aiSpeed > 1 ? 220 : 620;
+      return;
+    }
+    if (isTurnBannerPaused) {
+      return;
+    }
+
+    const delay = nextAiStepDelayRef.current;
+    const timer = window.setTimeout(() => {
+      const cur = latestRef.current;
+      if (!cur.isAiTurn || cur.matchState.winner !== null) {
+        return;
+      }
+      if (aiStepCountRef.current >= 128) {
+        setMatchState(applyCommand(cur.matchState, { type: 'EndTurn' }).state);
+        return;
+      }
+      aiStepCountRef.current += 1;
+
+      let cmd: Command;
+      let nextState: GameState;
+      let nextEvents: readonly DomainEvent[];
+      try {
+        cmd = pickNextAiCommand(cur.matchState, cur.matchState.activePlayer);
+        const applied = applyCommand(cur.matchState, cmd);
+        nextState = applied.state;
+        nextEvents = applied.events;
+      } catch {
+        setMatchState(applyCommand(cur.matchState, { type: 'EndTurn' }).state);
+        return;
+      }
+
+      const isFast = cur.aiSpeed > 1;
+      nextAiStepDelayRef.current =
+        cmd.type === 'ActivatePower'
+          ? isFast
+            ? 520
+            : 1050
+          : cmd.type === 'Attack'
+            ? isFast
+              ? 200
+              : 520
+            : isFast
+              ? 140
+              : 360;
+
+      const focusCoord =
+        cmd.type === 'Build'
+          ? cmd.pos
+          : cmd.type === 'DeployCo'
+            ? nextState.units.find((u) => u.isCoVehicle === cmd.coId && u.owner === cur.matchState.activePlayer)?.pos ?? null
+            : 'target' in cmd
+              ? cmd.target
+              : 'dropPos' in cmd
+                ? cmd.dropPos
+                : 'path' in cmd && cmd.path.length > 0
+                  ? cmd.path[cmd.path.length - 1]!
+                  : null;
+      const trappedPlayer = nextEvents.some((e) => e.type === 'UnitTrapped' && e.owner === 0);
+      const isVisibleToViewer =
+        !cur.vision.fogActive ||
+        trappedPlayer ||
+        (focusCoord !== null && cur.vision.visibleTileKeys.has(coordKey(focusCoord)));
+
+      if (isVisibleToViewer) {
+        const focus = computeAiCommandFocus(
+          cur.matchState,
+          cmd,
+          window.innerWidth,
+          window.innerHeight
+        );
+        if (focus) {
+          rendererRef.current?.focusWorldPoint(focus.panX, focus.panZ, focus.zoomFactor);
+        }
+      }
+      const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
+      if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
+        if (isVisibleToViewer) {
+          rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
+        } else {
+          rendererRef.current?.updateUnitOrientationSilent(movedEv.unitId, movedEv.path);
+        }
+      }
+      setUiState(initialUiSelectionState());
+      setHoveredCoord(null);
+      setCursorCoord(isVisibleToViewer ? focusCoord : null);
+      setMatchState(nextState);
+      if (isVisibleToViewer) {
+        playCommandAudio(cur.matchState, nextState, cmd, nextEvents);
+      }
+      triggerPresentationEvents(nextEvents, isFast);
+      if (
+        isVisibleToViewer &&
+        cmd.type === 'Attack' &&
+        nextEvents.some((e) => e.type === 'UnitAttacked')
+      ) {
+        triggerAttackPaperFx(cur.matchState, nextState, cmd.unitId, cmd.path, cmd.target);
+      }
+    }, delay);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isAiTurn, isTurnBannerPaused, matchState, aiSpeed]);
+
+  useEffect(() => {
+    rendererRef.current?.setTurnPaused(isTurnBannerPaused);
+    if (!isTurnBannerPaused) {
+      return;
+    }
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) {
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar' || ev.key === 'Escape') {
+        ev.preventDefault();
+        dismissTurnBanner();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isTurnBannerPaused]);
+
+  useEffect(() => {
+    if (
+      viewMode !== 'match' ||
+      titleOpen ||
+      launcherOpen ||
+      storyModalOpen ||
+      hotseatHandoffOpen ||
+      matchState.winner !== null
+    ) {
+      if (titleOpen || launcherOpen || matchState.winner !== null) {
+        dismissTurnBanner();
+      }
+      return;
+    }
+    if (
+      opponentMode === 'hotseat' &&
+      isEffectiveFogActive(matchState) &&
+      hotseatTurnSigRef.current !== `${matchState.day}:${matchState.activePlayer}`
+    ) {
+      return;
+    }
+    const activeP = matchState.players[matchState.activePlayer];
+    if (!activeP) {
+      return;
+    }
+    const sig = `${matchState.mapId}:${matchState.day}:${matchState.activePlayer}:${activeP.tagPhase}`;
+    if (sig === prevTurnSigRef.current) {
+      return;
+    }
+    const isFirstTurnMount = prevTurnSigRef.current === '';
+    prevTurnSigRef.current = sig;
+    readyCycleIndexRef.current = 0;
+
+    if (activeP.tagPhase === 'turn2') {
+      dismissTurnBanner();
+      return;
+    }
+    if (isFirstTurnMount && readAutostart()) {
+      if (!isAiTurn) {
+        focusNextPlayerTarget(matchState, null, false);
+      }
+      return;
+    }
+
+    soundBankRef.current?.play('turn_start');
+    if (!isAiTurn || aiSpeed === 1) {
+      soundBankRef.current?.play('paper_flap');
+    }
+    if (!isAiTurn) {
+      focusNextPlayerTarget(matchState, null, false);
+    }
+
+    if (turnBannerTimerRef.current !== null) {
+      window.clearTimeout(turnBannerTimerRef.current);
+    }
+    const durationMs = isAiTurn && aiSpeed > 1 ? 1500 : 3400;
+    setTurnBanner({
+      id: turnBannerSeqRef.current++,
+      day: matchState.day,
+      faction: activeP.faction,
+      factionName: FACTION_LABELS[activeP.faction],
+      primaryCo: activeP.primaryCo,
+      coName: CO_DEFS[activeP.primaryCo].name,
+      isAi: isAiTurn,
+      isTagExtraTurn: false,
+      durationMs
+    });
+    turnBannerTimerRef.current = window.setTimeout(() => {
+      turnBannerTimerRef.current = null;
+      setTurnBanner(null);
+    }, durationMs);
+  }, [
+    viewMode,
+    titleOpen,
+    launcherOpen,
+    storyModalOpen,
+    hotseatHandoffOpen,
+    isAiTurn,
+    aiSpeed,
+    opponentMode,
+    matchState
+  ]);
+
+  useEffect(() => {
+    if (
+      viewMode !== 'match' ||
+      titleOpen ||
+      launcherOpen ||
+      storyModalOpen ||
+      drawerOpen ||
+      isTurnBannerPaused ||
+      isAiTurn ||
+      !autoEndTurn ||
+      !actedThisTurn ||
+      matchState.winner !== null ||
+      uiState.mode !== 'idle'
+    ) {
+      setAutoEndingSoon(false);
+      return;
+    }
+    if (hasRemainingPlayerActions(matchState)) {
+      setAutoEndingSoon(false);
+      return;
+    }
+
+    setAutoEndingSoon(true);
+    const timer = window.setTimeout(() => {
+      setAutoEndingSoon(false);
+      setEndTurnConfirm(false);
+      setActedThisTurn(false);
+      setAutoFocusLatched(false);
+      lastFocusKeyRef.current = '';
+      setUiState(initialUiSelectionState());
+      setMatchState((prev) => {
+        if (prev.winner === null && !hasRemainingPlayerActions(prev)) {
+          const res = applyCommand(prev, { type: 'EndTurn' });
+          triggerPresentationEvents(res.events, false);
+          return res.state;
+        }
+        return prev;
+      });
+    }, 480);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [viewMode, titleOpen, launcherOpen, storyModalOpen, drawerOpen, isTurnBannerPaused, isAiTurn, autoEndTurn, actedThisTurn, matchState, uiState.mode]);
+
+  useEffect(() => {
+    if (viewMode !== 'match' || titleOpen || launcherOpen || storyModalOpen || matchState.winner !== null) {
+      return;
+    }
+    const hints = matchState.campaign?.hints;
+    if (!hints || hints.length === 0 || activeHint !== null) {
+      return;
+    }
+    for (const hint of hints) {
+      if (seenHintIdsRef.current.has(hint.id)) {
+        continue;
+      }
+      const matched =
+        (hint.trigger === 'match_start' && matchState.activePlayer === 0) ||
+        (hint.trigger === 'unit_selected' && uiState.mode === 'unit_selected') ||
+        (hint.trigger === 'day_2' && matchState.day === 2 && matchState.activePlayer === 0) ||
+        (hint.trigger === 'day_3' && matchState.day === 3 && matchState.activePlayer === 0);
+      if (matched) {
+        seenHintIdsRef.current.add(hint.id);
+        setActiveHint(hint);
+        break;
+      }
+    }
+  }, [
+    viewMode,
+    titleOpen,
+    launcherOpen,
+    storyModalOpen,
+    matchState.winner,
+    matchState.day,
+    matchState.activePlayer,
+    matchState.campaign,
+    uiState.mode,
+    activeHint
+  ]);
+
+  useEffect(() => {
+    if (viewMode !== 'match' || titleOpen || launcherOpen || storyStage === null) {
+      return;
+    }
+    const lines =
+      storyStage === 'intro' ? matchState.campaign?.introScript : matchState.campaign?.outroScript;
+    const line = lines?.[storyLineIndex];
+    if (line?.focusCoord) {
+      const target = { x: line.focusCoord[0], y: line.focusCoord[1] };
+      setCursorCoord(target);
+      const w = hexToWorld(target.x, target.y, matchState.width, matchState.height);
+      rendererRef.current?.focusWorldPoint(w.wx, w.wz, null, 0.45);
+    }
+  }, [
+    viewMode,
+    titleOpen,
+    launcherOpen,
+    storyStage,
+    storyLineIndex,
+    matchState.campaign,
+    matchState.width,
+    matchState.height
+  ]);
+
+  useEffect(() => {
+    if (matchState.winner === 0 && matchState.mode === 'campaign') {
+      const wasArielUnlocked = isCoUnlocked('ariel', loadCampaignProgress(), false);
+      const summary = evaluateMatchScore(matchState, 0);
+      const nextProgress = recordMissionVictory(matchState.mapId, summary);
+      setCampaignProgress(nextProgress);
+      if (!wasArielUnlocked && isCoUnlocked('ariel', nextProgress, false)) {
+        setJustUnlockedAriel(true);
+      }
+      if (!outroShownForMatchRef.current) {
+        outroShownForMatchRef.current = true;
+        const skipOutroDebug =
+          new URLSearchParams(window.location.search).get('e2e_m3a') === 'win';
+        if (!skipOutroDebug && (matchState.campaign?.outroScript?.length ?? 0) > 0) {
+          soundBankRef.current?.play('paper_flap');
+          setStoryStage('outro');
+          setStoryLineIndex(0);
+        }
+      }
+    }
+  }, [matchState]);
+
+  const enterMenuFromWelcome = (): void => {
+    if (!latestRef.current.welcomeOpen) {
+      return;
+    }
+    const bank = soundBankRef.current;
+    bank?.unlock();
+    bank?.play('paper_flap');
+    bank?.play('ui_stamp');
+    setWelcomeOpen(false);
+    const wide = window.innerWidth >= 820 && window.innerHeight >= 460;
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.exitWelcomeAttractToMenu(wide ? -1.45 : 0, wide ? 0.04 : 0, 1);
+    }
+    setZoom(1);
+  };
+
+  useEffect(() => {
+    if (viewMode !== 'match' || !titleOpen || !welcomeOpen) {
+      return;
+    }
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) {
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
+        const target = ev.target as HTMLElement | null;
+        if (target?.closest('[data-testid="title-audio-btn"]')) {
+          return;
+        }
+        ev.preventDefault();
+        enterMenuFromWelcome();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewMode, titleOpen, welcomeOpen]);
+
+  const goToTitleScreen = (): void => {
+    clearPostActionFocusTimer();
+    dismissTurnBanner();
+    dismissCutIn();
+    setStoryStage(null);
+    setDrawerOpen(false);
+    setLauncherOpen(false);
+    setEndTurnConfirm(false);
+    setUiState(initialUiSelectionState());
+    setShowcaseOrigin('title');
+    setWelcomeOpen(false);
+    setTitleOpen(true);
+    setViewMode('match');
+    soundBankRef.current?.play('ui_tap');
+    const renderer = rendererRef.current;
+    if (renderer) {
+      frameTitleStage(renderer, false);
+    }
+  };
+
+  const openLauncherFromTitle = (tab: 'campaign' | 'skirmish'): void => {
+    soundBankRef.current?.play('ui_tap');
+    setLauncherTab(tab);
+    setWelcomeOpen(false);
+    setTitleOpen(false);
+    setLauncherOpen(true);
+  };
+
+  const openShowcaseFromTitle = (mode: 'diorama' | 'catalog'): void => {
+    soundBankRef.current?.play('ui_tap');
+    setShowcaseOrigin('title');
+    setWelcomeOpen(false);
+    setTitleOpen(false);
+    setLauncherOpen(false);
+    setViewMode(mode);
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.setViewMode(mode);
+      renderer.resetCamera();
+      setZoom(renderer.getZoom());
+    }
+  };
+
+  const switchMode = (nextMode: SceneViewMode): void => {
+    if (nextMode !== 'match' && viewMode === 'match') {
+      setShowcaseOrigin(hasStartedMatch ? 'match' : 'title');
+    }
+    setViewMode(nextMode);
+    setDrawerOpen(false);
+    setWelcomeOpen(false);
+    setTitleOpen(false);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    const renderer = rendererRef.current;
+    if (!renderer) {
+      return;
+    }
+    if (nextMode === 'match') {
+      renderer.setViewMode('match');
+      renderer.setMatchState(
+        viewState,
+        computeOverlay(
+          viewState,
+          uiState,
+          hoveredCoord,
+          cursorCoord,
+          vision,
+          hotseatHandoffOpen,
+          fogCoords,
+          auraHexes
+        )
+      );
+      renderer.resetCamera();
+    } else {
+      setLauncherOpen(false);
+      renderer.setViewMode(nextMode);
+    }
+    setZoom(renderer.getZoom());
+  };
+
+  const cycleZoom = (): void => {
+    const nextZoom: IntegerZoom = zoom === 1 ? 2 : zoom === 2 ? 3 : 1;
+    setZoom(nextZoom);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    rendererRef.current?.setZoom(nextZoom);
+  };
+
+  const startNewMatch = (targetMapId: string, customCos: readonly [CoId, CoId] | null = selectedCos): void => {
+    const base = getBuiltinMap(targetMapId);
+    const isLockedCampaign = base.mode === 'campaign' && base.campaign?.lockLoadout !== false;
+    const effectiveOpponentMode: OpponentMode = base.mode === 'campaign' ? 'ai' : opponentMode;
+    if (base.mode === 'campaign') {
+      setOpponentMode('ai');
+      setLauncherTab('campaign');
+    } else {
+      setLauncherTab('skirmish');
+    }
+    const spec = buildMapSpecWithPlayerCos(
+      base,
+      isLockedCampaign ? null : customCos,
+      tagEnabled,
+      fogEnabled
+    );
+    const fresh = createInitialStateFromMap(spec, 20261124);
+    hotseatTurnSigRef.current = `${fresh.day}:${fresh.activePlayer}`;
+    outroShownForMatchRef.current = false;
+    setJustUnlockedAriel(false);
+    setHotseatHandoffOpen(false);
+    setAmbushToastText(null);
+    seenHintIdsRef.current.clear();
+    setActiveHint(null);
+    const hasIntro = (fresh.campaign?.introScript?.length ?? 0) > 0;
+    setStoryStage(hasIntro ? 'intro' : null);
+    setStoryLineIndex(0);
+    setMapId(targetMapId);
+    setMatchState(fresh);
+    dismissCutIn();
+    dismissTurnBanner();
+    setUiState(initialUiSelectionState());
+    setHoveredCoord(null);
+    setCursorCoord(null);
+    setEndTurnConfirm(false);
+    setActedThisTurn(false);
+    setAutoEndingSoon(false);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    prevTurnSigRef.current = '';
+    readyCycleIndexRef.current = 0;
+    soundBankRef.current?.play(hasIntro ? 'paper_flap' : 'ui_stamp');
+    setDrawerOpen(false);
+    setHasStartedMatch(true);
+    setShowcaseOrigin('match');
+    setWelcomeOpen(false);
+    setTitleOpen(false);
+    setLauncherOpen(false);
+    setViewMode('match');
+    clearPostActionFocusTimer();
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.setViewMode('match');
+      setZoom(renderer.getZoom());
+      renderer.resetMatchOrientations();
+      const freshViewer = effectiveOpponentMode === 'hotseat' ? fresh.activePlayer : 0;
+      const freshVision = computeVisionState(fresh, freshViewer);
+      const freshView = maskStateForViewer(fresh, freshViewer);
+      renderer.setMatchState(
+        freshView,
+        computeOverlay(freshView, initialUiSelectionState(), null, null, freshVision, false)
+      );
+      renderer.resetCamera();
+    }
+    if (!hasIntro) {
+      focusNextPlayerTarget(fresh, null, true);
+    }
+  };
+
+  const handleEndTurnClick = (): void => {
+    if (matchState.winner !== null || isAiTurn) return;
+    const hasActionsLeft = hasRemainingPlayerActions(matchState);
+    if (hasActionsLeft && !endTurnConfirm) {
+      setEndTurnConfirm(true);
+      return;
+    }
+    dismissTurnBanner();
+    setEndTurnConfirm(false);
+    setAutoEndingSoon(false);
+    setActedThisTurn(false);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    setUiState(initialUiSelectionState());
+    const res = applyCommand(matchState, { type: 'EndTurn' });
+    setMatchState(res.state);
+    playCommandAudio(matchState, res.state, { type: 'EndTurn' }, res.events);
+    triggerPresentationEvents(res.events, false);
+  };
+
+  const skipAiTurn = (): void => {
+    const cur = latestRef.current;
+    if (!cur.isAiTurn || cur.matchState.winner !== null) {
+      return;
+    }
+    let next = cur.matchState;
+    const aiOwner = next.activePlayer;
+    for (let i = 0; i < 128 && next.winner === null && next.activePlayer === aiOwner; i++) {
+      let cmd: Command;
+      try {
+        cmd = pickNextAiCommand(next, next.activePlayer);
+        next = applyCommand(next, cmd).state;
+      } catch {
+        next = applyCommand(next, { type: 'EndTurn' }).state;
+        break;
+      }
+      if ('path' in cmd) {
+        rendererRef.current?.updateUnitOrientationSilent(
+          cmd.unitId,
+          cmd.path,
+          cmd.type === 'Attack' ? cmd.target : undefined
+        );
+      }
+      if (cmd.type === 'EndTurn' && next.activePlayer !== aiOwner) {
+        break;
+      }
+    }
+    dismissTurnBanner();
+    dismissCutIn();
+    setUiState(initialUiSelectionState());
+    setHoveredCoord(null);
+    setCursorCoord(null);
+    setActedThisTurn(false);
+    setEndTurnConfirm(false);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    setMatchState(next);
+  };
+
+  const handleMenuAction = (action: UiMenuAction): void => {
+    dispatchInteraction({ type: 'MenuAction', action });
+  };
+
+  const handleQuickFireConfirm = (): void => {
+    dispatchInteraction({ type: 'QuickFireConfirm' });
+  };
+
+  const handleDropSelect = (cargoId: string, dropPos: Coord): void => {
+    dispatchInteraction({ type: 'DropSelect', cargoId, dropPos });
+  };
+
+  const handleBuildSelect = (unitType: UnitTypeId): void => {
+    dispatchInteraction({ type: 'BuildSelect', unitType });
+  };
+
+  const handleDeployCoSelect = (coId: CoId): void => {
+    dispatchInteraction({ type: 'DeployCoSelect', coId });
+  };
+
+  const handleSwapCoClick = (): void => {
+    dispatchInteraction({ type: 'SwapCoClick' });
+  };
+
+  const handleActivatePowerClick = (kind: 'cop' | 'scop' | 'tag'): void => {
+    dispatchInteraction({ type: 'ActivatePowerClick', kind });
+  };
+
+  const handleSelectLauncherCo = (coId: CoId): void => {
+    if (!isCoUnlocked(coId, campaignProgress, forceUnlockAllCos)) {
+      return;
+    }
+    const [pri, sec] = selectedCos;
+    if (coPickSlot === 'primary') {
+      setSelectedCos(coId === sec ? [sec, pri] : [coId, sec]);
+      setCoPickSlot('secondary');
+    } else {
+      setSelectedCos(coId === pri ? [sec, pri] : [pri, coId]);
+      setCoPickSlot('primary');
+    }
+  };
+
+  const activeStoryLines =
+    storyStage === 'intro'
+      ? matchState.campaign?.introScript ?? []
+      : storyStage === 'outro'
+        ? matchState.campaign?.outroScript ?? []
+        : [];
+
+  const closeStoryTheater = (): void => {
+    const finishedStage = storyStage;
+    soundBankRef.current?.play('ui_tap');
+    setStoryStage(null);
+    if (finishedStage === 'intro') {
+      focusNextPlayerTarget(matchState, null, false);
+    }
+  };
+
+  const advanceStoryTheater = (): void => {
+    if (storyLineIndex + 1 >= activeStoryLines.length) {
+      closeStoryTheater();
+      return;
+    }
+    soundBankRef.current?.play('ui_tap');
+    setStoryLineIndex((idx) => idx + 1);
+  };
+
+  const handleFocusHintCoord = (coord: Coord): void => {
+    setCursorCoord(coord);
+    const w = hexToWorld(coord.x, coord.y, matchState.width, matchState.height);
+    rendererRef.current?.focusWorldPoint(w.wx, w.wz, null, 0);
+  };
+
+  // 防无单位占位检查（确保 getUnitAt 在 UI 回调一致）
+  void getUnitAt;
+
+  return (
+    <div class="viewport-shell">
+      <canvas ref={canvasRef} class="stage-canvas" />
+
+      {viewMode !== 'match' ? (
+        <header class="hud-top">
+          <div class="hud-pill journal-strip">
+            <span class="badge">FOLDOUT</span>
+            <span>折页战记 · 纸艺立体书陈列</span>
+          </div>
+          <div class="hud-controls journal-tabs">
+            <button
+              type="button"
+              class="touch-btn"
+              onClick={() => (showcaseOrigin === 'title' ? goToTitleScreen() : switchMode('match'))}
+            >
+              {showcaseOrigin === 'title' ? '返回首页' : '返回对战'}
+            </button>
+            <button
+              type="button"
+              class={`touch-btn ${viewMode === 'diorama' ? 'is-active' : ''}`}
+              onClick={() => switchMode('diorama')}
+            >
+              立体书
+            </button>
+            <button
+              type="button"
+              class={`touch-btn ${viewMode === 'catalog' ? 'is-active' : ''}`}
+              onClick={() => switchMode('catalog')}
+            >
+              纸艺图鉴
+            </button>
+            <button
+              type="button"
+              class="touch-btn desktop-only-tab"
+              aria-label="切换整数缩放倍率"
+              onClick={cycleZoom}
+            >
+              {zoom}×
+            </button>
+            <button
+              type="button"
+              class={`touch-btn desktop-only-tab ${pitchDeg === 58 ? 'is-active' : ''}`}
+              aria-label="切换视角俯角"
+              onClick={() => rendererRef.current?.togglePitch()}
+            >
+              {pitchDeg}°
+            </button>
+            {viewMode === 'diorama' && (
+              <button
+                type="button"
+                data-testid="macro-post-btn"
+                class={`touch-btn desktop-only-tab ${macroPostEnabled ? 'is-active' : ''}`}
+                aria-label="切换微距景深"
+                onClick={() => {
+                  const next = !macroPostEnabled;
+                  setMacroPostEnabled(next);
+                  rendererRef.current?.setMacroPostEnabled(next);
+                }}
+              >
+                微距镜头
+              </button>
+            )}
+            <span class="hud-divider" />
+            <button
+              type="button"
+              class="touch-btn"
+              aria-label="左探视 8 度"
+              onClick={() => rendererRef.current?.rotateStep(-1)}
+            >
+              <StampIcon kind="rotate_left" />
+              <span>Q</span>
+            </button>
+            <span class="yaw-readout">{Math.round(yawDeg)}°</span>
+            <button
+              type="button"
+              class="touch-btn"
+              aria-label="右探视 8 度"
+              onClick={() => rendererRef.current?.rotateStep(1)}
+            >
+              <span>E</span>
+              <StampIcon kind="rotate_right" />
+            </button>
+            <button
+              type="button"
+              class="touch-btn desktop-only-tab"
+              aria-label="正放视角"
+              onClick={() => rendererRef.current?.resetCamera()}
+            >
+              <StampIcon kind="recenter" />
+              <span>R</span>
+            </button>
+          </div>
+        </header>
+      ) : titleOpen ? (
+        <TitleScreen
+          welcomeOpen={welcomeOpen}
+          completedCampaignCount={Object.keys(campaignProgress).length}
+          totalCampaignCount={CAMPAIGN_MAPS.length}
+          audioMuted={audioMuted}
+          onEnterFromWelcome={enterMenuFromWelcome}
+          onOpenCampaign={() => openLauncherFromTitle('campaign')}
+          onOpenSkirmish={() => openLauncherFromTitle('skirmish')}
+          onOpenDiorama={() => openShowcaseFromTitle('diorama')}
+          onOpenCatalog={() => openShowcaseFromTitle('catalog')}
+          onToggleAudioMute={() => {
+            setAudioMuted((prev) => {
+              const next = !prev;
+              soundBankRef.current?.setMuted(next);
+              return next;
+            });
+          }}
+        />
+      ) : (
+        <MatchHud
+          state={viewState}
+          uiState={uiState}
+          scheme={scheme}
+          hoveredCoord={hoveredCoord}
+          cursorCoord={cursorCoord}
+          yawDeg={Math.round(yawDeg)}
+          pitchDeg={pitchDeg}
+          zoom={zoom}
+          macroPostEnabled={macroPostEnabled}
+          drawerOpen={drawerOpen}
+          launcherOpen={launcherOpen}
+          endTurnConfirm={endTurnConfirm}
+          autoEndTurn={autoEndTurn}
+          autoEndingSoon={autoEndingSoon}
+          autoFocusEnabled={autoFocusEnabled}
+          opponentMode={opponentMode}
+          isAiTurn={isAiTurn}
+          aiSpeed={aiSpeed}
+          audioMuted={audioMuted}
+          turnBanner={turnBanner}
+          turnBannerPaused={isTurnBannerPaused}
+          onDismissTurnBanner={dismissTurnBanner}
+          actionableTargets={actionableTargets}
+          onCycleNextReady={() => {
+            cycleNextReadyTarget();
+          }}
+          viewportSize={viewportSize}
+          projectGridToScreen={(gx, gy, yLayers) =>
+            rendererRef.current?.projectGridToScreen(gx, gy, yLayers) ?? { x: 0, y: 0 }
+          }
+          onRotateStep={(delta) => rendererRef.current?.rotateStep(delta)}
+          onRecenter={() => {
+            setAutoFocusLatched(false);
+            lastFocusKeyRef.current = buildTacticalFocusKey(latestRef.current.uiState);
+            rendererRef.current?.resetCamera();
+          }}
+          onToggleDrawer={() => {
+            setEndTurnConfirm(false);
+            setDrawerOpen((open) => {
+              const next = !open;
+              if (next && latestRef.current.uiState.mode === 'action_menu') {
+                setUiState(initialUiSelectionState());
+              }
+              return next;
+            });
+          }}
+          onCycleZoom={cycleZoom}
+          onToggleMacroPost={() => {
+            const next = !macroPostEnabled;
+            setMacroPostEnabled(next);
+            rendererRef.current?.setMacroPostEnabled(next);
+          }}
+          onTogglePitch={() => rendererRef.current?.togglePitch()}
+          onToggleAutoEndTurn={() => setAutoEndTurn((v) => !v)}
+          onToggleAutoFocus={() => setAutoFocusEnabled((v) => !v)}
+          onToggleOpponentMode={() =>
+            setOpponentMode((m) => (m === 'ai' ? 'hotseat' : 'ai'))
+          }
+          onSetOpponentMode={(mode) => setOpponentMode(mode)}
+          onToggleAiSpeed={() => setAiSpeed((s) => (s > 1 ? 1 : 2.5))}
+          onSkipAiTurn={skipAiTurn}
+          onToggleAudioMute={() => {
+            setAudioMuted((prev) => {
+              const next = !prev;
+              soundBankRef.current?.setMuted(next);
+              return next;
+            });
+          }}
+          onSetScheme={(next) => {
+            setScheme(next);
+            setUiState(initialUiSelectionState());
+            setDrawerOpen(false);
+          }}
+          onEndTurnClick={handleEndTurnClick}
+          onMenuAction={handleMenuAction}
+          onQuickFireConfirm={handleQuickFireConfirm}
+          onDropSelect={handleDropSelect}
+          onBuildSelect={handleBuildSelect}
+          onDeployCoSelect={handleDeployCoSelect}
+          onSwapCoClick={handleSwapCoClick}
+          onActivatePowerClick={handleActivatePowerClick}
+          tagEnabled={tagEnabled}
+          onToggleTagEnabled={() => setTagEnabled((v) => !v)}
+          fogEnabled={fogEnabled}
+          onToggleFogEnabled={() => setFogEnabled((v) => !v)}
+          hotseatHandoffOpen={hotseatHandoffOpen}
+          onRevealHotseatTurn={() => {
+            setHotseatHandoffOpen(false);
+            focusNextPlayerTarget(matchState, null, false);
+          }}
+          ambushToastText={ambushToastText}
+          cutInBanner={cutInBanner}
+          onDismissCutIn={dismissCutIn}
+          selectedCos={selectedCos}
+          coPickSlot={coPickSlot}
+          onSetCoPickSlot={setCoPickSlot}
+          onSelectLauncherCo={handleSelectLauncherCo}
+          launcherTab={launcherTab}
+          onSetLauncherTab={setLauncherTab}
+          campaignProgress={campaignProgress}
+          forceUnlockAllCos={forceUnlockAllCos}
+          justUnlockedAriel={justUnlockedAriel}
+          storyModalOpen={storyModalOpen}
+          activeHint={activeHint}
+          onDismissHint={() => setActiveHint(null)}
+          onFocusHintCoord={handleFocusHintCoord}
+          onStartMatch={(id) => startNewMatch(id, selectedCos)}
+          onRestartMatch={() => startNewMatch(mapId, selectedCos)}
+          onOpenLauncher={() => {
+            setDrawerOpen(false);
+            setTitleOpen(false);
+            setStoryStage(null);
+            setLauncherOpen(true);
+          }}
+          hasStartedMatch={hasStartedMatch}
+          onCloseLauncher={() => setLauncherOpen(false)}
+          onGoHome={goToTitleScreen}
+          onSwitchShowcase={switchMode}
+          onCancelUi={() => {
+            setEndTurnConfirm(false);
+            setDrawerOpen(false);
+            dispatchInteraction({ type: 'Cancel' });
+          }}
+        />
+      )}
+
+      {viewMode === 'match' &&
+        !titleOpen &&
+        !launcherOpen &&
+        storyStage !== null &&
+        activeStoryLines.length > 0 &&
+        matchState.campaign && (
+          <StoryTheaterModal
+            stage={storyStage}
+            missionCode={matchState.campaign.code}
+            missionName={getBuiltinMap(matchState.mapId).name}
+            lines={activeStoryLines}
+            lineIndex={storyLineIndex}
+            onNext={advanceStoryTheater}
+            onSkip={closeStoryTheater}
+          />
+        )}
+
+      <div class="portrait-guard">
+        <div class="portrait-card">
+          <p class="portrait-title">请旋转设备至横屏游玩</p>
+        </div>
+      </div>
+    </div>
+  );
+}

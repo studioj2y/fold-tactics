@@ -1,0 +1,90 @@
+{
+  "id": "prologue_0_2",
+  "name": "铁壁防线",
+  "mode": "campaign",
+  "size": [10, 8],
+  "tagEnabled": false,
+  "rows": [
+    "^ T . . W W . . T ^",
+    "H C . . W . = = f h",
+    ". . T . . . = . . .",
+    ". = = . . T . = . .",
+    ". T . . . . T . = c",
+    ". . = . . W . = = .",
+    "C . . . W W . . T ^",
+    "^ T . . W . . . . ."
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["dolly", "blaze"], "funds": 0, "ai": null },
+    { "faction": "soot", "cos": ["cog"], "funds": 2000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "LT", "owner": 0, "pos": [2, 2], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [2, 4], "hp": 100 },
+    { "type": "HOW", "owner": 0, "pos": [1, 3], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [1, 1], "hp": 100 },
+    { "type": "SCT", "owner": 1, "pos": [6, 2], "hp": 100 },
+    { "type": "SCT", "owner": 1, "pos": [6, 4], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [7, 3], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [8, 2], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "0-2",
+    "objectiveSummary": "坚守防线至第 6 天结束（保住己方 HQ）",
+    "parDays": 6,
+    "surviveDays": 6,
+    "lockLoadout": true,
+    "nextMapId": "prologue_0_3",
+    "introScript": [
+      {
+        "speakerCo": "dolly",
+        "side": "right",
+        "text": "齿轮夫人带了大批侦察车想冲进谷口，正好试试我的工兵防御阵！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "记住：步兵和火炮不产生控制区。让两辆轻坦错开两格卡住谷口，红虚线就能连成铁壁！",
+        "focusCoord": [3, 3]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "dolly",
+        "side": "right",
+        "text": "守住六天啦！对面的工坊车队夹着尾巴溜走了！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "苍翠的罗宾刚送来前线敌情——辛迪加前排摆出了纯步兵阵，正适合练习穿插奇袭！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "0_2_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 0-2 · 铁壁防线",
+        "body": "步兵与榴弹炮没有控制区！将两辆轻坦错开两格架在谷口，红虚线连成一片即可锁死敌侦察车通路。坚守完第 6 天即获胜！",
+        "focusCoord": [3, 3]
+      },
+      {
+        "id": "0_2_how",
+        "trigger": "unit_selected",
+        "speakerCo": "dolly",
+        "title": "后排火炮协同",
+        "body": "榴弹炮（射程 2~3）移动后无法开火，请留在两辆轻坦的控制区铁壁后方远程削弱来袭装甲。",
+        "focusCoord": [1, 3]
+      },
+      {
+        "id": "0_2_day3",
+        "trigger": "day_3",
+        "speakerCo": "dolly",
+        "title": "天元螺旋号待命",
+        "body": "点击左上空置 HQ (0, 1) 可免费派驻多莉「天元螺旋号」突击车增援谷口，强化山地与泥沼攻防！",
+        "focusCoord": [0, 1]
+      }
+    ]
+  }
+}

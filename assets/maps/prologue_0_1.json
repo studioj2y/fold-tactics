@@ -1,0 +1,92 @@
+{
+  "id": "prologue_0_1",
+  "name": "铆钉新兵",
+  "mode": "campaign",
+  "size": [10, 8],
+  "tagEnabled": false,
+  "rows": [
+    "^ T . . . ~ . . T ^",
+    "H = = T . # = = . h",
+    "C . . . ^ ~ . T . .",
+    ". T @ . . ~ T . . c",
+    ". . = = = # = = T .",
+    ". ^ . T . ~ . @ . .",
+    ". . T . ^ ~ . . . .",
+    "^ T . . . ~ . . T ^"
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze"], "funds": 0, "ai": null },
+    { "faction": "soot", "cos": ["cinder"], "funds": 0, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "LT", "owner": 0, "pos": [2, 1], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [2, 4], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [1, 2], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [6, 1], "hp": 100 },
+    { "type": "SCT", "owner": 1, "pos": [6, 4], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [8, 2], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "0-1",
+    "objectiveSummary": "全歼辛迪加前哨部队或夺取敌方 HQ",
+    "parDays": 5,
+    "lockLoadout": true,
+    "nextMapId": "prologue_0_2",
+    "introScript": [
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "指挥官，欢迎来到联合沙盘室！我是首席秘书官爱芮尔，请先熟悉这片河谷前哨。",
+        "focusCoord": [2, 1]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "right",
+        "text": "辛迪加先锋已越过东岸铁桥！全军沿公路抢占森林掩护，打穿他们的装甲前锋！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "留意敌方坦克周围的红虚线控制区——踩入即停。稳扎稳打拿下一血吧！",
+        "focusCoord": [6, 1]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "blaze",
+        "side": "right",
+        "text": "痛快！不过这批辛迪加残部居然带着奇怪的加密调度码。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "密文显示他们正往峡谷口包抄——多莉工兵队已经在前方迎敌，我们立刻增援！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "0_1_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 0-1 · 铆钉新兵",
+        "body": "尖顶六角 6 向等距机动：公路不减速，森林提供 2 星防御。全歼前哨敌军或占领敌方 HQ 即可获胜！"
+      },
+      {
+        "id": "0_1_zoc",
+        "trigger": "unit_selected",
+        "speakerCo": "blaze",
+        "title": "红虚线控制区（ZOC）",
+        "body": "带红虚线的六角格为敌方近战装甲控制区，踩入即停！先抢占桥头森林取得掩护，诱敌深入再集火反击。",
+        "focusCoord": [6, 1]
+      },
+      {
+        "id": "0_1_day3",
+        "trigger": "day_3",
+        "speakerCo": "ariel",
+        "title": "HQ 机库解锁",
+        "body": "第 3 天起点击己方空置 HQ (0, 1) 可免费派驻指挥官座驾出击，激活全军日常加成！",
+        "focusCoord": [0, 1]
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "skyline_airfield",
+  "name": "云端空港",
+  "mode": "skirmish",
+  "size": [14, 10],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . @ . . ~ . . @ . T . ^",
+    ". H F = = . ~ . . . A . T .",
+    ". C . = = = D = = . = . @ .",
+    ". . ^ . T . ~ . % % = & . .",
+    "R . . @ . T ~ ~ . . . = T .",
+    ". T = . . . ~ ~ T . @ . . R",
+    ". . & = % % . ~ . T . ^ . .",
+    ". @ . = . = = D = = = . c .",
+    ". T . A . . . ~ . = = f h .",
+    "^ . T . @ . . ~ . . @ . T ^"
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["celine", "blaze"], "funds": 0, "ai": null },
+    { "faction": "azure", "cos": ["noah", "hilda"], "funds": 1000, "ai": "dionysus_v1" }
+  ],
+  "units": []
+}

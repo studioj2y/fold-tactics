@@ -1,0 +1,23 @@
+{
+  "id": "twin_crossings",
+  "name": "双子渡口",
+  "mode": "skirmish",
+  "size": [14, 10],
+  "rows": [
+    "^ T . . @ . ~ . . . T T ^ ^",
+    ". H F = = = # = = . @ . T .",
+    ". C . = . T ~ . . . % % . @",
+    ". . ^ = . . ~ T . . . . T .",
+    "R . & = T . ~ ~ . T = & . R",
+    "R . & = T . ~ ~ . T = & . R",
+    ". T . . . . T ~ . . = ^ . .",
+    "@ . % % . . . ~ T . = . c .",
+    ". T . @ . = = # = = = f h .",
+    "^ ^ T T . . . ~ . @ . . T ^"
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze", "dolly"], "funds": 0, "ai": null },
+    { "faction": "azure", "cos": ["noah", "celine"], "funds": 1000, "ai": "dionysus_v1" }
+  ],
+  "units": []
+}

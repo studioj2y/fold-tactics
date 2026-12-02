@@ -1,0 +1,92 @@
+{
+  "id": "campaign_1_1",
+  "name": "迷雾哨站",
+  "mode": "campaign",
+  "size": [12, 10],
+  "fogEnabled": true,
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . ~ . . T ^ .",
+    ". R . T . . # = = . c .",
+    ". . = = T . ~ T . . h .",
+    ". T = . ^ . ~ . T = = .",
+    ". = = T . . # = = T . .",
+    ". = . ^ T . ~ . ^ . R .",
+    ". = . . . T ~ T . . @ .",
+    ". H F = = = # = = . T .",
+    ". C . T . . ~ . . . . ^",
+    ". . ^ . T . ~ . . T ^ ."
+  ],
+  "players": [
+    { "faction": "verdant", "cos": ["robin", "hilda"], "funds": 3000, "ai": null },
+    { "faction": "soot", "cos": ["cinder", "cog"], "funds": 2000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "SCT", "owner": 0, "pos": [3, 4], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [2, 5], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [4, 7], "hp": 100 },
+    { "type": "HOW", "owner": 0, "pos": [3, 7], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [1, 8], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [7, 2], "hp": 100 },
+    { "type": "EXO", "owner": 1, "pos": [7, 6], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [9, 3], "hp": 100 },
+    { "type": "SCT", "owner": 1, "pos": [8, 4], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [9, 1], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "1-1",
+    "objectiveSummary": "拨开迷雾探明林中伏兵，12 天内夺取敌方 HQ (10, 2)",
+    "parDays": 8,
+    "turnLimitDays": 12,
+    "lockLoadout": true,
+    "nextMapId": "campaign_1_2",
+    "introScript": [
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "第一幕正式打响！灰烬男爵把河谷封进了战争迷雾，林地地面部队在紧邻前都不会显形。",
+        "focusCoord": [3, 5]
+      },
+      {
+        "speakerCo": "robin",
+        "side": "right",
+        "text": "哈哈，玩树林伏击可没人比苍翠更懂！侦察车探路、步兵登高占电塔，一口气照亮对岸！"
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "right",
+        "text": "只要报出坐标，剩下的交给我和天穹之耳。"
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "hilda",
+        "side": "right",
+        "text": "林间暗哨全部清除。但南侧天空传来了螺旋桨噪音与刺鼻酸雨。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "那是蔚蓝同盟的空港防线！赛琳与诺亚上将正在迎击辛迪加炮艇群，立刻驰援！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "1_1_start",
+        "trigger": "match_start",
+        "speakerCo": "robin",
+        "title": "简报 1-1 · 迷雾哨站",
+        "body": "河谷已进入战争迷雾！利用轮式侦察车（视野 5）、步兵攀登高地 (3, 5)（视野 +2）或夺取电塔 (1, 1) 点亮对岸。",
+        "focusCoord": [3, 5]
+      },
+      {
+        "id": "1_1_ambush",
+        "trigger": "unit_selected",
+        "speakerCo": "hilda",
+        "title": "森林隐蔽与遭遇伏击",
+        "body": "森林中的地面敌军仅在紧邻 1 格时显形；若移动途中撞上暗处敌军会触发「遭遇伏击」强制刹停！探明后再用榴弹炮远距歼灭。",
+        "focusCoord": [7, 2]
+      }
+    ]
+  }
+}

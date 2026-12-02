@@ -1,0 +1,110 @@
+{
+  "id": "campaign_2_3",
+  "name": "白羽出击",
+  "mode": "campaign",
+  "size": [18, 12],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . . ~ . . . @ . . . T ^ .",
+    ". H . = = = . # . . = = = . @ . f .",
+    ". . F . A = . ~ . T = . . . . . . h",
+    ". C . = . = . ~ . . = . . % . c . .",
+    ". . . = . . . # = = = = . % . @ . .",
+    ". @ . = = = . ~ . . . = = = = . . .",
+    ". T . . % . . # = = = = . . = . f .",
+    ". . F . % . T ~ . . ^ . = . . . . .",
+    ". . . = = = . ~ . . . . = = . c . .",
+    ". C . = . . . # = = = . . = . . @ .",
+    ". . @ . . T . ~ . . . @ . = . . . .",
+    "^ . . . . . . ~ . . . . . . T ^ . ."
+  ],
+  "players": [
+    { "faction": "azure", "cos": ["ariel", "blaze"], "funds": 9000, "ai": null },
+    { "faction": "soot", "cos": ["zero", "cog"], "funds": 6000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "GUN", "owner": 0, "pos": [4, 3], "hp": 100 },
+    { "type": "KAT", "owner": 0, "pos": [3, 5], "hp": 100 },
+    { "type": "WLK", "owner": 0, "pos": [5, 5], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [5, 2], "hp": 100 },
+    { "type": "HOV", "owner": 0, "pos": [4, 7], "hp": 100 },
+    { "type": "SUP", "owner": 0, "pos": [4, 5], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [3, 2], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [4, 8], "hp": 100 },
+    { "type": "LEV", "owner": 1, "pos": [12, 5], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [11, 3], "hp": 100 },
+    { "type": "FLK", "owner": 1, "pos": [13, 6], "hp": 100 },
+    { "type": "KAT", "owner": 1, "pos": [14, 4], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [13, 8], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [11, 7], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [11, 9], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [14, 2], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [14, 9], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "2-3",
+    "objectiveSummary": "反制末日巨像并击破零号总裁防线，15 天内夺取敌方 HQ (17, 2)",
+    "parDays": 10,
+    "turnLimitDays": 15,
+    "lockLoadout": true,
+    "introScript": [
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "text": "这台「末日巨像」汇集了最纯正的旧硅算力，你们任何战术都将归零。",
+        "focusCoord": [12, 5]
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "合上战情夹板吧，今天由我亲自驾驶「白羽传令号」出战！",
+        "focusCoord": [1, 1]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "好家伙，平时躲在沙盘后面的折页参谋真披挂上阵了！全军听令，白羽炽拳出击！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "巨像虽硬却怕炮艇与远火削血；等我启动加急公文或最高动员令，就能彻底击穿他的冷酷演算！"
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "text": "……竟能用超出模型的幸运变量撕碎完美演算？有趣，那便启动「铁道巨兽协议」吧。"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "慢着！地面在震……东边的铁轨上似乎有庞然大物正在苏醒！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "在巨炮彻底抵近前，我已经向联军总部递交了前线兼任令——今后遭遇战也能随时并肩作战了！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "2_3_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 2-3 · 白羽出击",
+        "body": "零号总裁亲率 25,000G「末日巨像」(12,5) 镇守中路！优先夺取空港 (4,2) 增产炮艇，并用火箭车与空军远距压低巨像血量。",
+        "focusCoord": [12, 5]
+      },
+      {
+        "id": "2_3_ariel",
+        "trigger": "day_3",
+        "speakerCo": "ariel",
+        "title": "白羽传令号参战！",
+        "body": "我的座驾每回合可为相邻友军免费补满油弹并保底 +5 幸运！注意零号在场会压制常态幸运，但开启我的 COP/SCOP 可正面击穿演算压制！",
+        "focusCoord": [1, 1]
+      }
+    ]
+  }
+}

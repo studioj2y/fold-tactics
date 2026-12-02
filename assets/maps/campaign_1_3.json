@@ -1,0 +1,94 @@
+{
+  "id": "campaign_1_3",
+  "name": "烟囱管廊",
+  "mode": "campaign",
+  "size": [16, 10],
+  "weather": "smog",
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . . . W . . . @ . T ^",
+    ". . . . A . T . W . . T . . . .",
+    ". . R . . = . . W . . . = . c .",
+    ". C . . = = = = S = = = = f . .",
+    ". . . ^ . . T . W . . . T . h .",
+    ". H F . . . . . W . . . . . . .",
+    ". . = . . T . . W . T . = f . .",
+    ". . = = = = = = S = = = = . c .",
+    ". . F . . . ^ . W . . R A . . .",
+    "^ . . @ . T . . W . . . @ . T ^"
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze", "claudia"], "funds": 6000, "ai": null },
+    { "faction": "soot", "cos": ["cinder", "zero"], "funds": 5000, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "KAT", "owner": 0, "pos": [5, 3], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [6, 3], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [6, 7], "hp": 100 },
+    { "type": "SCT", "owner": 0, "pos": [5, 5], "hp": 100 },
+    { "type": "EXO", "owner": 0, "pos": [4, 7], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [3, 5], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [10, 3], "hp": 100 },
+    { "type": "KAT", "owner": 1, "pos": [11, 4], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [10, 7], "hp": 100 },
+    { "type": "FLK", "owner": 1, "pos": [12, 5], "hp": 100 },
+    { "type": "SCT", "owner": 1, "pos": [9, 5], "hp": 100 },
+    { "type": "EXO", "owner": 1, "pos": [11, 6], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "1-3",
+    "objectiveSummary": "顶住煤烟视野压制，轰开 99HP 管线接缝 (8, 3)/(8, 7) 攻克 HQ (14, 4)",
+    "parDays": 10,
+    "turnLimitDays": 15,
+    "lockLoadout": true,
+    "nextMapId": "campaign_1_4",
+    "introScript": [
+      {
+        "speakerCo": "claudia",
+        "side": "right",
+        "text": "既然挡住了贸易航线，那这笔清理费就记在辛迪加账上吧——全军造兵折扣已经批好了。"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "太够意思了！中间两处黄铜管线接缝看着挺结实，看我拿火箭炮砸碎它们！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "煤烟会让全体视野 -1，请集中火力轰开 99 耐久的接缝大门再掩护部队冲阵！",
+        "focusCoord": [8, 3]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "claudia",
+        "side": "right",
+        "text": "管廊总算打通！不过墙后竟然是一大片泥泞沼泽，普通履带坦肯定陷进去。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "别担心，我已经通知琥珀的「幸运七」赛文带着涡轮气垫坦连夜赶来接应了！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "1_3_start",
+        "trigger": "match_start",
+        "speakerCo": "claudia",
+        "title": "简报 1-3 · 烟囱管廊",
+        "body": "辛迪加煤烟将我方视野 -1 并伴随迷雾（灰烬男爵免疫）！正中横亘着铜铁管线城墙，集火轰开 99 耐久的黄铜管线接缝 (8, 3) 或 (8, 7) 才能长驱直入。",
+        "focusCoord": [8, 3]
+      },
+      {
+        "id": "1_3_day3",
+        "trigger": "day_3",
+        "speakerCo": "blaze",
+        "title": "Day 3 主将免费出击 & 双重轰鸣",
+        "body": "第 3 天起可在司令部免费部署主将座驾！积满主副将能量后直接发动「双重轰鸣」连打两轮破壁突击。",
+        "focusCoord": [1, 5]
+      }
+    ]
+  }
+}

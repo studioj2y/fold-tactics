@@ -1,0 +1,86 @@
+{
+  "id": "prologue_0_3",
+  "name": "步坦穿插",
+  "mode": "campaign",
+  "size": [12, 10],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . . . ~ . . T ^ .",
+    ". . . T @ . # = = . c .",
+    ". . = = = . ~ . T . h .",
+    ". T = . . T ~ . . = = .",
+    ". = = . ^ . # = = . T .",
+    ". = . T . . ~ T . . @ .",
+    ". = . . @ . ~ . ^ . . .",
+    ". H F = = = # = = . T .",
+    ". C . T . . ~ . . . . ^",
+    ". . ^ . T . ~ . . T ^ ."
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze", "robin"], "funds": 3000, "ai": null },
+    { "faction": "soot", "cos": ["cinder"], "funds": 0, "ai": "dionysus_v1" }
+  ],
+  "units": [
+    { "type": "SCT", "owner": 0, "pos": [4, 4], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [4, 7], "hp": 100 },
+    { "type": "SUP", "owner": 0, "pos": [2, 6], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [2, 8], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [3, 7], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [7, 3], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [7, 5], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [8, 2], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [9, 4], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [9, 2], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "0-3",
+    "objectiveSummary": "10 天内穿插摧毁敌炮阵并夺取 HQ (10, 2)",
+    "parDays": 7,
+    "turnLimitDays": 10,
+    "lockLoadout": true,
+    "nextMapId": "campaign_1_1",
+    "introScript": [
+      {
+        "speakerCo": "robin",
+        "side": "right",
+        "text": "情报送到！辛迪加把步兵顶在前面、榴弹炮缩在后排，还以为能挡住我们呢。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "正好利用他们步兵「无控制区」的漏洞：用侦察车直接擦身切入后排贴脸静音敌炮！",
+        "focusCoord": [8, 2]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "blaze",
+        "side": "right",
+        "text": "前哨桥梁全线光复！看来四国的联合行动终于可以正式展开了。"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "苍翠议会正被浓雾与暗哨困扰，希尔达和罗宾已经在迷雾河谷等我们了。"
+      }
+    ],
+    "hints": [
+      {
+        "id": "0_3_start",
+        "trigger": "match_start",
+        "speakerCo": "robin",
+        "title": "简报 0-3 · 步坦穿插",
+        "body": "敌军摆出了「前排步兵 + 后排榴弹炮」的漏洞阵型！在 10 天内切入后排并夺取敌方 HQ (10, 2)！",
+        "focusCoord": [8, 2]
+      },
+      {
+        "id": "0_3_flank",
+        "trigger": "unit_selected",
+        "speakerCo": "blaze",
+        "title": "辨认「无控制区」兵种",
+        "body": "轻步兵不产生控制区！用侦察车从敌方前排步兵身旁直接穿过去贴脸压制榴弹炮，并用装甲运兵车护送步兵夺旗！",
+        "focusCoord": [4, 4]
+      }
+    ]
+  }
+}
