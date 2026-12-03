@@ -421,9 +421,10 @@ body,
 .power-stamp-dock {
   pointer-events: auto;
   position: absolute;
-  bottom: calc(126px * var(--ui-scale));
+  bottom: calc(134px * var(--ui-scale));
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: calc(8px * var(--ui-scale));
   z-index: 22;
 }
@@ -436,31 +437,68 @@ body,
   right: calc(10px * var(--ui-scale));
 }
 
+.power-ready-callout {
+  padding: calc(4px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  border-radius: 4px;
+  border: 2px solid var(--paper-ink);
+  background: var(--paper-stamp-red);
+  color: var(--paper-sticky-lemon);
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 900;
+  box-shadow: 2px 3px 0 var(--paper-shadow);
+  white-space: nowrap;
+}
+
 .power-stamp-btn {
   min-height: calc(44px * var(--ui-scale));
   min-width: calc(44px * var(--ui-scale));
   padding: 0 calc(12px * var(--ui-scale));
   font-size: calc(13px * var(--ui-scale));
   font-weight: 800;
+  white-space: nowrap;
+}
+
+@keyframes powerDockPulse {
+  0%,
+  100% {
+    box-shadow: 2px 3px 0 var(--paper-shadow), 0 0 0 0 rgba(232, 185, 49, 0.45);
+  }
+  50% {
+    box-shadow: 2px 4px 0 var(--paper-shadow), 0 0 0 4px rgba(232, 185, 49, 0.28);
+  }
 }
 
 .power-stamp-btn.is-cop {
   background: var(--paper-sticky-lemon);
-  border-color: var(--paper-ink);
+  border: 2px solid var(--paper-ink);
   color: var(--paper-ink);
+  animation: powerDockPulse 1.8s ease-in-out infinite;
 }
 
 .power-stamp-btn.is-scop {
   background: #fbe3df;
-  border-color: var(--paper-stamp-red);
+  border: 2px solid var(--paper-stamp-red);
   color: var(--paper-stamp-red);
+  animation: powerDockPulse 1.5s ease-in-out infinite;
 }
 
 .power-stamp-btn.is-tag {
   background: var(--paper-stamp-red);
-  border-color: var(--paper-ink);
+  border: 2px solid var(--paper-ink);
   color: var(--paper-ivory);
-  transform: rotate(-1deg);
+  animation: powerDockPulse 1.4s ease-in-out infinite;
+}
+
+.power-stamp-btn.is-locked-hint,
+.power-locked-banner {
+  background: var(--paper-sticky-lemon);
+  border: 2px dashed var(--paper-stamp-red);
+  color: var(--paper-ink);
+  font-weight: 800;
+  border-radius: 4px;
+  padding: calc(4px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  box-shadow: 2px 3px 0 var(--paper-shadow);
+  white-space: nowrap;
 }
 
 .launcher-synergy-line {
@@ -772,8 +810,102 @@ body,
   font-weight: 700;
 }
 
-.info-co-chip {
+.co-energy-capsule {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  row-gap: calc(3px * var(--ui-scale));
+  gap: calc(4px * var(--ui-scale));
+  padding: calc(2px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-cream-alt);
+}
+
+.co-energy-capsule.is-ready {
+  background: var(--paper-sticky-lemon);
+  border-color: var(--paper-stamp-red);
+  box-shadow: 0 0 0 1px rgba(184, 52, 42, 0.25);
+}
+
+.co-energy-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 1px calc(4px * var(--ui-scale));
+  border-radius: 2px;
+  background: var(--paper-ink);
+  color: var(--paper-sticky-lemon);
+  font-size: calc(10.5px * var(--ui-scale));
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.co-energy-name {
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--paper-ink);
+  font-weight: 800;
+}
+
+.co-star-meter {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+}
+
+.co-star-pip {
+  position: relative;
+  width: calc(13.5px * var(--ui-scale));
+  height: calc(13.5px * var(--ui-scale));
+  border-radius: 3px;
+  border: 1px solid var(--paper-ink);
+  background: rgba(58, 42, 30, 0.12);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.co-star-pip-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #e8b931;
+}
+
+.co-star-pip.is-scop-tier .co-star-pip-fill {
+  background: var(--paper-stamp-red);
+}
+
+.co-star-glyph {
+  position: relative;
+  z-index: 1;
+  font-size: calc(9.5px * var(--ui-scale));
+  line-height: 1;
+  color: var(--paper-ink);
+}
+
+.co-star-pip.is-scop-tier.is-full .co-star-glyph {
+  color: var(--paper-ivory);
+}
+
+.co-star-divider {
+  display: inline-block;
+  width: 2px;
+  height: calc(12px * var(--ui-scale));
+  background: var(--paper-ink);
+  margin: 0 1.5px;
+  opacity: 0.65;
+}
+
+.co-energy-nums {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--paper-ink);
+  font-size: calc(11px * var(--ui-scale));
   font-variant-numeric: tabular-nums;
 }
 
@@ -976,6 +1108,58 @@ body,
   pointer-events: none;
   overflow: hidden;
   z-index: 12;
+}
+
+.combat-float-tag {
+  position: absolute;
+  z-index: 18;
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 900;
+  font-size: calc(14px * var(--ui-scale));
+  line-height: 1.1;
+  padding: calc(2px * var(--ui-scale)) calc(7px * var(--ui-scale));
+  border-radius: 4px;
+  border: 2px solid var(--paper-ink);
+  box-shadow: 2px 3px 0 var(--paper-shadow);
+  opacity: 0;
+  animation: combatFloatPop 0.92s cubic-bezier(0.2, 0.85, 0.32, 1) forwards;
+}
+
+.combat-float-tag.is-hit {
+  background: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+}
+
+.combat-float-tag.is-kill {
+  background: var(--paper-ink);
+  color: var(--paper-sticky-lemon);
+  border-color: var(--paper-stamp-red);
+  font-size: calc(15px * var(--ui-scale));
+}
+
+.combat-float-tag.is-counter {
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-ink);
+}
+
+@keyframes combatFloatPop {
+  0% {
+    transform: translate(-50%, -10%) scale(0.55) rotate(-4deg);
+    opacity: 0;
+  }
+  16% {
+    transform: translate(-50%, -65%) scale(1.16) rotate(-2deg);
+    opacity: 1;
+  }
+  32% {
+    transform: translate(-50%, -85%) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -155%) scale(0.96);
+    opacity: 0;
+  }
 }
 
 .unit-hp-badge {
@@ -2688,6 +2872,28 @@ body,
     gap: 4px;
   }
 
+  .co-energy-capsule {
+    padding: 1px 4px;
+    gap: 3px;
+  }
+
+  .co-energy-label {
+    font-size: 9.5px;
+  }
+
+  .co-star-pip {
+    width: 12px;
+    height: 12px;
+  }
+
+  .co-star-glyph {
+    font-size: 8.5px;
+  }
+
+  .co-energy-nums {
+    font-size: 10px;
+  }
+
   .info-swap-btn {
     min-width: 44px;
     min-height: 44px;
@@ -2743,7 +2949,13 @@ body,
   }
 
   .power-stamp-dock {
-    bottom: 86px;
+    bottom: 92px;
+    gap: 6px;
+  }
+
+  .power-ready-callout {
+    padding: 3px 6px;
+    font-size: 11px;
   }
 
   .cutin-visuals {

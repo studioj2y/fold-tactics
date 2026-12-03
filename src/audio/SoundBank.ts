@@ -22,7 +22,8 @@ export type SoundCueId =
   | 'power_scop'
   | 'power_tag'
   | 'boss_horn'
-  | 'boss_bombard';
+  | 'boss_bombard'
+  | 'hit_impact';
 
 export interface AudioParamLike {
   setValueAtTime(value: number, startTime: number): void;
@@ -597,6 +598,11 @@ export class SoundBank {
         this.scheduleTone(ctx, now, 0.24, 'triangle', 140, 46, 0.38);
         this.scheduleTone(ctx, now + 0.03, 0.18, 'sawtooth', 260, 84, 0.24, 950);
         this.scheduleNoise(ctx, now + 0.02, 0.34, 'lowpass', 1180, 0.8, 0.36);
+        break;
+      case 'hit_impact':
+        this.scheduleTone(ctx, now, 0.11, 'triangle', 215, 56, 0.40);
+        this.scheduleTone(ctx, now + 0.01, 0.065, 'square', 360, 118, 0.16, 1250);
+        this.scheduleNoise(ctx, now, 0.07, 'bandpass', 1080, 1.3, 0.28);
         break;
       case 'victory':
         this.scheduleTone(ctx, now, 0.14, 'triangle', 523, 523, 0.24);

@@ -9,6 +9,7 @@ import {
 } from '../audio';
 import {
   applyCommand,
+  canActivatePowerNow,
   computeBuildingVisionCoords,
   computeEnemyZocKeys,
   computeNewlyRevealedFogCoords,
@@ -83,7 +84,7 @@ import {
   type UiMenuAction,
   type UiSelectionState
 } from './interaction';
-import { MatchHud, type OpponentMode } from './MatchHud';
+import { MatchHud, type CombatFloatPopup, type OpponentMode } from './MatchHud';
 import type { CutInBannerPayload } from './PowerCutInBanner';
 import type { TurnBannerPayload } from './TurnTransitionBanner';
 import { StampIcon } from './StampIcons';
@@ -596,6 +597,7 @@ export function App() {
   const [aiSpeed, setAiSpeed] = useState<1 | 2.5>(1);
   const [audioMuted, setAudioMuted] = useState(false);
   const [turnBanner, setTurnBanner] = useState<TurnBannerPayload | null>(null);
+  const [combatPopups, setCombatPopups] = useState<CombatFloatPopup[]>([]);
   const [actedThisTurn, setActedThisTurn] = useState(false);
   const [autoEndingSoon, setAutoEndingSoon] = useState(false);
 
@@ -615,6 +617,7 @@ export function App() {
   const bgmRef = useRef<BgmController | null>(null);
   const prevTurnSigRef = useRef('');
   const turnBannerSeqRef = useRef(1);
+  const combatPopupSeqRef = useRef(1);
   const turnBannerTimerRef = useRef<number | null>(null);
   const readyCycleIndexRef = useRef(0);
   const aiStepCountRef = useRef(0);
@@ -835,12 +838,28 @@ export function App() {
     actionableTargets
   };
 
+  const pushCombatPopups = (items: ReadonlyArray<Omit<CombatFloatPopup, 'id'>>): void => {
+    if (items.length === 0) {
+      return;
+    }
+    const created = items.map((item) => ({
+      ...item,
+      id: combatPopupSeqRef.current++
+    }));
+    const createdIds = new Set(created.map((item) => item.id));
+    setCombatPopups((prev) => [...prev, ...created].slice(-10));
+    window.setTimeout(() => {
+      setCombatPopups((prev) => prev.filter((item) => !createdIds.has(item.id)));
+    }, 1100);
+  };
+
   const triggerAttackPaperFx = (
     prevState: GameState,
     nextState: GameState,
     unitId: string,
     path: readonly Coord[],
-    target: Coord
+    target: Coord,
+    events: readonly DomainEvent[]
   ): void => {
     const prevAtk = prevState.units.find((u) => u.id === unitId);
     const attackerFrom = path[path.length - 1] ?? prevAtk?.pos ?? target;
@@ -861,12 +880,29 @@ export function App() {
       const atkFaction = prevState.players[prevAtk.owner]?.faction ?? 'crimson';
       destroyedAttacker = { coord: attackerFrom, faction: atkFaction };
     }
+    const atkEv = events.find((e) => e.type === 'UnitAttacked');
+    const bossEv = events.find((e) => e.type === 'BossDamaged');
+    const seamEv = events.find((e) => e.type === 'PipeSeamDamaged');
+    const damage =
+      atkEv?.type === 'UnitAttacked'
+        ? atkEv.damage
+        : bossEv?.type === 'BossDamaged'
+          ? bossEv.damage
+          : seamEv?.type === 'PipeSeamDamaged'
+            ? seamEv.damage
+            : 35;
+    const counterDamage = atkEv?.type === 'UnitAttacked' ? atkEv.counterDamage : 0;
     rendererRef.current?.triggerCombatFx(
       unitId,
       attackerFrom,
       target,
       destroyedTarget,
-      destroyedAttacker
+      destroyedAttacker,
+      {
+        defenderUnitId: prevDef?.id ?? null,
+        damage,
+        counterDamage
+      }
     );
   };
 
@@ -966,7 +1002,8 @@ export function App() {
           ev.from,
           ev.to ?? ev.from,
           ev.destroyed ? { coord: ev.to ?? ev.from, faction: 'azure' } : null,
-          null
+          null,
+          { defenderUnitId: ev.unitId, damage: ev.damage }
         );
       } else if (ev.type === 'BossPartDestroyed') {
         bank?.play('explode');
@@ -975,6 +1012,79 @@ export function App() {
         }
       }
     }
+
+    const destroyedUnitIds = new Set(
+      events.filter((e) => e.type === 'UnitDestroyed').map((e) => e.unitId)
+    );
+    const seamDestroyed = events.some((e) => e.type === 'PipeSeamDestroyed');
+    const bossDestroyedParts = new Set(
+      events.filter((e) => e.type === 'BossPartDestroyed').map((e) => e.partId)
+    );
+    const curVision = latestRef.current.vision;
+    const canSeePopup = (coord: Coord): boolean =>
+      !curVision.fogActive || curVision.visibleTileKeys.has(coordKey(coord));
+    const popups: Array<Omit<CombatFloatPopup, 'id'>> = [];
+    for (const ev of events) {
+      if (ev.type === 'UnitAttacked') {
+        const defKilled = destroyedUnitIds.has(ev.defenderId);
+        if (canSeePopup(ev.defenderPos)) {
+          popups.push({
+            coord: ev.defenderPos,
+            text: defKilled ? `-${ev.damage}% 击破!` : `-${ev.damage}%`,
+            tone: defKilled ? 'kill' : 'hit'
+          });
+        }
+        if (ev.counterDamage > 0 && canSeePopup(ev.attackerPos)) {
+          const atkKilled = destroyedUnitIds.has(ev.attackerId);
+          popups.push({
+            coord: ev.attackerPos,
+            text: atkKilled ? `反击 -${ev.counterDamage}% 击破!` : `反击 -${ev.counterDamage}%`,
+            tone: atkKilled ? 'kill' : 'counter',
+            delayMs: 160
+          });
+        }
+      } else if (ev.type === 'SplashDamaged') {
+        if (canSeePopup(ev.pos)) {
+          popups.push({
+            coord: ev.pos,
+            text: `-${ev.damage}%`,
+            tone: 'hit',
+            delayMs: 90
+          });
+        }
+      } else if (ev.type === 'PipeSeamDamaged') {
+        if (canSeePopup(ev.pos)) {
+          popups.push({
+            coord: ev.pos,
+            text: seamDestroyed || ev.remainingHp <= 0 ? `-${ev.damage}% 击破!` : `-${ev.damage}%`,
+            tone: seamDestroyed || ev.remainingHp <= 0 ? 'kill' : 'hit'
+          });
+        }
+      } else if (ev.type === 'BossDamaged') {
+        const partDown = bossDestroyedParts.has(ev.partId) || ev.remainingHp <= 0;
+        popups.push({
+          coord: ev.pos,
+          text: partDown ? `-${ev.damage} 瘫痪!` : `-${ev.damage}`,
+          tone: partDown ? 'kill' : 'hit'
+        });
+      } else if (ev.type === 'BossUnitRammed') {
+        const ramCoord = ev.to ?? ev.from;
+        if (canSeePopup(ramCoord)) {
+          popups.push({
+            coord: ramCoord,
+            text: ev.destroyed ? `-${ev.damage}% 撞毁!` : `-${ev.damage}%`,
+            tone: ev.destroyed ? 'kill' : 'hit'
+          });
+        }
+      } else if (ev.type === 'BossBombarded') {
+        popups.push({
+          coord: ev.center,
+          text: `-${ev.damage}% 轰击!`,
+          tone: 'kill'
+        });
+      }
+    }
+    pushCombatPopups(popups);
   };
 
   const playCommandAudio = (
@@ -1012,6 +1122,20 @@ export function App() {
       const atk = prevState.units.find((u) => u.id === cmd.unitId);
       if (atk) {
         bank.play(mapAttackToCue(atk.type, atk.ammo));
+      }
+      const atkEv = events.find((e) => e.type === 'UnitAttacked');
+      const hasHitDamage =
+        Boolean(atkEv) || events.some((e) => e.type === 'PipeSeamDamaged' || e.type === 'BossDamaged');
+      if (hasHitDamage) {
+        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), 80);
+      }
+      if (atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0) {
+        const def = getUnitAt(prevState, cmd.target);
+        if (def) {
+          const counterCue = mapAttackToCue(def.type, def.ammo);
+          window.setTimeout(() => soundBankRef.current?.play(counterCue), 165);
+        }
+        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), 240);
       }
       const prevDef = getUnitAt(prevState, cmd.target);
       const nextDef = getUnitAt(nextState, cmd.target);
@@ -1126,14 +1250,17 @@ export function App() {
       triggerPresentationEvents(nextEvents, false);
       if (
         commandToDispatch.type === 'Attack' &&
-        nextEvents.some((e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged')
+        nextEvents.some(
+          (e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged' || e.type === 'PipeSeamDamaged'
+        )
       ) {
         triggerAttackPaperFx(
           cur.matchState,
           nextState,
           commandToDispatch.unitId,
           commandToDispatch.path,
-          commandToDispatch.target
+          commandToDispatch.target,
+          nextEvents
         );
       }
       if (
@@ -1646,9 +1773,11 @@ export function App() {
       if (
         isVisibleToViewer &&
         cmd.type === 'Attack' &&
-        nextEvents.some((e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged')
+        nextEvents.some(
+          (e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged' || e.type === 'PipeSeamDamaged'
+        )
       ) {
-        triggerAttackPaperFx(cur.matchState, nextState, cmd.unitId, cmd.path, cmd.target);
+        triggerAttackPaperFx(cur.matchState, nextState, cmd.unitId, cmd.path, cmd.target, nextEvents);
       }
     }, delay);
 
@@ -1764,11 +1893,12 @@ export function App() {
       titleOpen ||
       launcherOpen ||
       storyModalOpen ||
+      hotseatHandoffOpen ||
       drawerOpen ||
       isTurnBannerPaused ||
+      cutInBanner !== null ||
       isAiTurn ||
       !autoEndTurn ||
-      !actedThisTurn ||
       matchState.winner !== null ||
       uiState.mode !== 'idle'
     ) {
@@ -1779,29 +1909,67 @@ export function App() {
       setAutoEndingSoon(false);
       return;
     }
+    const playerHasActed =
+      actedThisTurn || Boolean(matchState.players[matchState.activePlayer]?.hasActedThisTurn);
+    const hasAnyPowerReady =
+      canActivatePowerNow(matchState, 'tag') ||
+      canActivatePowerNow(matchState, 'scop') ||
+      canActivatePowerNow(matchState, 'cop');
+    if (!playerHasActed && hasAnyPowerReady) {
+      setAutoEndingSoon(false);
+      return;
+    }
 
     setAutoEndingSoon(true);
+    const delayMs = playerHasActed ? 480 : 850;
     const timer = window.setTimeout(() => {
+      const cur = latestRef.current;
       setAutoEndingSoon(false);
+      if (
+        cur.viewMode !== 'match' ||
+        cur.titleOpen ||
+        cur.launcherOpen ||
+        cur.storyModalOpen ||
+        cur.hotseatHandoffOpen ||
+        cur.drawerOpen ||
+        cur.isTurnBannerPaused ||
+        cur.cutInBanner !== null ||
+        cur.isAiTurn ||
+        cur.matchState.winner !== null ||
+        cur.uiState.mode !== 'idle' ||
+        hasRemainingPlayerActions(cur.matchState)
+      ) {
+        return;
+      }
       setEndTurnConfirm(false);
       setActedThisTurn(false);
       setAutoFocusLatched(false);
       lastFocusKeyRef.current = '';
       setUiState(initialUiSelectionState());
-      setMatchState((prev) => {
-        if (prev.winner === null && !hasRemainingPlayerActions(prev)) {
-          const res = applyCommand(prev, { type: 'EndTurn' });
-          triggerPresentationEvents(res.events, false);
-          return res.state;
-        }
-        return prev;
-      });
-    }, 480);
+      const res = applyCommand(cur.matchState, { type: 'EndTurn' });
+      setMatchState(res.state);
+      playCommandAudio(cur.matchState, res.state, { type: 'EndTurn' }, res.events);
+      triggerPresentationEvents(res.events, false);
+    }, delayMs);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [viewMode, titleOpen, launcherOpen, storyModalOpen, drawerOpen, isTurnBannerPaused, isAiTurn, autoEndTurn, actedThisTurn, matchState, uiState.mode]);
+  }, [
+    viewMode,
+    titleOpen,
+    launcherOpen,
+    storyModalOpen,
+    hotseatHandoffOpen,
+    drawerOpen,
+    isTurnBannerPaused,
+    cutInBanner,
+    isAiTurn,
+    autoEndTurn,
+    actedThisTurn,
+    matchState,
+    uiState.mode
+  ]);
 
   useEffect(() => {
     if (viewMode !== 'match' || titleOpen || launcherOpen || storyModalOpen || matchState.winner !== null) {
@@ -1934,6 +2102,7 @@ export function App() {
     clearPostActionFocusTimer();
     dismissTurnBanner();
     dismissCutIn();
+    setCombatPopups([]);
     setStoryStage(null);
     setDrawerOpen(false);
     setLauncherOpen(false);
@@ -1978,6 +2147,7 @@ export function App() {
       setShowcaseOrigin(hasStartedMatch ? 'match' : 'title');
     }
     setViewMode(nextMode);
+    setCombatPopups([]);
     setDrawerOpen(false);
     setWelcomeOpen(false);
     setTitleOpen(false);
@@ -2019,6 +2189,7 @@ export function App() {
   };
 
   const startNewMatch = (targetMapId: string, customCos: readonly [CoId, CoId] | null = selectedCos): void => {
+    setCombatPopups([]);
     const base = getBuiltinMap(targetMapId);
     const isLockedCampaign = base.mode === 'campaign' && base.campaign?.lockLoadout !== false;
     const effectiveOpponentMode: OpponentMode = base.mode === 'campaign' ? 'ai' : opponentMode;
@@ -2383,6 +2554,7 @@ export function App() {
           turnBanner={turnBanner}
           turnBannerPaused={isTurnBannerPaused}
           onDismissTurnBanner={dismissTurnBanner}
+          combatPopups={combatPopups}
           actionableTargets={actionableTargets}
           onCycleNextReady={() => {
             cycleNextReadyTarget();

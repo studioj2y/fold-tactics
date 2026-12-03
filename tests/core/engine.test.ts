@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand,
+  canActivatePowerNow,
   canTileBuildNow,
   createInitialStateFromMap,
   getActionableBuildingCoords,
@@ -12,6 +13,7 @@ import {
 } from '../../src/core';
 import type { Command, MapSpec } from '../../src/core/types';
 import { getBuiltinMap } from '../../src/data/maps';
+import { listActionableTargets } from '../../src/render/tacticalFocus';
 
 function makeTestMap(rows: readonly string[], units: MapSpec['units'] = []): MapSpec {
   const height = rows.length;
@@ -434,6 +436,42 @@ describe('core skirmish engine', () => {
     };
     expect(canTileBuildNow(poorState, { x: 0, y: 0 })).toBe(false);
     expect(hasRemainingPlayerActions(poorState)).toBe(false);
+  });
+
+  it('matches HUD actionable targets even when unspent CO power stars are ready', () => {
+    const map = getBuiltinMap('prologue_0_2');
+    const base = createInitialStateFromMap(map, 1);
+
+    // Day 4 with Dolly alive & COP/SCOP stars ready, all units acted, Blaze locked until Day 5
+    const day4WithPowerReady = {
+      ...base,
+      day: 4,
+      units: base.units.map((u, idx) =>
+        idx === 0 ? { ...u, acted: true, isCoVehicle: 'dolly' as const } : { ...u, acted: true }
+      ),
+      players: base.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              freeSortiesUsed: 1,
+              coDeployedOnce: { ...p.coDeployedOnce, dolly: true },
+              energy: { ...p.energy, dolly: 6 }
+            }
+          : p
+      )
+    };
+    expect(canActivatePowerNow(day4WithPowerReady, 'cop', 0)).toBe(true);
+    expect(canActivatePowerNow(day4WithPowerReady, 'scop', 0)).toBe(true);
+    expect(listActionableTargets(day4WithPowerReady, 0)).toEqual([]);
+    expect(hasRemainingPlayerActions(day4WithPowerReady, 0)).toBe(false);
+
+    // Day 5 with Blaze free sortie unlocked at empty HQ (0,1): HQ becomes actionable until occupied/deployed
+    const day5HqReady = { ...day4WithPowerReady, day: 5 };
+    expect(getActionableBuildingCoords(day5HqReady, 0)).toEqual([{ x: 0, y: 1 }]);
+    expect(listActionableTargets(day5HqReady, 0)).toEqual([
+      { coord: { x: 0, y: 1 }, kind: 'building', isHqSortie: true }
+    ]);
+    expect(hasRemainingPlayerActions(day5HqReady, 0)).toBe(true);
   });
 
   it('supports 6-neighbor hex SUP resupply/Drop and rejects forged paths passing through enemy ZOC', () => {

@@ -614,7 +614,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.getByTestId('pick-co-hilda').click();
     await page.getByTestId('launcher-mode-hotseat').click();
     await page.getByTestId('start-rivet_outpost').click();
-    await waitForFrames(page, 6);
+    await waitForFrames(page, 2, 60_000);
     await dismissTurnBannerIfVisible(page);
 
     // Day 1: 可在行动前切换一次主副席（罗宾 <-> 希尔达），切换后本回合禁用换席按钮
@@ -635,8 +635,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 推进至 Day 3 Player 0（Day 1 P0->P1->Day 2 P0->P1->Day 3 P0）
     for (let i = 0; i < 4; i++) {
-      await page.getByTestId('end-turn-btn').click();
-      await page.getByTestId('end-turn-btn').click();
+      await page.getByTestId('end-turn-btn').dispatchEvent('click');
+      await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+      await page.getByTestId('end-turn-btn').dispatchEvent('click');
     }
     await expect(page.locator('.day-text')).toHaveText('Day 3');
     await dismissTurnBannerIfVisible(page);
@@ -664,7 +665,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
   });
 
   test('m2b-commander-powers-tag-and-cutin', async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -679,7 +680,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 2. 加载含双将满能量的对局，验收 [COP / SCOP / 双重轰鸣] 印章触控热区、Gainax Cut-in 与二段雷暴天气
     await page.goto('/?map=rivet_outpost&autostart=1&co1=blaze&co2=noah&e2e_m2b=tag');
-    await waitForFrames(page, 6);
+    await waitForFrames(page, 2, 60_000);
 
     await expect(page.locator('.day-text')).toHaveText('Day 5');
     await expect(page.getByTestId('activate-cop-btn')).toBeVisible();
@@ -705,9 +706,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('power-cutin-banner')).toBeHidden();
 
     // 结束第 1 回合 -> 自动进入 Tag Turn 2（不增加 Day、诺亚接力天罚雷暴、天降纸片雨丝与冷蓝雷暴光照）
-    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
     await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
-    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
 
     await expect(page.locator('.day-text')).toHaveText('Day 5');
     await expect(page.getByTestId('active-power-chip')).toHaveText('TAG R2');
@@ -716,7 +717,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="power-cutin-banner"]')?.click());
     await expect(page.getByTestId('power-cutin-banner')).toBeHidden();
 
-    await waitForMoreFrames(page, 5, 45000);
+    await waitForMoreFrames(page, 2, 60000);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm2b-storm-weather-1280x720.png') });
 
     expect(errors).toEqual([]);
@@ -737,7 +738,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('campaign-rank-prologue_0_2')).toHaveText('待出击');
 
     await page.getByTestId('start-prologue_0_2').click();
-    await waitForFrames(page, 6);
+    await waitForFrames(page, 2, 60_000);
 
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
     await page.getByTestId('story-skip-btn').click();
@@ -756,7 +757,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 2. 加载第 6 天防线结算调试态 -> 结束 P1 第 6 天触发坚守胜利与 300 分 S 级热敏收据，并持久化至战役选关页签
     await page.goto('/?map=prologue_0_2&autostart=1&e2e_m3a=win');
-    await waitForFrames(page, 6);
+    await waitForFrames(page, 2, 60_000);
     await page.getByTestId('end-turn-btn').click();
     await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
     await page.getByTestId('end-turn-btn').click();

@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { PaperFxPool } from '../../src/render/PaperFxPool';
+
+describe('PaperFxPool combat impact visuals', () => {
+  it('spawns tracer, burst, ring, hit sparks and defender hit-jolt then cleans up cleanly', () => {
+    const pool = new PaperFxPool();
+
+    pool.triggerAttack('atk-1', { x: 2, y: 3 }, { x: 3, y: 3 }, 10, 8, 0.2, {
+      defenderUnitId: 'def-1',
+      targetSurfaceY: 0.2,
+      damage: 55
+    });
+
+    // 3 puffs + 1 tracer + 1 ring + 2 starbursts + 6 hit sparks = 13 transient meshes
+    expect(pool.group.children.length).toBe(13);
+
+    // At t = 0.03s: attacker has negative recoil; defender waits for impactDelay (0.075s)
+    pool.update(0.03);
+    const atkEarly = pool.sampleUnitTransform('atk-1', 10, 8);
+    expect(atkEarly).not.toBeNull();
+    expect(atkEarly!.recoilX).toBeLessThan(0);
+    expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
+
+    // Advance past impact delay (total 0.12s): defender kicks forward & tilts
+    pool.update(0.09);
+    const defHit = pool.sampleUnitTransform('def-1', 10, 8);
+    expect(defHit).not.toBeNull();
+    expect(defHit!.recoilX).toBeGreaterThan(0);
+    expect(defHit!.yLift).toBeGreaterThan(0);
+    expect(Math.abs(defHit!.hitTiltX) + Math.abs(defHit!.hitTiltZ)).toBeGreaterThan(0);
+
+    // Advance well past all lifetimes -> auto-cleaned
+    for (let i = 0; i < 12; i++) {
+      pool.update(0.06);
+      pool.sampleUnitTransform('atk-1', 10, 8);
+      pool.sampleUnitTransform('def-1', 10, 8);
+    }
+    expect(pool.group.children.length).toBe(0);
+    expect(pool.sampleUnitTransform('atk-1', 10, 8)).toBeNull();
+    expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
+
+    pool.dispose();
+  });
+
+  it('delays counterattack recoil and impact cleanly when delaySec is set', () => {
+    const pool = new PaperFxPool();
+    pool.triggerAttack('def-1', { x: 4, y: 2 }, { x: 3, y: 2 }, 10, 8, 0.2, {
+      defenderUnitId: 'atk-1',
+      targetSurfaceY: 0.2,
+      damage: 25,
+      delaySec: 0.16
+    });
+
+    pool.update(0.08);
+    expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
+    expect(pool.sampleUnitTransform('atk-1', 10, 8)).toBeNull();
+
+    pool.update(0.12); // elapsed = 0.20s > 0.16s
+    const counterRecoil = pool.sampleUnitTransform('def-1', 10, 8);
+    expect(counterRecoil).not.toBeNull();
+    expect(counterRecoil!.recoilX).toBeGreaterThan(0); // shooting left (-X) kicks +X
+
+    pool.reset();
+    expect(pool.group.children.length).toBe(0);
+    pool.dispose();
+  });
+});

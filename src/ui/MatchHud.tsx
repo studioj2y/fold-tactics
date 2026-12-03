@@ -2,6 +2,7 @@ import {
   canSwapCoNow,
   canTileBuildNow,
   evaluateMatchScore,
+  findOwnedHqPos,
   getActiveD2dCo,
   getBossPartAt,
   getEffectiveTileBuildMoveTypes,
@@ -55,6 +56,14 @@ import { computeUiScale } from './uiScale';
 
 export type OpponentMode = 'ai' | 'hotseat';
 
+export interface CombatFloatPopup {
+  readonly id: number;
+  readonly coord: Coord;
+  readonly text: string;
+  readonly tone: 'hit' | 'kill' | 'counter';
+  readonly delayMs?: number;
+}
+
 export interface MatchHudProps {
   readonly state: GameState;
   readonly uiState: UiSelectionState;
@@ -78,6 +87,7 @@ export interface MatchHudProps {
   readonly turnBanner: TurnBannerPayload | null;
   readonly turnBannerPaused: boolean;
   readonly onDismissTurnBanner: () => void;
+  readonly combatPopups?: readonly CombatFloatPopup[];
   readonly actionableTargets: readonly ActionableTargetEntry[];
   readonly onCycleNextReady: () => void;
   readonly viewportSize: { readonly width: number; readonly height: number };
@@ -276,12 +286,28 @@ export function MatchHud(props: MatchHudProps) {
   const tagSynergy = getTagSynergyInfo(activePlayer.primaryCo, activePlayer.secondaryCo);
   const readyUnitCount = props.actionableTargets.filter((t) => t.kind === 'unit').length;
   const readyBuildingCount = props.actionableTargets.filter((t) => t.kind === 'building').length;
+  const onlyHqSortie =
+    readyUnitCount === 0 &&
+    readyBuildingCount > 0 &&
+    props.actionableTargets.every((t) => t.kind !== 'building' || t.isHqSortie);
+  const hasReadyPower = powerAvail.copReady || powerAvail.scopReady || powerAvail.tagReady;
+  const formatStars = (n: number): string => {
+    const r = Math.round(n * 10) / 10;
+    return Number.isInteger(r) ? String(r) : r.toFixed(1);
+  };
+  const energyEnoughButNoVehicle =
+    !hasReadyPower &&
+    activePlayer.activePower === 'none' &&
+    activePlayer.tagPhase === 'none' &&
+    !powerAvail.vehicleAlive &&
+    powerAvail.primaryEnergy + 1e-4 >= powerAvail.copRequired;
+  const hqCoordForPri = findOwnedHqPos(state, activePlayer.index);
   const showPowerDock =
     !props.isAiTurn &&
     state.winner === null &&
     !props.launcherOpen &&
     !props.storyModalOpen &&
-    (powerAvail.copReady || powerAvail.scopReady || powerAvail.tagReady);
+    (hasReadyPower || energyEnoughButNoVehicle);
 
   return (
     <>
@@ -454,6 +480,28 @@ export function MatchHud(props: MatchHudProps) {
             </span>
           );
         })()}
+        {props.combatPopups?.map((pop) => {
+          const tile = state.tiles[pop.coord.y]?.[pop.coord.x];
+          const terrain = tile?.terrain ?? 'plain';
+          const proj = projectGridToScreen(
+            pop.coord.x,
+            pop.coord.y,
+            getTerrainSurfaceLayers(terrain) + 11
+          );
+          return (
+            <span
+              key={pop.id}
+              class={`combat-float-tag is-${pop.tone}`}
+              style={{
+                left: `${Math.round(proj.x)}px`,
+                top: `${Math.round(proj.y)}px`,
+                animationDelay: `${pop.delayMs ?? 0}ms`
+              }}
+            >
+              {pop.text}
+            </span>
+          );
+        })}
       </div>
       )}
 
@@ -616,7 +664,9 @@ export function MatchHud(props: MatchHudProps) {
                   ? `待命 ${readyUnitCount} · 可造 ${readyBuildingCount}`
                   : readyUnitCount > 0
                     ? `待命单位 ${readyUnitCount}`
-                    : `可造建筑 ${readyBuildingCount}`}
+                    : onlyHqSortie
+                      ? 'HQ 可出击'
+                      : `可造建筑 ${readyBuildingCount}`}
               </span>
               <kbd class="ready-kbd">Tab</kbd>
             </button>
@@ -786,38 +836,63 @@ export function MatchHud(props: MatchHudProps) {
             class={`power-stamp-dock ${flipRight ? 'is-right' : 'is-left'}`}
             data-testid="power-stamp-dock"
           >
-            {powerAvail.copReady && (
+            {hasReadyPower ? (
+              <>
+                <span class="power-ready-callout">⚡ 必杀就绪</span>
+                {powerAvail.copReady && (
+                  <button
+                    type="button"
+                    class="touch-btn power-stamp-btn is-cop"
+                    data-testid="activate-cop-btn"
+                    onClick={() => props.onActivatePowerClick('cop')}
+                  >
+                    <StampIcon kind="star" className="pip-icon" />
+                    <span>
+                      发动必杀 · {priCoDef.copName} ({formatStars(powerAvail.copRequired)}★)
+                    </span>
+                  </button>
+                )}
+                {powerAvail.scopReady && (
+                  <button
+                    type="button"
+                    class="touch-btn power-stamp-btn is-scop"
+                    data-testid="activate-scop-btn"
+                    onClick={() => props.onActivatePowerClick('scop')}
+                  >
+                    <StampIcon kind="star" className="pip-icon" />
+                    <span>
+                      超必杀 · {priCoDef.scopName} ({formatStars(powerAvail.scopRequired)}★)
+                    </span>
+                  </button>
+                )}
+                {powerAvail.tagReady && (
+                  <button
+                    type="button"
+                    class="touch-btn power-stamp-btn is-tag"
+                    data-testid="activate-tag-btn"
+                    onClick={() => props.onActivatePowerClick('tag')}
+                  >
+                    <StampIcon kind="attack" className="pip-icon" />
+                    <span>双重轰鸣 · {tagSynergy.name}</span>
+                  </button>
+                )}
+              </>
+            ) : hqCoordForPri ? (
               <button
                 type="button"
-                class="touch-btn power-stamp-btn is-cop"
-                data-testid="activate-cop-btn"
-                onClick={() => props.onActivatePowerClick('cop')}
+                class="touch-btn power-stamp-btn is-locked-hint"
+                data-testid="power-need-vehicle-hint"
+                onClick={() => props.onFocusHintCoord(hqCoordForPri)}
               >
                 <StampIcon kind="star" className="pip-icon" />
-                <span>COP · {priCoDef.copName}</span>
+                <span>
+                  能量已满 ({powerAvail.primaryEnergy.toFixed(1)}★) · 需先点击 HQ 出击主将座驾
+                </span>
               </button>
-            )}
-            {powerAvail.scopReady && (
-              <button
-                type="button"
-                class="touch-btn power-stamp-btn is-scop"
-                data-testid="activate-scop-btn"
-                onClick={() => props.onActivatePowerClick('scop')}
-              >
-                <StampIcon kind="star" className="pip-icon" />
-                <span>SCOP · {priCoDef.scopName}</span>
-              </button>
-            )}
-            {powerAvail.tagReady && (
-              <button
-                type="button"
-                class="touch-btn power-stamp-btn is-tag"
-                data-testid="activate-tag-btn"
-                onClick={() => props.onActivatePowerClick('tag')}
-              >
-                <StampIcon kind="attack" className="pip-icon" />
-                <span>双重轰鸣 · {tagSynergy.name}</span>
-              </button>
+            ) : (
+              <span class="power-locked-banner" data-testid="power-need-vehicle-hint">
+                ★ 能量已满 · 需主将座驾在场方可发动必杀
+              </span>
             )}
           </div>
         )}
@@ -897,15 +972,57 @@ export function MatchHud(props: MatchHudProps) {
           <CoPortraitSlot faction={activePlayer.faction} coId={activePlayer.primaryCo} />
           <div class="info-dossier-body">
             <div class="info-co-bar">
-              <span class="info-co-chip">
-                主 {priCoDef.name} {(activePlayer.energy[activePlayer.primaryCo] ?? 0).toFixed(1)}/
-                {getRequiredPowerStars(activePlayer, activePlayer.primaryCo, 'scop').toFixed(1)}★
-              </span>
+              {(() => {
+                const totalStars = Math.max(
+                  1,
+                  Math.min(10, Math.ceil(powerAvail.scopRequired - 1e-4))
+                );
+                const copStars = Math.max(1, Math.min(totalStars, Math.round(powerAvail.copRequired)));
+                return (
+                  <div
+                    class={`co-energy-capsule ${hasReadyPower ? 'is-ready' : ''}`}
+                    data-testid="co-energy-strip"
+                    title={`交战即可充能；满 ${formatStars(powerAvail.copRequired)}★ 可发动普通必杀，满 ${formatStars(powerAvail.scopRequired)}★ 可发动超必杀`}
+                  >
+                    <span class="co-energy-label">必杀能量</span>
+                    <strong class="co-energy-name">主 {priCoDef.name}</strong>
+                    <span class="co-star-meter" aria-hidden="true">
+                      {Array.from({ length: totalStars }, (_, idx) => {
+                        const fillPct = Math.max(
+                          0,
+                          Math.min(100, Math.round((powerAvail.primaryEnergy - idx) * 100))
+                        );
+                        const tierClass = idx < copStars ? 'is-cop-tier' : 'is-scop-tier';
+                        const fillState =
+                          fillPct >= 100 ? 'is-full' : fillPct > 0 ? 'is-partial' : '';
+                        return (
+                          <>
+                            {idx === copStars && (
+                              <i
+                                key={`div-${idx}`}
+                                class="co-star-divider"
+                                title={`满 ${copStars}★ 解锁 COP 必杀`}
+                              />
+                            )}
+                            <span key={`star-${idx}`} class={`co-star-pip ${tierClass} ${fillState}`}>
+                              <i class="co-star-pip-fill" style={{ width: `${fillPct}%` }} />
+                              <span class="co-star-glyph">★</span>
+                            </span>
+                          </>
+                        );
+                      })}
+                    </span>
+                    <span class="co-energy-nums">
+                      {powerAvail.primaryEnergy.toFixed(1)}/{formatStars(powerAvail.copRequired)}·
+                      {formatStars(powerAvail.scopRequired)}★
+                    </span>
+                  </div>
+                );
+              })()}
               {activePlayer.secondaryCo && (
                 <span class="info-co-chip is-sec">
                   副 {CO_DEFS[activePlayer.secondaryCo].name}{' '}
-                  {(activePlayer.energy[activePlayer.secondaryCo] ?? 0).toFixed(1)}/
-                  {getRequiredPowerStars(activePlayer, activePlayer.secondaryCo, 'scop').toFixed(1)}★
+                  {powerAvail.secondaryEnergy.toFixed(1)}/{formatStars(powerAvail.secScopRequired)}★
                 </span>
               )}
               <span
@@ -915,8 +1032,10 @@ export function MatchHud(props: MatchHudProps) {
                 {getActiveD2dCo(state, activePlayer.index)
                   ? 'D2D 生效'
                   : state.day < 3 && activePlayer.freeSortiesUsed === 0
-                    ? 'D3 出击'
-                    : '待命'}
+                    ? 'D3 HQ出击'
+                    : !powerAvail.vehicleAlive
+                      ? '需HQ出击座驾'
+                      : '待命'}
               </span>
             </div>
             <div class="info-terrain-line">

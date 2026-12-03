@@ -117,7 +117,8 @@ describe('SoundBank procedural Web Audio engine', () => {
       'explode',
       'capture',
       'build',
-      'victory'
+      'victory',
+      'hit_impact'
     ];
 
     for (const cue of allCues) {

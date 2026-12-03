@@ -308,6 +308,9 @@ export class SceneRenderer {
   private readonly projScratch = new THREE.Vector3();
   private readonly focalScratch = new THREE.Vector3();
   private readonly ndcScratch = new THREE.Vector2();
+  private shakeElapsed = 0;
+  private shakeDuration = 0;
+  private shakeAmp = 0;
   private readonly unitOrientations = new Map<string, { hullYaw: number; turretYaw: number }>();
   private recordedHopUnits = new Set<string>();
   private unitFlapSprings = new Map<string, FlapSpring>();
@@ -1945,15 +1948,16 @@ export class SceneRenderer {
     const srcSurf = this.matchState
       ? this.computeSurfaceBaseY(this.matchState.tiles, srcCoord.x, srcCoord.y)
       : 0.2;
+    const tgtSurf = this.terrainSurfaceMap.get(`${targetCoord.x},${targetCoord.y}`);
     this.fxPool.triggerAttack(
       null,
       srcCoord,
       targetCoord,
       this.boardCols,
       this.boardRows,
-      srcSurf + 0.55
+      srcSurf + 0.55,
+      { targetSurfaceY: tgtSurf?.baseY, damage: 50 }
     );
-    const tgtSurf = this.terrainSurfaceMap.get(`${targetCoord.x},${targetCoord.y}`);
     this.fxPool.triggerDestroyConfetti(
       targetCoord,
       'soot',
@@ -1961,6 +1965,18 @@ export class SceneRenderer {
       this.boardRows,
       tgtSurf?.baseY
     );
+    this.triggerScreenShake(0.14, 0.28);
+  }
+
+  public triggerScreenShake(amp = 0.07, duration = 0.20): void {
+    const remainingFrac =
+      this.shakeDuration > 0 ? Math.max(0, 1 - this.shakeElapsed / this.shakeDuration) : 0;
+    const currentEffectiveAmp = this.shakeAmp * remainingFrac;
+    if (amp >= currentEffectiveAmp || this.shakeDuration <= 0) {
+      this.shakeAmp = amp;
+      this.shakeDuration = duration;
+      this.shakeElapsed = 0;
+    }
   }
 
   public triggerCombatFx(
@@ -1968,7 +1984,12 @@ export class SceneRenderer {
     attackerCoord: Coord,
     targetCoord: Coord,
     destroyedTarget?: { readonly coord: Coord; readonly faction: FactionId } | null,
-    destroyedAttacker?: { readonly coord: Coord; readonly faction: FactionId } | null
+    destroyedAttacker?: { readonly coord: Coord; readonly faction: FactionId } | null,
+    impactMeta?: {
+      readonly defenderUnitId?: string | null;
+      readonly damage?: number;
+      readonly counterDamage?: number;
+    }
   ): void {
     const atkW = hexToWorld(attackerCoord.x, attackerCoord.y, this.boardCols, this.boardRows);
     const tgtW = hexToWorld(targetCoord.x, targetCoord.y, this.boardCols, this.boardRows);
@@ -1984,16 +2005,50 @@ export class SceneRenderer {
     }
     const atkSurf = this.terrainSurfaceMap.get(`${attackerCoord.x},${attackerCoord.y}`);
     const atkY = atkSurf ? atkSurf.baseY + atkSurf.mountOffset.y : undefined;
+    const tgtSurf = this.terrainSurfaceMap.get(`${targetCoord.x},${targetCoord.y}`);
+    const tgtY = tgtSurf ? tgtSurf.baseY + tgtSurf.mountOffset.y : undefined;
     this.fxPool.triggerAttack(
       attackerUnitId,
       attackerCoord,
       targetCoord,
       this.boardCols,
       this.boardRows,
-      atkY
+      atkY,
+      {
+        defenderUnitId: impactMeta?.defenderUnitId ?? null,
+        targetSurfaceY: tgtY,
+        damage: impactMeta?.damage
+      }
     );
+    if ((impactMeta?.counterDamage ?? 0) > 0) {
+      const defUnitId = impactMeta?.defenderUnitId ?? null;
+      if (defUnitId && Math.hypot(dx, dz) > 1e-4) {
+        const counterYaw = Math.atan2(-dx, -dz);
+        const curDef = this.unitOrientations.get(defUnitId);
+        this.unitOrientations.set(defUnitId, {
+          hullYaw: curDef?.hullYaw ?? counterYaw,
+          turretYaw: counterYaw
+        });
+      }
+      this.fxPool.triggerAttack(
+        defUnitId,
+        targetCoord,
+        attackerCoord,
+        this.boardCols,
+        this.boardRows,
+        tgtY,
+        {
+          defenderUnitId: attackerUnitId,
+          targetSurfaceY: atkY,
+          damage: impactMeta?.counterDamage,
+          delaySec: 0.16
+        }
+      );
+    }
+    const isHeavy =
+      Boolean(destroyedTarget || destroyedAttacker) || (impactMeta?.damage ?? 0) >= 45;
+    this.triggerScreenShake(isHeavy ? 0.115 : 0.065, isHeavy ? 0.25 : 0.18);
     if (destroyedTarget) {
-      const tgtSurf = this.terrainSurfaceMap.get(`${destroyedTarget.coord.x},${destroyedTarget.coord.y}`);
       this.fxPool.triggerDestroyConfetti(
         destroyedTarget.coord,
         destroyedTarget.faction,
@@ -2415,9 +2470,18 @@ export class SceneRenderer {
     );
     const horiz = radius * Math.cos(pitchRad);
 
-    const lookX = this.panOffsetX;
+    let shakeX = 0;
+    let shakeZ = 0;
+    if (this.shakeDuration > 0 && this.shakeElapsed < this.shakeDuration) {
+      const u = this.shakeElapsed / this.shakeDuration;
+      const env = (1 - u) * (1 - u) * this.shakeAmp;
+      shakeX = Math.sin(this.shakeElapsed * 56) * env;
+      shakeZ = Math.cos(this.shakeElapsed * 43) * env * 0.85;
+    }
+
+    const lookX = this.panOffsetX + shakeX;
     const lookY = 0.12;
-    const lookZ = this.panOffsetZ;
+    const lookZ = this.panOffsetZ + shakeZ;
 
     this.camera.position.set(
       lookX + horiz * Math.sin(yawRad),
@@ -2540,6 +2604,15 @@ export class SceneRenderer {
         }
       }
 
+      if (this.shakeDuration > 0) {
+        this.shakeElapsed += dt;
+        if (this.shakeElapsed >= this.shakeDuration) {
+          this.shakeDuration = 0;
+          this.shakeAmp = 0;
+        }
+        camMoved = true;
+      }
+
       if (camMoved) {
         this.updateCameraTransform();
       }
@@ -2609,19 +2682,22 @@ export class SceneRenderer {
 
       let hasActiveShadowAnim = this.unitFlapSprings.size > 0 || this.terrainFlapSprings.size > 0;
 
-      // 3D 对战单位跳格、折痕弹起、开火后坐与轻呼吸动画
+      // 3D 对战单位跳格、折痕弹起、开火后坐、受击震颤与轻呼吸动画
       for (const b of this.unitAnimBindings) {
         const uSpring = this.unitFlapSprings.get(b.unitId);
-        b.hullPivot.rotation.x = uSpring && !uSpring.atRest ? flapProgressToRad(uSpring.p) : 0;
+        const flapRad = uSpring && !uSpring.atRest ? flapProgressToRad(uSpring.p) : 0;
         const fx = this.fxPool.sampleUnitTransform(b.unitId, this.boardCols, this.boardRows);
         if (fx) {
           hasActiveShadowAnim = true;
           const targetX = (fx.hasHop ? fx.x : b.baseX) + fx.recoilX;
           const targetZ = (fx.hasHop ? fx.z : b.baseZ) + fx.recoilZ;
           b.root.position.set(targetX, b.baseY + fx.yLift, targetZ);
+          b.hullPivot.rotation.x = flapRad + fx.hitTiltX;
+          b.hullPivot.rotation.z = fx.hitTiltZ;
           b.contactDecal.scale.set(fx.shadowScale, fx.shadowScale, 1);
           continue;
         }
+        b.hullPivot.rotation.x = flapRad;
         b.root.position.set(b.baseX, b.baseY, b.baseZ);
         b.contactDecal.scale.set(1, 1, 1);
         if (b.mode === 'hover') {

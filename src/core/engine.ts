@@ -2932,7 +2932,7 @@ export function getActionableBuildingCoords(
 }
 
 /**
- * 判断当前行动方是否还存在任何可执行操作（未行动单位、可行动建筑或已充能必杀）。
+ * 判断当前行动方是否还存在尚未行动的在场单位或可造兵/可出击 CO 的建筑（与 HUD 待命/可造指示严格一致）。
  */
 export function hasRemainingPlayerActions(
   state: GameState,
@@ -2940,13 +2940,6 @@ export function hasRemainingPlayerActions(
 ): boolean {
   if (state.winner !== null) {
     return false;
-  }
-  if (
-    canActivatePowerNow(state, 'tag', playerIndex) ||
-    canActivatePowerNow(state, 'scop', playerIndex) ||
-    canActivatePowerNow(state, 'cop', playerIndex)
-  ) {
-    return true;
   }
   if (state.units.some((u) => u.owner === playerIndex && !u.acted && !u.loadedInId)) {
     return true;
