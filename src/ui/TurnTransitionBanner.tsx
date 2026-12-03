@@ -50,7 +50,7 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
           <div class={`turn-co-medallion faction-border-${banner.faction}`}>
             {hasPortrait ? (
               <img
-                src={`/assets/portraits/${banner.primaryCo}.png`}
+                src={`/assets/portraits/${banner.primaryCo}.webp`}
                 alt=""
                 class="turn-co-portrait"
               />

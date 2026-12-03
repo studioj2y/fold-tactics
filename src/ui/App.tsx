@@ -89,7 +89,7 @@ import type { TurnBannerPayload } from './TurnTransitionBanner';
 import { StampIcon } from './StampIcons';
 import { StoryTheaterModal } from './StoryTheaterModal';
 import { TitleScreen } from './TitleScreen';
-import { computeUiScale } from './uiScale';
+import { computeUiScale, getLogicalLandscapeSize, type LogicalViewportSize } from './uiScale';
 
 declare global {
   interface Window {
@@ -602,13 +602,13 @@ export function App() {
   const [yawDeg, setYawDeg] = useState(0);
   const [pitchDeg, setPitchDeg] = useState<CameraPitch>(46);
   const [macroPostEnabled, setMacroPostEnabled] = useState(true);
-  const [zoom, setZoom] = useState<IntegerZoom>(() =>
-    window.innerWidth < 960 || window.innerHeight < 500 ? 1 : 2
+  const [zoom, setZoom] = useState<IntegerZoom>(() => {
+    const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+    return logical.width < 960 || logical.height < 500 ? 1 : 2;
+  });
+  const [viewportSize, setViewportSize] = useState<LogicalViewportSize>(() =>
+    getLogicalLandscapeSize(window.innerWidth, window.innerHeight)
   );
-  const [viewportSize, setViewportSize] = useState(() => ({
-    width: window.innerWidth,
-    height: window.innerHeight
-  }));
   const [, setProjectionTick] = useState(0);
   const lastFocusKeyRef = useRef('');
   const soundBankRef = useRef<SoundBank | null>(null);
@@ -685,7 +685,8 @@ export function App() {
     if (!renderer || !latestRef.current.autoFocusEnabled) {
       return;
     }
-    if ((isNarrowTacticalViewport(window.innerWidth, window.innerHeight) || targetState.width >= 22) && renderer.getZoom() === 1) {
+    const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+    if ((isNarrowTacticalViewport(logical.width, logical.height) || targetState.width >= 22) && renderer.getZoom() === 1) {
       const nextCoord = findNextActionableFocusCoord(targetState, targetState.activePlayer, refCoord);
       if (nextCoord) {
         setCursorCoord(nextCoord);
@@ -715,7 +716,8 @@ export function App() {
     }
     renderer.setWelcomeAttractMode(false, false);
     renderer.resetCamera();
-    if (window.innerWidth >= 820 && window.innerHeight >= 460) {
+    const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+    if (logical.width >= 820 && logical.height >= 460) {
       renderer.focusWorldPoint(-1.45, 0.04, 1, 0, true);
     }
     setZoom(renderer.getZoom());
@@ -1091,9 +1093,10 @@ export function App() {
     const applied = commandToDispatch ? applyCommand(cur.matchState, commandToDispatch) : null;
     const nextState = applied ? applied.state : cur.matchState;
     const nextEvents = applied ? applied.events : [];
+    const logicalFocus = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
     const eligible =
       cur.autoFocusEnabled &&
-      isNarrowTacticalViewport(window.innerWidth, window.innerHeight) &&
+      isNarrowTacticalViewport(logicalFocus.width, logicalFocus.height) &&
       (rendererRef.current?.getZoom() ?? 1) === 1;
     const nextLatched = eligible
       ? stepTacticalFocusLatch({
@@ -1173,7 +1176,7 @@ export function App() {
         if (
           event.type === 'TileClick' &&
           cur.autoFocusEnabled &&
-          (!isNarrowTacticalViewport(window.innerWidth, window.innerHeight) ||
+          (!isNarrowTacticalViewport(logicalFocus.width, logicalFocus.height) ||
             (rendererRef.current?.getZoom() ?? 1) > 1)
         ) {
           const { panX, panZ } = computeDesktopActionFocusPan(
@@ -1218,6 +1221,16 @@ export function App() {
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
     window.addEventListener('click', unlockAudio, { passive: true });
+    const syncViewportMetrics = (w: number, h: number): LogicalViewportSize => {
+      const logical = getLogicalLandscapeSize(w, h);
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--ui-scale', String(computeUiScale(logical.width, logical.height)));
+      rootStyle.setProperty('--app-vw', `${logical.width / 100}px`);
+      rootStyle.setProperty('--app-vh', `${logical.height / 100}px`);
+      return logical;
+    };
+    syncViewportMetrics(window.innerWidth, window.innerHeight);
+
     const initialRendererMode: SceneViewMode =
       initialMode === 'match' && latestRef.current.titleOpen ? 'welcome_book' : initialMode;
     const renderer = new SceneRenderer(
@@ -1265,15 +1278,10 @@ export function App() {
     }
     renderer.start();
 
-    const syncUiScale = (w: number, h: number): void => {
-      document.documentElement.style.setProperty('--ui-scale', String(computeUiScale(w, h)));
-    };
-    syncUiScale(window.innerWidth, window.innerHeight);
-
     const onResize = (): void => {
+      const logical = syncViewportMetrics(window.innerWidth, window.innerHeight);
       renderer.resize();
-      syncUiScale(window.innerWidth, window.innerHeight);
-      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+      setViewportSize(logical);
       if (latestRef.current.viewMode === 'match' && latestRef.current.titleOpen && !latestRef.current.welcomeOpen) {
         frameTitleStage(renderer, false);
       }
@@ -1608,11 +1616,12 @@ export function App() {
         (focusCoord !== null && cur.vision.visibleTileKeys.has(coordKey(focusCoord)));
 
       if (isVisibleToViewer) {
+        const logicalAiFocus = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
         const focus = computeAiCommandFocus(
           cur.matchState,
           cmd,
-          window.innerWidth,
-          window.innerHeight
+          logicalAiFocus.width,
+          logicalAiFocus.height
         );
         if (focus) {
           rendererRef.current?.focusWorldPoint(focus.panX, focus.panZ, focus.zoomFactor);
@@ -1891,7 +1900,8 @@ export function App() {
     bank?.play('paper_flap');
     bank?.play('ui_stamp');
     setWelcomeOpen(false);
-    const wide = window.innerWidth >= 820 && window.innerHeight >= 460;
+    const logicalWelcome = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+    const wide = logicalWelcome.width >= 820 && logicalWelcome.height >= 460;
     const renderer = rendererRef.current;
     if (renderer) {
       renderer.exitWelcomeAttractToMenu(wide ? -1.45 : 0, wide ? 0.04 : 0, 1);
@@ -2243,7 +2253,7 @@ export function App() {
   };
 
   return (
-    <div class="viewport-shell">
+    <div class={`viewport-shell${viewportSize.isPortrait ? ' is-forced-landscape' : ''}`}>
       <canvas ref={canvasRef} class="stage-canvas" />
 
       {viewMode !== 'match' ? (
@@ -2489,11 +2499,6 @@ export function App() {
           />
         )}
 
-      <div class="portrait-guard">
-        <div class="portrait-card">
-          <p class="portrait-title">请旋转设备至横屏游玩</p>
-        </div>
       </div>
-    </div>
   );
 }

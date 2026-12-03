@@ -30,7 +30,7 @@ function TheaterPortrait({
     >
       {hasImg ? (
         <img
-          src={`/assets/portraits/${coId}.png`}
+          src={`/assets/portraits/${coId}.webp`}
           alt={co.name}
           class="story-portrait-img"
         />

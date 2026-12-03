@@ -841,7 +841,7 @@ export function MatchHud(props: MatchHudProps) {
                   {hasPortrait && speaker && (
                     <div class="tutorial-sticky-avatar-frame">
                       <img
-                        src={`/assets/portraits/${speaker}.png`}
+                        src={`/assets/portraits/${speaker}.webp`}
                         alt=""
                         class="tutorial-sticky-avatar"
                         data-testid="tutorial-sticky-avatar"
@@ -1400,7 +1400,7 @@ export function MatchHud(props: MatchHudProps) {
                         {AVAILABLE_CO_PORTRAITS.includes(props.selectedCos[0]) && (
                           <span class="launcher-slot-avatar-frame">
                             <img
-                              src={`/assets/portraits/${props.selectedCos[0]}.png`}
+                              src={`/assets/portraits/${props.selectedCos[0]}.webp`}
                               alt=""
                               class="launcher-slot-avatar"
                             />
@@ -1424,7 +1424,7 @@ export function MatchHud(props: MatchHudProps) {
                         {AVAILABLE_CO_PORTRAITS.includes(props.selectedCos[1]) && (
                           <span class="launcher-slot-avatar-frame">
                             <img
-                              src={`/assets/portraits/${props.selectedCos[1]}.png`}
+                              src={`/assets/portraits/${props.selectedCos[1]}.webp`}
                               alt=""
                               class="launcher-slot-avatar"
                             />
@@ -1474,7 +1474,7 @@ export function MatchHud(props: MatchHudProps) {
                             {AVAILABLE_CO_PORTRAITS.includes(coId) && (
                               <span class="launcher-co-avatar-frame">
                                 <img
-                                  src={`/assets/portraits/${coId}.png`}
+                                  src={`/assets/portraits/${coId}.webp`}
                                   alt=""
                                   class="launcher-co-avatar"
                                 />

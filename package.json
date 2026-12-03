@@ -8,7 +8,7 @@
     "url": "git+https://github.com/studioj2y/fold-tactics.git"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "vite --host",
@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "voxgen": "vite-node tools/voxgen/cli.ts",
     "paper:build": "python tools/paper_pipeline/process_cutouts.py",
+    "optimize:assets": "python tools/optimize_assets.py",
     "audit:map": "vite-node tools/map-audit/cli.ts",
     "test": "vitest run",
     "test:watch": "vitest",

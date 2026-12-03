@@ -33,7 +33,7 @@ function CutInVisualPortrait({ coId, faction }: { readonly coId: CoId; readonly 
   if (hasPortrait) {
     return (
       <img
-        src={`/assets/portraits/${coId}.png`}
+        src={`/assets/portraits/${coId}.webp`}
         alt={CO_DEFS[coId].name}
         class="cutin-portrait-img"
         onError={() => setImgFailed(true)}

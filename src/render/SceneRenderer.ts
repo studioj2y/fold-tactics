@@ -13,6 +13,7 @@ import type {
   UnitTypeId
 } from '../core/types';
 import { hashTile } from './BoardPaperComposer';
+import { getLogicalLandscapeSize, isPortraitViewport } from '../ui/uiScale';
 import {
   buildCardstockDioramaShowcase,
   type CardstockAnimatedItem
@@ -390,7 +391,8 @@ export class SceneRenderer {
     const params = new URLSearchParams(window.location.search);
     this.g0CamMode = params.get('g0cam') === '1';
     this.macroPostEnabled = params.get('macro') !== '0';
-    const isNarrow = window.innerWidth < 960 || window.innerHeight < 500;
+    const logicalViewport = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+    const isNarrow = logicalViewport.width < 960 || logicalViewport.height < 500;
     const zoomParam = Number(params.get('zoom'));
     if (initialMode === 'diorama' && (zoomParam === 1 || zoomParam === 2 || zoomParam === 3)) {
       this.zoom = zoomParam;
@@ -2020,15 +2022,28 @@ export class SceneRenderer {
     if (this.viewMode !== 'match' || !this.matchState) {
       return null;
     }
-    if (!this.cachedCanvasRect || this.cachedCanvasRect.width <= 0) {
-      this.cachedCanvasRect = this.canvas.getBoundingClientRect();
+    let ndcX: number;
+    let ndcY: number;
+    if (isPortraitViewport(window.innerWidth, window.innerHeight)) {
+      const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+      const width = this.canvas.clientWidth || logical.width;
+      const height = this.canvas.clientHeight || logical.height;
+      if (width <= 0 || height <= 0) {
+        return null;
+      }
+      ndcX = (clientX / width) * 2 - 1;
+      ndcY = -(clientY / height) * 2 + 1;
+    } else {
+      if (!this.cachedCanvasRect || this.cachedCanvasRect.width <= 0) {
+        this.cachedCanvasRect = this.canvas.getBoundingClientRect();
+      }
+      const rect = this.cachedCanvasRect;
+      if (rect.width <= 0 || rect.height <= 0) {
+        return null;
+      }
+      ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
     }
-    const rect = this.cachedCanvasRect;
-    if (rect.width <= 0 || rect.height <= 0) {
-      return null;
-    }
-    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.ndcScratch.set(ndcX, ndcY), this.camera);
 
     return pickPaperGrid(this.raycaster.ray, {
@@ -2058,8 +2073,11 @@ export class SceneRenderer {
     const world = this.projScratch.set(wx, worldY, wz);
     world.project(this.camera);
 
-    const width = this.cachedCanvasRect?.width || this.canvas.clientWidth || window.innerWidth;
-    const height = this.cachedCanvasRect?.height || this.canvas.clientHeight || window.innerHeight;
+    const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+    const width =
+      this.canvas.clientWidth || (logical.isPortrait ? logical.width : this.cachedCanvasRect?.width || logical.width);
+    const height =
+      this.canvas.clientHeight || (logical.isPortrait ? logical.height : this.cachedCanvasRect?.height || logical.height);
     return {
       x: (world.x * 0.5 + 0.5) * width,
       y: (-world.y * 0.5 + 0.5) * height
@@ -2087,7 +2105,8 @@ export class SceneRenderer {
     if (mode !== 'match') {
       this.zoom = 1;
     } else {
-      const isNarrow = window.innerWidth < 960 || window.innerHeight < 500;
+      const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+      const isNarrow = logical.width < 960 || logical.height < 500;
       this.zoom = isNarrow ? 1 : 2;
     }
     this.currentZoomFactor = this.zoom;

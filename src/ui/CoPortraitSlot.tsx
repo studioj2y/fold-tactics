@@ -19,7 +19,7 @@ const DEFAULT_CO_BY_FACTION: Record<FactionId, CoId> = {
 
 /**
  * 拍立得档案卡 CO 立绘槽（方案 C · 模切白边日式绘本水彩剪纸立牌）：
- * - 若 `public/assets/portraits/<coId>.png` 已通过 `paper:build` 注册于 manifest，则展示对应立绘；
+ * - 若 `public/assets/portraits/<coId>.webp` 已通过 `paper:build` 注册于 manifest，则展示对应立绘；
  * - 未检测到图片时渲染 #E8DAC3 牛皮纸底 + 模切白边水彩剪纸占位，避免 404 报错。
  */
 export function CoPortraitSlot({ faction, coId }: CoPortraitSlotProps) {
@@ -47,7 +47,7 @@ export function CoPortraitSlot({ faction, coId }: CoPortraitSlotProps) {
       <div class="polaroid-photo" style={{ backgroundColor: PAPER_PALETTE.deskWood }}>
         {hasDeliverable ? (
           <img
-            src={`/assets/portraits/${resolvedCoId}.png`}
+            src={`/assets/portraits/${resolvedCoId}.webp`}
             alt={coDef.name}
             class="polaroid-img"
             onError={() => setImgFailed(true)}

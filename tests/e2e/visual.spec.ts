@@ -264,7 +264,8 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.goto('/?view=diorama');
     await waitForFrames(page, 10);
 
-    await expect(page.locator('.portrait-guard')).toBeHidden();
+    await expect(page.locator('.portrait-guard')).toHaveCount(0);
+    await expect(page.locator('.viewport-shell')).not.toHaveClass(/is-forced-landscape/);
 
     const filePath = path.join(SCREENSHOT_DIR, 'mobile-landscape-844x390.png');
     const buffer = await page.screenshot({ path: filePath });
@@ -278,13 +279,54 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
   });
 
   test('mobile-portrait-390x844', async ({ page }) => {
+    test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
-    await waitForFrames(page, 10);
+    await page.goto('/?map=campaign_1_1&autostart=1&ai=1');
+    await waitForFrames(page, 4, 45_000);
+    if (await page.getByTestId('story-skip-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('story-skip-btn').click();
+      await waitForFrames(page, 2, 30_000);
+    }
+    if (await page.getByTestId('tutorial-sticky').isVisible().catch(() => false)) {
+      await page.getByTestId('dismiss-hint-btn').click();
+    }
 
-    await expect(page.locator('.portrait-guard')).toBeVisible();
-    await expect(page.locator('.match-hud')).toBeHidden();
+    await expect(page.locator('.portrait-guard')).toHaveCount(0);
+    await expect(page.locator('.viewport-shell')).toHaveClass(/is-forced-landscape/);
+    await expect(page.locator('.match-hud')).toBeVisible();
+
+    const layoutMetrics = await page.evaluate(() => {
+      const shell = document.querySelector('.viewport-shell') as HTMLElement | null;
+      const canvas = document.querySelector('.stage-canvas') as HTMLCanvasElement | null;
+      const shellRect = shell?.getBoundingClientRect();
+      const overflows: string[] = [];
+      for (const el of document.querySelectorAll('button, .hud-pill')) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (el.scrollWidth - el.clientWidth > 2) {
+          overflows.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
+        }
+      }
+      return {
+        shellClientW: shell?.clientWidth ?? 0,
+        shellClientH: shell?.clientHeight ?? 0,
+        canvasClientW: canvas?.clientWidth ?? 0,
+        canvasClientH: canvas?.clientHeight ?? 0,
+        shellRectW: Math.round(shellRect?.width ?? 0),
+        shellRectH: Math.round(shellRect?.height ?? 0),
+        transform: shell ? window.getComputedStyle(shell).transform : 'none',
+        overflows
+      };
+    });
+    expect(layoutMetrics.shellClientW).toBe(844);
+    expect(layoutMetrics.shellClientH).toBe(390);
+    expect(layoutMetrics.canvasClientW).toBe(844);
+    expect(layoutMetrics.canvasClientH).toBe(390);
+    expect(layoutMetrics.shellRectW).toBe(390);
+    expect(layoutMetrics.shellRectH).toBe(844);
+    expect(layoutMetrics.transform).not.toBe('none');
+    expect(layoutMetrics.overflows).toEqual([]);
 
     const filePath = path.join(SCREENSHOT_DIR, 'mobile-portrait-390x844.png');
     await page.screenshot({ path: filePath });

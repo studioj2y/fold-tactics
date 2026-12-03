@@ -53,7 +53,7 @@
 ## 立绘决策记录
 
 * **风格定型（v3 方案 C）**：全面切换为**模切白边 · 日式绘本水彩剪纸立牌（Style C）**，每名指挥官采用 `1024×1024` 单母版复用（拍立得槽、选将头像、折页战情剧场与 `3:1` 必杀斜切框共用）。
-* **管线实装**：12 位 CO 母版均已存放于 `assets/portraits_raw/<coId>.jpg`（含隐藏 CO `ariel`），由 `tools/paper_pipeline/process_cutouts.py`（`npm.cmd run paper:build`）统一缩放为 `512×512 PNG`、叠加冷压棉纸纤维与阵营水彩洗痕并钳位零纯黑后输出至 `public/assets/portraits/<coId>.png`，自动注册于 `AVAILABLE_CO_PORTRAITS`。
+* **管线实装**：12 位 CO 母版均已存放于 `assets/portraits_raw/<coId>.jpg`（含隐藏 CO `ariel`），由 `tools/paper_pipeline/process_cutouts.py`（`npm.cmd run paper:build`）统一缩放为 `512×512 WebP`（`quality=85, method=6`）、叠加冷压棉纸纤维与阵营水彩洗痕并钳位零纯黑后输出至 `public/assets/portraits/<coId>.webp`，自动注册于 `AVAILABLE_CO_PORTRAITS`（可用 `npm.cmd run optimize:assets` 一键瘦身 BGM 与立绘/纸片素材）。
 * **v1 样张留档**：早期试作的 `blaze` / `seven` / `hilda` v1 样张保留在 `assets/portraits/rejected/` 作为历史反面参考。
 
 ---

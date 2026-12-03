@@ -1,3 +1,5 @@
+import { isPortraitViewport, mapClientToLogicalPoint } from '../ui/uiScale';
+
 export interface InputCallbacks {
   readonly onRotateStep: (delta: -1 | 1) => void;
   readonly onTogglePitch?: () => void;
@@ -79,49 +81,64 @@ export function attachInputListeners(
     callbacks.onCancel?.();
   };
 
+  const toLogical = (clientX: number, clientY: number): { x: number; y: number } =>
+    mapClientToLogicalPoint(clientX, clientY, target.innerWidth, target.innerHeight);
+
   const onPointerDown = (event: PointerEvent): void => {
     if ((event.button !== 0 && event.button !== 1) || activePointerId !== null) {
       return;
     }
+    const pt = toLogical(event.clientX, event.clientY);
     activePointerId = event.pointerId;
     pointerButton = event.button;
     activePointerType = event.pointerType === 'touch' ? 'touch' : 'mouse';
-    downX = event.clientX;
-    downY = event.clientY;
-    lastX = event.clientX;
-    lastY = event.clientY;
+    downX = pt.x;
+    downY = pt.y;
+    lastX = pt.x;
+    lastY = pt.y;
     dragging = event.button === 1;
     canvas.setPointerCapture(event.pointerId);
   };
 
   const onPointerMove = (event: PointerEvent): void => {
+    const pt = toLogical(event.clientX, event.clientY);
     if (activePointerId !== event.pointerId) {
       if (event.buttons === 0 && event.pointerType !== 'touch') {
-        if (Math.hypot(event.clientX - lastHoverX, event.clientY - lastHoverY) < 1.5) {
+        if (Math.hypot(pt.x - lastHoverX, pt.y - lastHoverY) < 1.5) {
           return;
         }
-        lastHoverX = event.clientX;
-        lastHoverY = event.clientY;
-        callbacks.onHover?.(event.clientX, event.clientY);
-        const rect = getCanvasRect();
-        if (rect.width > 0 && rect.height > 0) {
-          const nx = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
-          const ny = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
-          callbacks.onPointerMoveNorm?.(nx, ny);
+        lastHoverX = pt.x;
+        lastHoverY = pt.y;
+        callbacks.onHover?.(pt.x, pt.y);
+        if (isPortraitViewport(target.innerWidth, target.innerHeight)) {
+          const w = canvas.clientWidth > 0 ? canvas.clientWidth : target.innerHeight;
+          const h = canvas.clientHeight > 0 ? canvas.clientHeight : target.innerWidth;
+          if (w > 0 && h > 0) {
+            const nx = Math.max(-1, Math.min(1, (pt.x / w) * 2 - 1));
+            const ny = Math.max(-1, Math.min(1, (pt.y / h) * 2 - 1));
+            callbacks.onPointerMoveNorm?.(nx, ny);
+          }
+        } else {
+          const rect = getCanvasRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const nx = Math.max(-1, Math.min(1, ((pt.x - rect.left) / rect.width) * 2 - 1));
+            const ny = Math.max(-1, Math.min(1, ((pt.y - rect.top) / rect.height) * 2 - 1));
+            callbacks.onPointerMoveNorm?.(nx, ny);
+          }
         }
       }
       return;
     }
 
-    const totalTravel = Math.hypot(event.clientX - downX, event.clientY - downY);
+    const totalTravel = Math.hypot(pt.x - downX, pt.y - downY);
     if (!dragging && totalTravel > TAP_MAX_TRAVEL_PX) {
       dragging = true;
     }
 
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-    lastX = event.clientX;
-    lastY = event.clientY;
+    const dx = pt.x - lastX;
+    const dy = pt.y - lastY;
+    lastX = pt.x;
+    lastY = pt.y;
     if (dragging && (dx !== 0 || dy !== 0)) {
       callbacks.onPan?.(dx, dy);
     }
@@ -131,6 +148,7 @@ export function attachInputListeners(
     if (activePointerId !== event.pointerId) {
       return;
     }
+    const pt = toLogical(event.clientX, event.clientY);
     const wasTap = !dragging && pointerButton === 0 && event.type === 'pointerup';
     const pType = activePointerType;
     activePointerId = null;
@@ -139,7 +157,7 @@ export function attachInputListeners(
       canvas.releasePointerCapture(event.pointerId);
     }
     if (wasTap) {
-      callbacks.onTap?.(event.clientX, event.clientY, pType);
+      callbacks.onTap?.(pt.x, pt.y, pType);
     }
   };
 

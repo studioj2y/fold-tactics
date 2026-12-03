@@ -470,7 +470,7 @@ def run_build(allow_missing_raw: bool = True, contact_sheet_path: Path | None = 
                 final_img = apply_cotton_grain_and_diecut(recolored, rim_px=3)
                 key = f"{name}_{fac}"
                 out_path = terrain_dir / f"{key}.png"
-                final_img.save(out_path, "PNG")
+                save_compact_png(final_img, out_path)
                 manifest_entries[key] = {
                     "url": f"/assets/paper/terrain/{out_path.name}",
                     "width": final_img.width,
@@ -483,7 +483,7 @@ def run_build(allow_missing_raw: bool = True, contact_sheet_path: Path | None = 
         else:
             final_img = apply_cotton_grain_and_diecut(base_rgba, rim_px=3)
             out_path = terrain_dir / f"{name}.png"
-            final_img.save(out_path, "PNG")
+            save_compact_png(final_img, out_path)
             manifest_entries[name] = {
                 "url": f"/assets/paper/terrain/{out_path.name}",
                 "width": final_img.width,
@@ -508,7 +508,7 @@ def run_build(allow_missing_raw: bool = True, contact_sheet_path: Path | None = 
                     final_img = apply_cotton_grain_and_diecut(oriented, rim_px=3)
                     key = f"{unit_id}_{fac}_{direction}"
                     out_path = units_dir / f"{key}.png"
-                    final_img.save(out_path, "PNG")
+                    save_compact_png(final_img, out_path)
                     manifest_entries[key] = {
                         "url": f"/assets/paper/units/{out_path.name}",
                         "width": final_img.width,
@@ -543,8 +543,32 @@ def run_build(allow_missing_raw: bool = True, contact_sheet_path: Path | None = 
     return manifest_entries
 
 
+def save_compact_png(img: Image.Image, out_path: Path) -> None:
+    """Save an RGBA PNG using 256-color palette quantization when it shrinks file size cleanly."""
+    import tempfile
+
+    rgba = img.convert("RGBA")
+    quantized = rgba.quantize(
+        colors=256,
+        method=Image.Quantize.FASTOCTREE,
+        dither=Image.Dither.NONE,
+    )
+    fd, tmp_name = tempfile.mkstemp(prefix=".cutout_", suffix=".png", dir=str(out_path.parent))
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        quantized.save(tmp_path, "PNG", optimize=True, compress_level=9)
+        if tmp_path.stat().st_size > 0:
+            os.replace(tmp_path, out_path)
+            return
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+    rgba.save(out_path, "PNG", optimize=True, compress_level=9)
+
+
 def process_portraits() -> list[str]:
-    """Resize staged raw CO portraits to 512x512 PNGs with subtle cotton tooth & faction wash glaze."""
+    """Resize staged raw CO portraits to 512x512 WebPs with subtle cotton tooth & faction wash glaze."""
     import numpy as np
 
     processed: list[str] = []
@@ -592,8 +616,13 @@ def process_portraits() -> list[str]:
         final_arr[..., 1] = np.clip(final_arr[..., 1], 20.0, 250.0)
         final_arr[..., 2] = np.clip(final_arr[..., 2], 16.0, 246.0)
 
-        out_path = OUT_PORTRAIT_DIR / f"{co_id}.png"
-        Image.fromarray(final_arr.astype(np.uint8)).save(out_path, "PNG", optimize=True)
+        out_path = OUT_PORTRAIT_DIR / f"{co_id}.webp"
+        Image.fromarray(final_arr.astype(np.uint8)).convert("RGB").save(
+            out_path, "WEBP", quality=85, method=6
+        )
+        legacy_png = OUT_PORTRAIT_DIR / f"{co_id}.png"
+        if legacy_png.exists():
+            legacy_png.unlink()
         processed.append(co_id)
 
     return processed
@@ -603,7 +632,7 @@ def write_ts_manifest(entries: dict[str, dict]) -> None:
     MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
     portraits_dir = ROOT / "public" / "assets" / "portraits"
     available_portraits = (
-        sorted(p.stem for p in portraits_dir.glob("*.png"))
+        sorted(p.stem for p in portraits_dir.glob("*.webp"))
         if portraits_dir.exists()
         else []
     )

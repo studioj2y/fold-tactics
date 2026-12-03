@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeUiScale } from '../../src/ui/uiScale';
+import {
+  computeUiScale,
+  getLogicalLandscapeSize,
+  isPortraitViewport,
+  mapClientToLogicalPoint
+} from '../../src/ui/uiScale';
 
 describe('computeUiScale responsive FHD/desktop scaling', () => {
   it('keeps scale at 1 for compact mobile landscape and standard 1280x720 desktop', () => {
@@ -30,5 +35,28 @@ describe('computeUiScale responsive FHD/desktop scaling', () => {
     expect(computeUiScale(1920, Number.POSITIVE_INFINITY)).toBe(1);
     expect(computeUiScale(0, 0)).toBe(1);
     expect(computeUiScale(-1920, 1080)).toBe(1);
+  });
+
+  it('normalizes portrait viewports to landscape size and maps rotated pointer coordinates accurately', () => {
+    expect(isPortraitViewport(390, 844)).toBe(true);
+    expect(isPortraitViewport(844, 390)).toBe(false);
+    expect(isPortraitViewport(720, 720)).toBe(false);
+
+    expect(getLogicalLandscapeSize(390, 844)).toEqual({
+      width: 844,
+      height: 390,
+      isPortrait: true
+    });
+    expect(getLogicalLandscapeSize(844, 390)).toEqual({
+      width: 844,
+      height: 390,
+      isPortrait: false
+    });
+
+    expect(mapClientToLogicalPoint(120, 300, 844, 390)).toEqual({ x: 120, y: 300 });
+    expect(mapClientToLogicalPoint(390, 0, 390, 844)).toEqual({ x: 0, y: 0 });
+    expect(mapClientToLogicalPoint(390, 844, 390, 844)).toEqual({ x: 844, y: 0 });
+    expect(mapClientToLogicalPoint(0, 0, 390, 844)).toEqual({ x: 0, y: 390 });
+    expect(mapClientToLogicalPoint(195, 422, 390, 844)).toEqual({ x: 422, y: 195 });
   });
 });
