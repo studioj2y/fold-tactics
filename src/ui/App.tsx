@@ -57,6 +57,10 @@ import { attachInputListeners } from '../input';
 import { hexToWorld } from '../render/hexGeometry';
 import { PAPER_PALETTE } from '../render/palette';
 import {
+  computeAttackStartDelaySec,
+  computeMoveHopDurationSec
+} from '../render/PaperFxPool';
+import {
   SceneRenderer,
   computeCameraDistance,
   type CameraPitch,
@@ -626,6 +630,7 @@ export function App() {
   const cutInTimerRef = useRef<number | null>(null);
   const ambushTimerRef = useRef<number | null>(null);
   const postActionFocusTimerRef = useRef<number | null>(null);
+  const lastActionAnimUntilRef = useRef(0);
   const lastFogPeelAudioAtRef = useRef(0);
   const seenHintIdsRef = useRef<Set<string>>(new Set());
   const outroShownForMatchRef = useRef<boolean>(false);
@@ -842,6 +847,7 @@ export function App() {
     if (items.length === 0) {
       return;
     }
+    const maxDelay = items.reduce((m, item) => Math.max(m, item.delayMs ?? 0), 0);
     const created = items.map((item) => ({
       ...item,
       id: combatPopupSeqRef.current++
@@ -850,7 +856,7 @@ export function App() {
     setCombatPopups((prev) => [...prev, ...created].slice(-10));
     window.setTimeout(() => {
       setCombatPopups((prev) => prev.filter((item) => !createdIds.has(item.id)));
-    }, 1100);
+    }, Math.max(1100, maxDelay + 1050));
   };
 
   const triggerAttackPaperFx = (
@@ -892,6 +898,7 @@ export function App() {
             ? seamEv.damage
             : 35;
     const counterDamage = atkEv?.type === 'UnitAttacked' ? atkEv.counterDamage : 0;
+    const moveDelaySec = computeAttackStartDelaySec(path.length);
     rendererRef.current?.triggerCombatFx(
       unitId,
       attackerFrom,
@@ -901,7 +908,10 @@ export function App() {
       {
         defenderUnitId: prevDef?.id ?? null,
         damage,
-        counterDamage
+        counterDamage,
+        moveDelaySec,
+        destroyedTargetUnit: prevDef && (!nextDef || nextDef.id !== prevDef.id) ? prevDef : null,
+        destroyedAttackerUnit: destroyedAttacker && prevAtk ? prevAtk : null
       }
     );
   };
@@ -1023,6 +1033,11 @@ export function App() {
     const curVision = latestRef.current.vision;
     const canSeePopup = (coord: Coord): boolean =>
       !curVision.fogActive || curVision.visibleTileKeys.has(coordKey(coord));
+    const movedEv = events.find((e) => e.type === 'UnitMoved');
+    const attackDelayMs =
+      movedEv && movedEv.type === 'UnitMoved'
+        ? Math.round(computeAttackStartDelaySec(movedEv.path.length) * 1000)
+        : 0;
     const popups: Array<Omit<CombatFloatPopup, 'id'>> = [];
     for (const ev of events) {
       if (ev.type === 'UnitAttacked') {
@@ -1031,7 +1046,8 @@ export function App() {
           popups.push({
             coord: ev.defenderPos,
             text: defKilled ? `-${ev.damage}% 击破!` : `-${ev.damage}%`,
-            tone: defKilled ? 'kill' : 'hit'
+            tone: defKilled ? 'kill' : 'hit',
+            delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
           });
         }
         if (ev.counterDamage > 0 && canSeePopup(ev.attackerPos)) {
@@ -1040,7 +1056,7 @@ export function App() {
             coord: ev.attackerPos,
             text: atkKilled ? `反击 -${ev.counterDamage}% 击破!` : `反击 -${ev.counterDamage}%`,
             tone: atkKilled ? 'kill' : 'counter',
-            delayMs: 160
+            delayMs: attackDelayMs + 235
           });
         }
       } else if (ev.type === 'SplashDamaged') {
@@ -1049,7 +1065,7 @@ export function App() {
             coord: ev.pos,
             text: `-${ev.damage}%`,
             tone: 'hit',
-            delayMs: 90
+            delayMs: attackDelayMs + 135
           });
         }
       } else if (ev.type === 'PipeSeamDamaged') {
@@ -1057,7 +1073,8 @@ export function App() {
           popups.push({
             coord: ev.pos,
             text: seamDestroyed || ev.remainingHp <= 0 ? `-${ev.damage}% 击破!` : `-${ev.damage}%`,
-            tone: seamDestroyed || ev.remainingHp <= 0 ? 'kill' : 'hit'
+            tone: seamDestroyed || ev.remainingHp <= 0 ? 'kill' : 'hit',
+            delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
           });
         }
       } else if (ev.type === 'BossDamaged') {
@@ -1065,7 +1082,8 @@ export function App() {
         popups.push({
           coord: ev.pos,
           text: partDown ? `-${ev.damage} 瘫痪!` : `-${ev.damage}`,
-          tone: partDown ? 'kill' : 'hit'
+          tone: partDown ? 'kill' : 'hit',
+          delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
         });
       } else if (ev.type === 'BossUnitRammed') {
         const ramCoord = ev.to ?? ev.from;
@@ -1120,22 +1138,32 @@ export function App() {
     }
     if (cmd.type === 'Attack') {
       const atk = prevState.units.find((u) => u.id === cmd.unitId);
+      const moveDelayMs = Math.round(computeAttackStartDelaySec(cmd.path.length) * 1000);
+      if (cmd.path.length >= 2 && atk) {
+        bank.play(mapMoveTypeToCue(UNIT_DEFS[atk.type].moveType));
+      }
       if (atk) {
-        bank.play(mapAttackToCue(atk.type, atk.ammo));
+        const fireCue = mapAttackToCue(atk.type, atk.ammo);
+        if (moveDelayMs <= 0) {
+          bank.play(fireCue);
+        } else {
+          window.setTimeout(() => soundBankRef.current?.play(fireCue), moveDelayMs);
+        }
       }
       const atkEv = events.find((e) => e.type === 'UnitAttacked');
       const hasHitDamage =
         Boolean(atkEv) || events.some((e) => e.type === 'PipeSeamDamaged' || e.type === 'BossDamaged');
       if (hasHitDamage) {
-        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), 80);
+        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 80);
       }
-      if (atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0) {
+      const hasCounter = Boolean(atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0);
+      if (hasCounter) {
         const def = getUnitAt(prevState, cmd.target);
         if (def) {
           const counterCue = mapAttackToCue(def.type, def.ammo);
-          window.setTimeout(() => soundBankRef.current?.play(counterCue), 165);
+          window.setTimeout(() => soundBankRef.current?.play(counterCue), moveDelayMs + 165);
         }
-        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), 240);
+        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 240);
       }
       const prevDef = getUnitAt(prevState, cmd.target);
       const nextDef = getUnitAt(nextState, cmd.target);
@@ -1145,8 +1173,12 @@ export function App() {
         prevState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain === 'pipe_seam' &&
         nextState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain !== 'pipe_seam';
       const bossPartDestroyed = events.some((e) => e.type === 'BossPartDestroyed');
-      if (targetDead || attackerDead || seamDestroyed || bossPartDestroyed) {
-        window.setTimeout(() => soundBankRef.current?.play('explode'), 130);
+      if (targetDead || seamDestroyed || bossPartDestroyed) {
+        window.setTimeout(() => soundBankRef.current?.play('explode'), moveDelayMs + 130);
+      }
+      if (attackerDead) {
+        const atkExplodeDelay = hasCounter ? moveDelayMs + 285 : moveDelayMs + 130;
+        window.setTimeout(() => soundBankRef.current?.play('explode'), atkExplodeDelay);
       }
     } else {
       if ('path' in cmd && cmd.path.length >= 2) {
@@ -1239,9 +1271,15 @@ export function App() {
 
     if (commandToDispatch) {
       const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
+      const moveMs =
+        movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2
+          ? Math.round(computeMoveHopDurationSec(movedEv.path.length) * 1000)
+          : 0;
       if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
         rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
       }
+      lastActionAnimUntilRef.current =
+        performance.now() + moveMs + (commandToDispatch.type === 'Attack' ? 420 : 120);
       setMatchState(nextState);
       if (commandToDispatch.type !== 'SwapCo') {
         setActedThisTurn(commandToDispatch.type !== 'EndTurn');
@@ -1291,7 +1329,7 @@ export function App() {
             return;
           }
           focusNextPlayerTarget(latest.matchState, refCoord, false);
-        }, commandToDispatch.type === 'Attack' ? 420 : 280);
+        }, commandToDispatch.type === 'Attack' ? moveMs + 440 : Math.max(280, moveMs + 140));
       }
     } else if (event.type === 'Cancel') {
       if (cur.uiState.mode !== 'idle') {
@@ -1711,18 +1749,18 @@ export function App() {
       }
 
       const isFast = cur.aiSpeed > 1;
+      const aiMoveMs =
+        'path' in cmd && cmd.path.length >= 2
+          ? Math.round(computeMoveHopDurationSec(cmd.path.length) * 1000)
+          : 0;
       nextAiStepDelayRef.current =
         cmd.type === 'ActivatePower'
           ? isFast
             ? 520
             : 1050
           : cmd.type === 'Attack'
-            ? isFast
-              ? 200
-              : 520
-            : isFast
-              ? 140
-              : 360;
+            ? aiMoveMs + (isFast ? 260 : 520)
+            : Math.max(isFast ? 140 : 360, aiMoveMs + (isFast ? 90 : 160));
 
       const focusCoord =
         cmd.type === 'Build'
@@ -1921,7 +1959,8 @@ export function App() {
     }
 
     setAutoEndingSoon(true);
-    const delayMs = playerHasActed ? 480 : 850;
+    const animWaitMs = Math.max(0, Math.ceil(lastActionAnimUntilRef.current - performance.now()));
+    const delayMs = Math.max(playerHasActed ? 480 : 850, animWaitMs + 180);
     const timer = window.setTimeout(() => {
       const cur = latestRef.current;
       setAutoEndingSoon(false);
@@ -2099,6 +2138,7 @@ export function App() {
   }, [viewMode, titleOpen, welcomeOpen]);
 
   const goToTitleScreen = (): void => {
+    lastActionAnimUntilRef.current = 0;
     clearPostActionFocusTimer();
     dismissTurnBanner();
     dismissCutIn();
@@ -2239,6 +2279,7 @@ export function App() {
     setTitleOpen(false);
     setLauncherOpen(false);
     setViewMode('match');
+    lastActionAnimUntilRef.current = 0;
     clearPostActionFocusTimer();
     const renderer = rendererRef.current;
     if (renderer) {

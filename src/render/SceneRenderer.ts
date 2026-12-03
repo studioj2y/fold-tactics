@@ -155,11 +155,13 @@ interface UnitAnimBinding {
   readonly unitId: string;
   readonly root: THREE.Group;
   readonly hullPivot: THREE.Group;
+  readonly turretPivot: THREE.Group | null;
   readonly contactDecal: THREE.Mesh;
   baseX: number;
   baseY: number;
   baseZ: number;
   baseScale: number;
+  hasYawOverride: boolean;
   mode: 'static' | 'idle_rock' | 'hover';
   readonly phase: number;
 }
@@ -241,6 +243,18 @@ interface FogPeelAnimItem {
   ageSec: number;
 }
 
+interface DyingUnitStandIn {
+  readonly unitId: string;
+  readonly root: THREE.Group;
+  readonly hullPivot: THREE.Group;
+  readonly contactDecal: THREE.Mesh;
+  readonly baseX: number;
+  readonly baseY: number;
+  readonly baseZ: number;
+  remainingSec: number;
+  readonly bucket: CardstockDisposableBucket;
+}
+
 export function getFactionReadyAccentHex(faction: FactionId | 'neutral'): string {
   return faction === 'neutral'
     ? PAPER_PALETTE.factions.amber[1]
@@ -269,6 +283,7 @@ export class SceneRenderer {
   private readonly dynamicOverlayGroup = new THREE.Group();
   private readonly cursorGroup = new THREE.Group();
   private readonly unitsGroup = new THREE.Group();
+  private readonly dyingUnitsGroup = new THREE.Group();
   private readonly bossGroup = new THREE.Group();
   private readonly fogPeelGroup = new THREE.Group();
   private readonly fxPool = new PaperFxPool();
@@ -311,11 +326,13 @@ export class SceneRenderer {
   private shakeElapsed = 0;
   private shakeDuration = 0;
   private shakeAmp = 0;
+  private shakeDelay = 0;
   private readonly unitOrientations = new Map<string, { hullYaw: number; turretYaw: number }>();
   private recordedHopUnits = new Set<string>();
   private unitFlapSprings = new Map<string, FlapSpring>();
   private terrainFlapSprings = new Map<string, FlapSpring>();
   private fogPeelItems: FogPeelAnimItem[] = [];
+  private dyingUnitStandIns: DyingUnitStandIn[] = [];
   private lastFogTrackOwner: number | null = null;
   private lastFogKeySet = new Set<string>();
   private lastWasFullBoardCurtain = false;
@@ -457,6 +474,7 @@ export class SceneRenderer {
     this.scene.add(this.overlayGroup);
     this.scene.add(this.cursorGroup);
     this.scene.add(this.unitsGroup);
+    this.scene.add(this.dyingUnitsGroup);
     this.scene.add(this.bossGroup);
     this.scene.add(this.fogPeelGroup);
     this.scene.add(this.fxPool.group);
@@ -551,6 +569,14 @@ export class SceneRenderer {
     this.fogPeelItems = [];
   }
 
+  private clearDyingUnitStandIns(): void {
+    for (const item of this.dyingUnitStandIns) {
+      this.dyingUnitsGroup.remove(item.root);
+      disposeBucket(item.bucket);
+    }
+    this.dyingUnitStandIns = [];
+  }
+
   private markShadowDirty(): void {
     this.renderer.shadowMap.needsUpdate = true;
   }
@@ -596,6 +622,7 @@ export class SceneRenderer {
     this.clearGroup(this.cursorGroup);
     this.cursorMesh = null;
     this.clearGroup(this.unitsGroup);
+    this.clearDyingUnitStandIns();
     this.clearGroup(this.bossGroup);
     this.builtUnitRecords.clear();
     this.bossCarRecords.clear();
@@ -1086,11 +1113,14 @@ export class SceneRenderer {
       unitId: unit.id,
       root: built.root,
       hullPivot: built.hullPivot,
+      turretPivot: built.turretPivot,
       contactDecal: built.contactDecal,
       baseX: finalX,
       baseY: finalY,
       baseZ: finalZ,
       baseScale: mount.scale,
+      hasYawOverride:
+        opts?.hullYawOverride !== undefined || opts?.turretYawOverride !== undefined,
       mode: isAir ? 'hover' : animateReady ? 'idle_rock' : 'static',
       phase: pos.x * 0.45 + pos.y * 0.73
     };
@@ -1180,6 +1210,7 @@ export class SceneRenderer {
       rec.animBinding.baseY = finalY;
       rec.animBinding.baseZ = finalZ;
       rec.animBinding.baseScale = mount.scale;
+      rec.animBinding.hasYawOverride = Boolean(activeOverride);
       rec.animBinding.mode = rec.pickTarget.isAirborne ? 'hover' : rec.isReadyActive ? 'idle_rock' : 'static';
     };
 
@@ -1968,14 +1999,79 @@ export class SceneRenderer {
     this.triggerScreenShake(0.14, 0.28);
   }
 
-  public triggerScreenShake(amp = 0.07, duration = 0.20): void {
-    const remainingFrac =
-      this.shakeDuration > 0 ? Math.max(0, 1 - this.shakeElapsed / this.shakeDuration) : 0;
-    const currentEffectiveAmp = this.shakeAmp * remainingFrac;
+  private spawnDyingUnitStandIn(
+    unit: UnitState,
+    faction: FactionId,
+    coord: Coord,
+    holdSec: number
+  ): void {
+    if (holdSec <= 0.02) {
+      return;
+    }
+    const existingLive = this.builtUnitRecords.get(unit.id);
+    if (existingLive) {
+      existingLive.root.visible = false;
+    }
+    const { wx, wz } = hexToWorld(coord.x, coord.y, this.boardCols, this.boardRows);
+    const surf = this.terrainSurfaceMap.get(`${coord.x},${coord.y}`);
+    const baseY = surf?.baseY ?? HEX_SLAB_HEIGHT + 0.018;
+    const mount = surf?.mountOffset ?? { x: 0, y: 0, z: 0, scale: 1 };
+    const vhp = visualHp(unit.hp);
+    const squadCount: 1 | 2 | 3 = vhp >= 7 ? 3 : vhp >= 4 ? 2 : 1;
+    const bucket = createDisposableBucket();
+    const mats = this.ensureCardstockLibrary();
+    mats.setDefaultFogImmune(true);
+    mats.setDefaultReadyPulse(false);
+    let built;
+    try {
+      built = buildCardstockUnitModel(unit.type, faction, mats, bucket, {
+        countOverride: squadCount,
+        acted: false,
+        coId: unit.isCoVehicle
+      });
+    } finally {
+      mats.setDefaultFogImmune(false);
+    }
+    const orient = this.getOrInitUnitOrientation(unit.id, unit.owner);
+    const finalX = wx + mount.x;
+    const finalY = baseY + mount.y;
+    const finalZ = wz + mount.z;
+    built.root.position.set(finalX, finalY, finalZ);
+    built.root.scale.setScalar(mount.scale);
+    if (built.turretPivot) {
+      built.hullPivot.rotation.y = orient.hullYaw;
+      built.turretPivot.rotation.y = orient.turretYaw - orient.hullYaw;
+    } else {
+      built.hullPivot.rotation.y = orient.hullYaw;
+    }
+    this.dyingUnitsGroup.add(built.root);
+    this.dyingUnitStandIns.push({
+      unitId: unit.id,
+      root: built.root,
+      hullPivot: built.hullPivot,
+      contactDecal: built.contactDecal,
+      baseX: finalX,
+      baseY: finalY,
+      baseZ: finalZ,
+      remainingSec: holdSec,
+      bucket
+    });
+    this.markShadowDirty();
+  }
+
+  public triggerScreenShake(amp = 0.07, duration = 0.20, delaySec = 0): void {
+    const activeRemainingFrac =
+      this.shakeDuration > 0 && this.shakeDelay <= 0
+        ? Math.max(0, 1 - this.shakeElapsed / this.shakeDuration)
+        : this.shakeDuration > 0
+          ? 1
+          : 0;
+    const currentEffectiveAmp = this.shakeAmp * activeRemainingFrac;
     if (amp >= currentEffectiveAmp || this.shakeDuration <= 0) {
       this.shakeAmp = amp;
       this.shakeDuration = duration;
       this.shakeElapsed = 0;
+      this.shakeDelay = Math.max(0, delaySec);
     }
   }
 
@@ -1989,17 +2085,20 @@ export class SceneRenderer {
       readonly defenderUnitId?: string | null;
       readonly damage?: number;
       readonly counterDamage?: number;
+      readonly moveDelaySec?: number;
+      readonly destroyedTargetUnit?: UnitState | null;
+      readonly destroyedAttackerUnit?: UnitState | null;
     }
   ): void {
     const atkW = hexToWorld(attackerCoord.x, attackerCoord.y, this.boardCols, this.boardRows);
     const tgtW = hexToWorld(targetCoord.x, targetCoord.y, this.boardCols, this.boardRows);
     const dx = tgtW.wx - atkW.wx;
     const dz = tgtW.wz - atkW.wz;
+    const moveDelay = Math.max(0, impactMeta?.moveDelaySec ?? 0);
     if (attackerUnitId && Math.hypot(dx, dz) > 1e-4) {
       const aimYaw = Math.atan2(dx, dz);
-      const cur = this.unitOrientations.get(attackerUnitId);
       this.unitOrientations.set(attackerUnitId, {
-        hullYaw: cur?.hullYaw ?? aimYaw,
+        hullYaw: aimYaw,
         turretYaw: aimYaw
       });
     }
@@ -2017,16 +2116,16 @@ export class SceneRenderer {
       {
         defenderUnitId: impactMeta?.defenderUnitId ?? null,
         targetSurfaceY: tgtY,
-        damage: impactMeta?.damage
+        damage: impactMeta?.damage,
+        delaySec: moveDelay
       }
     );
     if ((impactMeta?.counterDamage ?? 0) > 0) {
       const defUnitId = impactMeta?.defenderUnitId ?? null;
       if (defUnitId && Math.hypot(dx, dz) > 1e-4) {
         const counterYaw = Math.atan2(-dx, -dz);
-        const curDef = this.unitOrientations.get(defUnitId);
         this.unitOrientations.set(defUnitId, {
-          hullYaw: curDef?.hullYaw ?? counterYaw,
+          hullYaw: counterYaw,
           turretYaw: counterYaw
         });
       }
@@ -2041,30 +2140,51 @@ export class SceneRenderer {
           defenderUnitId: attackerUnitId,
           targetSurfaceY: atkY,
           damage: impactMeta?.counterDamage,
-          delaySec: 0.16
+          delaySec: moveDelay + 0.16
         }
       );
     }
     const isHeavy =
       Boolean(destroyedTarget || destroyedAttacker) || (impactMeta?.damage ?? 0) >= 45;
-    this.triggerScreenShake(isHeavy ? 0.115 : 0.065, isHeavy ? 0.25 : 0.18);
+    this.triggerScreenShake(isHeavy ? 0.115 : 0.065, isHeavy ? 0.25 : 0.18, moveDelay + 0.075);
     if (destroyedTarget) {
+      const tgtDeathDelay = moveDelay + 0.075;
       this.fxPool.triggerDestroyConfetti(
         destroyedTarget.coord,
         destroyedTarget.faction,
         this.boardCols,
         this.boardRows,
-        tgtSurf?.baseY
+        tgtSurf?.baseY,
+        tgtDeathDelay
       );
+      if (impactMeta?.destroyedTargetUnit) {
+        this.spawnDyingUnitStandIn(
+          impactMeta.destroyedTargetUnit,
+          destroyedTarget.faction,
+          destroyedTarget.coord,
+          tgtDeathDelay + 0.005
+        );
+      }
     }
     if (destroyedAttacker) {
+      const atkDeathDelay =
+        (impactMeta?.counterDamage ?? 0) > 0 ? moveDelay + 0.235 : moveDelay + 0.075;
       this.fxPool.triggerDestroyConfetti(
         destroyedAttacker.coord,
         destroyedAttacker.faction,
         this.boardCols,
         this.boardRows,
-        atkY
+        atkY,
+        atkDeathDelay
       );
+      if (impactMeta?.destroyedAttackerUnit) {
+        this.spawnDyingUnitStandIn(
+          impactMeta.destroyedAttackerUnit,
+          destroyedAttacker.faction,
+          destroyedAttacker.coord,
+          atkDeathDelay
+        );
+      }
     }
   }
 
@@ -2472,7 +2592,7 @@ export class SceneRenderer {
 
     let shakeX = 0;
     let shakeZ = 0;
-    if (this.shakeDuration > 0 && this.shakeElapsed < this.shakeDuration) {
+    if (this.shakeDuration > 0 && this.shakeDelay <= 0 && this.shakeElapsed < this.shakeDuration) {
       const u = this.shakeElapsed / this.shakeDuration;
       const env = (1 - u) * (1 - u) * this.shakeAmp;
       shakeX = Math.sin(this.shakeElapsed * 56) * env;
@@ -2605,12 +2725,16 @@ export class SceneRenderer {
       }
 
       if (this.shakeDuration > 0) {
-        this.shakeElapsed += dt;
-        if (this.shakeElapsed >= this.shakeDuration) {
-          this.shakeDuration = 0;
-          this.shakeAmp = 0;
+        if (this.shakeDelay > 0) {
+          this.shakeDelay = Math.max(0, this.shakeDelay - dt);
+        } else {
+          this.shakeElapsed += dt;
+          if (this.shakeElapsed >= this.shakeDuration) {
+            this.shakeDuration = 0;
+            this.shakeAmp = 0;
+          }
+          camMoved = true;
         }
-        camMoved = true;
       }
 
       if (camMoved) {
@@ -2694,8 +2818,31 @@ export class SceneRenderer {
           b.root.position.set(targetX, b.baseY + fx.yLift, targetZ);
           b.hullPivot.rotation.x = flapRad + fx.hitTiltX;
           b.hullPivot.rotation.z = fx.hitTiltZ;
+          if (fx.hasHop && fx.hopYaw !== null) {
+            b.hullPivot.rotation.y = fx.hopYaw;
+            if (b.turretPivot) {
+              b.turretPivot.rotation.y = 0;
+            }
+          } else if (!b.hasYawOverride) {
+            const orient = this.unitOrientations.get(b.unitId);
+            if (orient) {
+              b.hullPivot.rotation.y = orient.hullYaw;
+              if (b.turretPivot) {
+                b.turretPivot.rotation.y = orient.turretYaw - orient.hullYaw;
+              }
+            }
+          }
           b.contactDecal.scale.set(fx.shadowScale, fx.shadowScale, 1);
           continue;
+        }
+        if (!b.hasYawOverride) {
+          const orient = this.unitOrientations.get(b.unitId);
+          if (orient) {
+            b.hullPivot.rotation.y = orient.hullYaw;
+            if (b.turretPivot) {
+              b.turretPivot.rotation.y = orient.turretYaw - orient.hullYaw;
+            }
+          }
         }
         b.hullPivot.rotation.x = flapRad;
         b.root.position.set(b.baseX, b.baseY, b.baseZ);
@@ -2712,6 +2859,36 @@ export class SceneRenderer {
         } else {
           b.hullPivot.position.y = 0;
           b.hullPivot.rotation.z = 0;
+        }
+      }
+
+      for (let i = this.dyingUnitStandIns.length - 1; i >= 0; i--) {
+        const item = this.dyingUnitStandIns[i]!;
+        item.remainingSec -= dt;
+        if (item.remainingSec <= 0) {
+          this.dyingUnitsGroup.remove(item.root);
+          disposeBucket(item.bucket);
+          this.dyingUnitStandIns.splice(i, 1);
+          hasActiveShadowAnim = true;
+          continue;
+        }
+        hasActiveShadowAnim = true;
+        const fx = this.fxPool.sampleUnitTransform(item.unitId, this.boardCols, this.boardRows);
+        if (fx) {
+          const targetX = (fx.hasHop ? fx.x : item.baseX) + fx.recoilX;
+          const targetZ = (fx.hasHop ? fx.z : item.baseZ) + fx.recoilZ;
+          item.root.position.set(targetX, item.baseY + fx.yLift, targetZ);
+          item.hullPivot.rotation.x = fx.hitTiltX;
+          item.hullPivot.rotation.z = fx.hitTiltZ;
+          if (fx.hasHop && fx.hopYaw !== null) {
+            item.hullPivot.rotation.y = fx.hopYaw;
+          } else {
+            const orient = this.unitOrientations.get(item.unitId);
+            if (orient) {
+              item.hullPivot.rotation.y = orient.hullYaw;
+            }
+          }
+          item.contactDecal.scale.set(fx.shadowScale, fx.shadowScale, 1);
         }
       }
 

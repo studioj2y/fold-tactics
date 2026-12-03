@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PaperFxPool } from '../../src/render/PaperFxPool';
+import {
+  PaperFxPool,
+  computeAttackStartDelaySec,
+  computeMoveHopDurationSec
+} from '../../src/render/PaperFxPool';
 
 describe('PaperFxPool combat impact visuals', () => {
   it('spawns tracer, burst, ring, hit sparks and defender hit-jolt then cleans up cleanly', () => {
@@ -61,6 +65,61 @@ describe('PaperFxPool combat impact visuals', () => {
     expect(counterRecoil!.recoilX).toBeGreaterThan(0); // shooting left (-X) kicks +X
 
     pool.reset();
+    expect(pool.group.children.length).toBe(0);
+    pool.dispose();
+  });
+
+  it('waits for multi-hex move hop to finish before firing tracer, recoil, hit-jolt, and destroy confetti', () => {
+    const pool = new PaperFxPool();
+    const path = [
+      { x: 0, y: 3 },
+      { x: 1, y: 3 },
+      { x: 2, y: 3 }
+    ];
+    const hopDuration = computeMoveHopDurationSec(path.length);
+    const attackDelay = computeAttackStartDelaySec(path.length);
+    expect(hopDuration).toBeCloseTo(0.17, 5);
+    expect(attackDelay).toBeCloseTo(0.21, 5);
+
+    pool.triggerMoveHop('atk-1', path);
+    pool.triggerAttack('atk-1', { x: 2, y: 3 }, { x: 3, y: 3 }, 10, 8, 0.2, {
+      defenderUnitId: 'def-1',
+      targetSurfaceY: 0.2,
+      damage: 70,
+      delaySec: attackDelay
+    });
+    pool.triggerDestroyConfetti({ x: 3, y: 3 }, 'soot', 10, 8, 0.2, attackDelay + 0.075);
+
+    // During walk (t = 0.08s < 0.17s): moving & rotating along hop path, all combat FX hidden
+    pool.update(0.08);
+    const midHop = pool.sampleUnitTransform('atk-1', 10, 8);
+    expect(midHop).not.toBeNull();
+    expect(midHop!.hasHop).toBe(true);
+    expect(midHop!.hopYaw).not.toBeNull();
+    expect(midHop!.recoilX).toBe(0);
+    expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
+    expect(pool.group.children.every((child) => !child.visible)).toBe(true);
+
+    // After arriving adjacent and firing (t = 0.23s > 0.21s, before impact at 0.285s)
+    pool.update(0.15);
+    const arrivedFire = pool.sampleUnitTransform('atk-1', 10, 8);
+    expect(arrivedFire).not.toBeNull();
+    expect(arrivedFire!.hasHop).toBe(false);
+    expect(arrivedFire!.recoilX).toBeLessThan(0);
+    expect(pool.group.children.some((child) => child.visible)).toBe(true);
+    expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
+
+    // After tracer impact (t = 0.31s > 0.285s): defender jolts + impact/confetti become visible
+    pool.update(0.08);
+    const defHit = pool.sampleUnitTransform('def-1', 10, 8);
+    expect(defHit).not.toBeNull();
+    expect(defHit!.recoilX).toBeGreaterThan(0);
+
+    for (let i = 0; i < 15; i++) {
+      pool.update(0.06);
+      pool.sampleUnitTransform('atk-1', 10, 8);
+      pool.sampleUnitTransform('def-1', 10, 8);
+    }
     expect(pool.group.children.length).toBe(0);
     pool.dispose();
   });

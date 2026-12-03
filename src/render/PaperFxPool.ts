@@ -60,6 +60,17 @@ interface ImpactBurst {
   readonly life: number;
 }
 
+export const MOVE_HOP_STEP_SEC = 0.085;
+export const MOVE_ARRIVAL_SETTLE_SEC = 0.04;
+
+export function computeMoveHopDurationSec(pathLength: number): number {
+  return pathLength >= 2 ? (pathLength - 1) * MOVE_HOP_STEP_SEC : 0;
+}
+
+export function computeAttackStartDelaySec(pathLength: number): number {
+  return pathLength >= 2 ? computeMoveHopDurationSec(pathLength) + MOVE_ARRIVAL_SETTLE_SEC : 0;
+}
+
 export interface MoveHopState {
   readonly path: readonly Coord[];
   elapsed: number;
@@ -116,7 +127,7 @@ export class PaperFxPool {
     if (path.length < 2) {
       return;
     }
-    this.hops.set(unitId, { path, elapsed: 0, stepDuration: 0.085 });
+    this.hops.set(unitId, { path, elapsed: 0, stepDuration: MOVE_HOP_STEP_SEC });
   }
 
   public sampleUnitTransform(
@@ -125,6 +136,7 @@ export class PaperFxPool {
     rows: number
   ): {
     hasHop: boolean;
+    hopYaw: number | null;
     x: number;
     yLift: number;
     z: number;
@@ -140,6 +152,7 @@ export class PaperFxPool {
     let z = 0;
     let shadowScale = 1;
     let hasHop = false;
+    let hopYaw: number | null = null;
 
     if (hop && hop.path.length >= 2) {
       const maxSteps = hop.path.length - 1;
@@ -152,6 +165,11 @@ export class PaperFxPool {
         const b = hop.path[idx + 1]!;
         const aw = hexToWorld(a.x, a.y, cols, rows);
         const bw = hexToWorld(b.x, b.y, cols, rows);
+        const sdx = bw.wx - aw.wx;
+        const sdz = bw.wz - aw.wz;
+        if (Math.hypot(sdx, sdz) > 1e-4) {
+          hopYaw = Math.atan2(sdx, sdz);
+        }
         x = aw.wx + (bw.wx - aw.wx) * localT;
         z = aw.wz + (bw.wz - aw.wz) * localT;
         const arc = Math.sin(localT * Math.PI);
@@ -199,7 +217,7 @@ export class PaperFxPool {
     if (!hasHop && recoilX === 0 && recoilZ === 0 && hitTiltX === 0 && hitTiltZ === 0) {
       return null;
     }
-    return { hasHop, x, yLift, z, shadowScale, recoilX, recoilZ, hitTiltX, hitTiltZ };
+    return { hasHop, hopYaw, x, yLift, z, shadowScale, recoilX, recoilZ, hitTiltX, hitTiltZ };
   }
 
   public triggerAttack(
@@ -410,12 +428,14 @@ export class PaperFxPool {
     faction: FactionId,
     cols: number,
     rows: number,
-    surfaceY?: number
+    surfaceY?: number,
+    delaySec = 0
   ): void {
     const w = hexToWorld(coord.x, coord.y, cols, rows);
     const baseY = surfaceY ?? defaultHexSurfaceY(w.wx, cols, rows);
     const ramp = PAPER_PALETTE.factions[faction];
     const palette = [ramp[1], ramp[2], PAPER_PALETTE.cream, PAPER_PALETTE.kraft];
+    const safeDelay = Math.max(0, delaySec);
 
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2;
@@ -430,6 +450,7 @@ export class PaperFxPool {
       const mesh = new THREE.Mesh(this.shardGeo, mat);
       mesh.position.set(w.wx, baseY + 0.26 + (i % 2) * 0.12, w.wz);
       mesh.rotation.set(i * 0.6, i * 0.9, i * 0.4);
+      mesh.visible = safeDelay <= 0;
       mesh.renderOrder = 910;
       mesh.userData.skipGtao = true;
       this.group.add(mesh);
@@ -442,7 +463,7 @@ export class PaperFxPool {
         spinX: 4.5 + (i % 3) * 2.2,
         spinY: 5.5 + (i % 2) * 2.0,
         spinZ: 3.8 + (i % 4) * 1.6,
-        delay: 0,
+        delay: safeDelay,
         age: 0,
         life: 0.56
       });
@@ -552,13 +573,18 @@ export class PaperFxPool {
 
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i]!;
+      let stepDt = dt;
       if (p.delay > 0) {
-        p.delay -= dt;
-        p.mesh.visible = false;
-        continue;
+        if (dt <= p.delay) {
+          p.delay -= dt;
+          p.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - p.delay;
+        p.delay = 0;
       }
       p.mesh.visible = true;
-      p.age += dt;
+      p.age += stepDt;
       const t = p.age / p.life;
       if (t >= 1) {
         this.group.remove(p.mesh);
@@ -566,9 +592,9 @@ export class PaperFxPool {
         this.puffs.splice(i, 1);
         continue;
       }
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
+      p.mesh.position.x += p.vx * stepDt;
+      p.mesh.position.y += p.vy * stepDt;
+      p.mesh.position.z += p.vz * stepDt;
       const sc = 0.65 + t * 1.15;
       p.mesh.scale.set(sc, sc, 1);
       p.material.opacity = Math.max(0, 0.92 * (1 - t));
@@ -576,13 +602,18 @@ export class PaperFxPool {
 
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i]!;
+      let stepDt = dt;
       if (tr.delay > 0) {
-        tr.delay -= dt;
-        tr.mesh.visible = false;
-        continue;
+        if (dt <= tr.delay) {
+          tr.delay -= dt;
+          tr.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - tr.delay;
+        tr.delay = 0;
       }
       tr.mesh.visible = true;
-      tr.age += dt;
+      tr.age += stepDt;
       const t = tr.age / tr.life;
       if (t >= 1) {
         this.group.remove(tr.mesh);
@@ -602,13 +633,18 @@ export class PaperFxPool {
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const rg = this.rings[i]!;
+      let stepDt = dt;
       if (rg.delay > 0) {
-        rg.delay -= dt;
-        rg.mesh.visible = false;
-        continue;
+        if (dt <= rg.delay) {
+          rg.delay -= dt;
+          rg.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - rg.delay;
+        rg.delay = 0;
       }
       rg.mesh.visible = true;
-      rg.age += dt;
+      rg.age += stepDt;
       const t = rg.age / rg.life;
       if (t >= 1) {
         this.group.remove(rg.mesh);
@@ -624,13 +660,18 @@ export class PaperFxPool {
 
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const bs = this.bursts[i]!;
+      let stepDt = dt;
       if (bs.delay > 0) {
-        bs.delay -= dt;
-        bs.mesh.visible = false;
-        continue;
+        if (dt <= bs.delay) {
+          bs.delay -= dt;
+          bs.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - bs.delay;
+        bs.delay = 0;
       }
       bs.mesh.visible = true;
-      bs.age += dt;
+      bs.age += stepDt;
       const t = bs.age / bs.life;
       if (t >= 1) {
         this.group.remove(bs.mesh);
@@ -646,13 +687,18 @@ export class PaperFxPool {
 
     for (let i = this.confetti.length - 1; i >= 0; i--) {
       const s = this.confetti[i]!;
+      let stepDt = dt;
       if (s.delay > 0) {
-        s.delay -= dt;
-        s.mesh.visible = false;
-        continue;
+        if (dt <= s.delay) {
+          s.delay -= dt;
+          s.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - s.delay;
+        s.delay = 0;
       }
       s.mesh.visible = true;
-      s.age += dt;
+      s.age += stepDt;
       const t = s.age / s.life;
       if (t >= 1) {
         this.group.remove(s.mesh);
@@ -660,12 +706,12 @@ export class PaperFxPool {
         this.confetti.splice(i, 1);
         continue;
       }
-      s.mesh.position.x += s.vx * dt;
-      s.mesh.position.y = Math.max(0.02, s.mesh.position.y + (s.vy - 3.6 * s.age) * dt);
-      s.mesh.position.z += s.vz * dt;
-      s.mesh.rotation.x += s.spinX * dt;
-      s.mesh.rotation.y += s.spinY * dt;
-      s.mesh.rotation.z += s.spinZ * dt;
+      s.mesh.position.x += s.vx * stepDt;
+      s.mesh.position.y = Math.max(0.02, s.mesh.position.y + (s.vy - 3.6 * s.age) * stepDt);
+      s.mesh.position.z += s.vz * stepDt;
+      s.mesh.rotation.x += s.spinX * stepDt;
+      s.mesh.rotation.y += s.spinY * stepDt;
+      s.mesh.rotation.z += s.spinZ * stepDt;
       s.material.opacity = t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.35) : 1;
     }
   }
