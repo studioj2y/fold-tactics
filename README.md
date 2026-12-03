@@ -7,8 +7,8 @@
 ## 核心特性
 
 * **六角网格硬 ZOC 与确定性核心**：采用 Pointy-Top `Odd-R` 六角坐标、不可变 `GameState` + `applyCommand` 纯函数状态机与种子化 RNG（`src/core/`、`src/ai/` 零 DOM / Three.js 依赖）。
-* **12 位指挥官（CO）与双将 Tag 系统**：包含 8 位常驻玩家 CO、隐藏折页参谋「爱芮尔（`ariel`）」与 3 位辛迪加反派 BOSS；支持 Day 3 / Day 5 HQ 机库免费出击、单一对标座驾 3D 徽章识别、主动 COP / SCOP 必杀，以及 Tag Power 连续行动额外回合。
-* **10 关折页战役 + 4 张遭遇战地图**：涵盖序章 `0-1 ~ 0-3`、正篇 `1-1 ~ 2-3`（含战前/战后双立绘折页战情剧场、`S/A/B/C` 热敏收据 300 分评价、战争迷雾与管线破壁），以及 `rivet_outpost` / `twin_crossings` / `skyline_airfield` / `brass_conduit` 遭遇战图。
+* **12 位指挥官（CO）与双将 Tag 系统**：包含 8 位常驻玩家 CO、隐藏折页参谋「爱芮尔（`ariel`，通关 `2-3` 解锁）」与 3 位辛迪加三首脑（`cinder` / `cog` / `zero`，通关 `2-4` 解锁）；支持 Day 3 / Day 5 HQ 机库免费出击、单一对标座驾 3D 徽章识别、主动 COP / SCOP 必杀，以及 Tag Power 连续行动额外回合。
+* **11 关折页战役 + 4 张遭遇战地图**：涵盖序章 `0-1 ~ 0-3`、正篇 `1-1 ~ 2-4` 铁道巨炮「雷鸣号」终极 Boss 决战（含战前/战后双立绘折页战情剧场、`S/A/B/C` 热敏收据 300 分评价、战争迷雾与管线破壁），以及 `rivet_outpost` / `twin_crossings` / `skyline_airfield` / `brass_conduit` 遭遇战图；支持通过根目录 `vercel.json` 一键部署至 Vercel 在线试玩。
 * **2.5D 微距立体书沙盘 & 手账交互**：
   * `MacroPostPipeline`（GTAO + 手账描边 + 真深度 16-Tap 圆盘景深 + 焦内微锐化）、`FlapSpring` 揭雾/折叠动效与水彩河道波纹，以及 `SoundBank` 15 项 Web Audio 柴油机械 × 纸艺程序化音效。
   * **状态识别与回合节奏**：FHD 自适应 HUD 与高清立体书立绘缩放、各势力专属代表色待命底环/头部标记/快捷定位胶囊、精英星级角标、原地待命休整回血（野外 `+1 HP` / 己方兼容建筑 `+2 HP`），以及 3.4 秒全盘暂停回合交接横幅（支持点击/键盘跳过）。
@@ -51,7 +51,7 @@ npm run dev
 | 参数 | 效果 |
 | :--- | :--- |
 | `?skip_welcome=1` | 跳过开场 `12×8` 立体书巡礼，直达书签主菜单 |
-| `?unlock_all=1` | 临时全解锁可选指挥官（含隐藏 CO `ariel`），方便新机直接测试 |
+| `?unlock_all=1` | 临时全解锁 12 位可选指挥官（含隐藏 CO `ariel` 与反派 `cinder`/`cog`/`zero`），方便新机与在线试玩直接测试 |
 | `?map=rivet_outpost&autostart=1` | 直接跳过菜单启动指定地图对局（热座/默认配置） |
 | `?view=diorama` | 进入纸艺立体书沙盘陈列视图（配合 `&zoom=3`、`&g0cam=1` 可做微距检视） |
 | `?view=catalog` | 进入全单位与地形纸艺立牌图鉴陈列模式 |
@@ -74,7 +74,7 @@ fold-tactics/
 │  ├─ data/                   # 兵种、地形、伤害表、CO 定义与关卡配置
 │  ├─ generated/              # 自动生成的 atlasManifest.ts 与 paperManifest.ts
 │  ├─ render/                 # Three.js 2.5D 纸艺沙盘、相机、着色器与后处理管线
-│  ├─ audio/                  # Web Audio 程序化柴油机械 × 纸艺音效库
+│  ├─ audio/                  # Web Audio 程序化柴油机械 × 纸艺音效库与 BgmController 三曲目 BGM 控制器
 │  ├─ input/                  # 鼠标 / 键盘 / 触屏手势统一抽象
 │  └─ ui/                     # Preact 战情手账 HUD、主菜单、剧场弹窗与立绘组件
 ├─ tests/                     # Vitest 单元测试与 Playwright E2E 视觉回归测试

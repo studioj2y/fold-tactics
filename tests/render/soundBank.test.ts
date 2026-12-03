@@ -134,6 +134,11 @@ describe('SoundBank procedural Web Audio engine', () => {
     expect(counts.sources).toBe(sourcesBeforeFlap + 1);
     expect(counts.buffers).toBe(2);
 
+    const oscsBeforeBoss = counts.oscs;
+    bank.play('boss_horn');
+    bank.play('boss_bombard');
+    expect(counts.oscs).toBeGreaterThan(oscsBeforeBoss);
+
     const oscsBeforeMute = counts.oscs;
     const sourcesBeforeMute = counts.sources;
     bank.setMuted(true);

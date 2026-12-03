@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { pickNextAiCommand } from '../ai';
-import { SoundBank, mapAttackToCue, mapMoveTypeToCue } from '../audio';
+import {
+  BgmController,
+  SoundBank,
+  mapAttackToCue,
+  mapMoveTypeToCue,
+  resolveActiveBgmTrack
+} from '../audio';
 import {
   applyCommand,
   computeBuildingVisionCoords,
@@ -14,6 +20,7 @@ import {
   evaluateMatchScore,
   findOwnedHqPos,
   getBoardAuraHexes,
+  getBossTelegraphCoords,
   getEffectiveUnitMove,
   getHexNeighbors,
   getUnitAt,
@@ -522,6 +529,8 @@ function computeOverlay(
     }
   }
 
+  const telegraphCoords = getBossTelegraphCoords(state);
+
   return {
     reachableCoords,
     attackableCoords,
@@ -531,6 +540,7 @@ function computeOverlay(
     fogCoords,
     visionRingCoords,
     visionPreviewFogCoords,
+    telegraphCoords,
     cursorCoord: hoveredCoord ?? cursorCoord,
     pendingUnitOverride
   };
@@ -558,6 +568,7 @@ export function App() {
   const [storyStage, setStoryStage] = useState<'intro' | 'outro' | null>(null);
   const [storyLineIndex, setStoryLineIndex] = useState<number>(0);
   const [justUnlockedAriel, setJustUnlockedAriel] = useState<boolean>(false);
+  const [justUnlockedVillains, setJustUnlockedVillains] = useState<boolean>(false);
   const [launcherTab, setLauncherTab] = useState<'skirmish' | 'campaign'>(() =>
     getBuiltinMap(readInitialMapId()).mode === 'campaign' ? 'campaign' : 'skirmish'
   );
@@ -601,6 +612,7 @@ export function App() {
   const [, setProjectionTick] = useState(0);
   const lastFocusKeyRef = useRef('');
   const soundBankRef = useRef<SoundBank | null>(null);
+  const bgmRef = useRef<BgmController | null>(null);
   const prevTurnSigRef = useRef('');
   const turnBannerSeqRef = useRef(1);
   const turnBannerTimerRef = useRef<number | null>(null);
@@ -673,7 +685,11 @@ export function App() {
     if (!renderer || !latestRef.current.autoFocusEnabled) {
       return;
     }
-    if (isNarrowTacticalViewport(window.innerWidth, window.innerHeight) && renderer.getZoom() === 1) {
+    if ((isNarrowTacticalViewport(window.innerWidth, window.innerHeight) || targetState.width >= 22) && renderer.getZoom() === 1) {
+      const nextCoord = findNextActionableFocusCoord(targetState, targetState.activePlayer, refCoord);
+      if (nextCoord) {
+        setCursorCoord(nextCoord);
+      }
       return;
     }
     const nextCoord = findNextActionableFocusCoord(targetState, targetState.activePlayer, refCoord);
@@ -936,6 +952,25 @@ export function App() {
             setAmbushToastText(null);
           }, 2600);
         }
+      } else if (ev.type === 'BossMoved' || ev.type === 'BossTelegraphed') {
+        bank?.play('boss_horn');
+      } else if (ev.type === 'BossBombarded') {
+        bank?.play('boss_bombard');
+        rendererRef.current?.triggerBossBombardFx(ev.center);
+      } else if (ev.type === 'BossUnitRammed') {
+        bank?.play(ev.destroyed ? 'explode' : 'fire_cannon');
+        rendererRef.current?.triggerCombatFx(
+          null,
+          ev.from,
+          ev.to ?? ev.from,
+          ev.destroyed ? { coord: ev.to ?? ev.from, faction: 'azure' } : null,
+          null
+        );
+      } else if (ev.type === 'BossPartDestroyed') {
+        bank?.play('explode');
+        for (const bc of ev.coords) {
+          rendererRef.current?.triggerCombatFx(null, bc, bc, { coord: bc, faction: 'soot' }, null);
+        }
       }
     }
   };
@@ -983,7 +1018,8 @@ export function App() {
       const seamDestroyed =
         prevState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain === 'pipe_seam' &&
         nextState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain !== 'pipe_seam';
-      if (targetDead || attackerDead || seamDestroyed) {
+      const bossPartDestroyed = events.some((e) => e.type === 'BossPartDestroyed');
+      if (targetDead || attackerDead || seamDestroyed || bossPartDestroyed) {
         window.setTimeout(() => soundBankRef.current?.play('explode'), 130);
       }
     } else {
@@ -1085,7 +1121,10 @@ export function App() {
       }
       playCommandAudio(cur.matchState, nextState, commandToDispatch, nextEvents);
       triggerPresentationEvents(nextEvents, false);
-      if (commandToDispatch.type === 'Attack' && nextEvents.some((e) => e.type === 'UnitAttacked')) {
+      if (
+        commandToDispatch.type === 'Attack' &&
+        nextEvents.some((e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged')
+      ) {
         triggerAttackPaperFx(
           cur.matchState,
           nextState,
@@ -1157,13 +1196,28 @@ export function App() {
       return;
     }
 
+    const initialMode = readInitialViewMode();
     const bank = new SoundBank();
     soundBankRef.current = bank;
-    const unlockAudio = (): void => bank.unlock();
+    const bgm = new BgmController();
+    bgmRef.current = bgm;
+    bgm.setMuted(audioMuted);
+    bgm.setTrack(
+      resolveActiveBgmTrack({
+        viewMode: initialMode,
+        titleOpen: latestRef.current.titleOpen,
+        launcherOpen: latestRef.current.launcherOpen,
+        mapId: latestRef.current.matchState.mapId,
+        hasBoss: latestRef.current.matchState.boss !== null
+      })
+    );
+    const unlockAudio = (): void => {
+      bank.unlock();
+      bgm.unlock();
+    };
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
-
-    const initialMode = readInitialViewMode();
+    window.addEventListener('click', unlockAudio, { passive: true });
     const initialRendererMode: SceneViewMode =
       initialMode === 'match' && latestRef.current.titleOpen ? 'welcome_book' : initialMode;
     const renderer = new SceneRenderer(
@@ -1187,6 +1241,13 @@ export function App() {
     setPitchDeg(renderer.getTargetPitchDeg());
     setMacroPostEnabled(renderer.isMacroPostEnabled());
     if (initialMode === 'match' && !latestRef.current.titleOpen) {
+      if (
+        (latestRef.current.viewState.boss !== null || latestRef.current.viewState.width >= 22) &&
+        !new URLSearchParams(window.location.search).has('zoom')
+      ) {
+        renderer.setZoom(1);
+        setZoom(1);
+      }
       renderer.setMatchState(
         latestRef.current.viewState,
         computeOverlay(
@@ -1337,8 +1398,11 @@ export function App() {
       detachInput();
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
       window.removeEventListener('resize', onResize);
       delete window.__IRONSTACK_PROJECT__;
+      bgm.dispose();
+      bgmRef.current = null;
       bank.dispose();
       soundBankRef.current = null;
       renderer.dispose();
@@ -1573,7 +1637,7 @@ export function App() {
       if (
         isVisibleToViewer &&
         cmd.type === 'Attack' &&
-        nextEvents.some((e) => e.type === 'UnitAttacked')
+        nextEvents.some((e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged')
       ) {
         triggerAttackPaperFx(cur.matchState, nextState, cmd.unitId, cmd.path, cmd.target);
       }
@@ -1792,12 +1856,17 @@ export function App() {
 
   useEffect(() => {
     if (matchState.winner === 0 && matchState.mode === 'campaign') {
-      const wasArielUnlocked = isCoUnlocked('ariel', loadCampaignProgress(), false);
+      const prevProgress = loadCampaignProgress();
+      const wasArielUnlocked = isCoUnlocked('ariel', prevProgress, false);
+      const wasCinderUnlocked = isCoUnlocked('cinder', prevProgress, false);
       const summary = evaluateMatchScore(matchState, 0);
       const nextProgress = recordMissionVictory(matchState.mapId, summary);
       setCampaignProgress(nextProgress);
       if (!wasArielUnlocked && isCoUnlocked('ariel', nextProgress, false)) {
         setJustUnlockedAriel(true);
+      }
+      if (!wasCinderUnlocked && isCoUnlocked('cinder', nextProgress, false)) {
+        setJustUnlockedVillains(true);
       }
       if (!outroShownForMatchRef.current) {
         outroShownForMatchRef.current = true;
@@ -1818,6 +1887,7 @@ export function App() {
     }
     const bank = soundBankRef.current;
     bank?.unlock();
+    bgmRef.current?.unlock();
     bank?.play('paper_flap');
     bank?.play('ui_stamp');
     setWelcomeOpen(false);
@@ -1958,6 +2028,7 @@ export function App() {
     hotseatTurnSigRef.current = `${fresh.day}:${fresh.activePlayer}`;
     outroShownForMatchRef.current = false;
     setJustUnlockedAriel(false);
+    setJustUnlockedVillains(false);
     setHotseatHandoffOpen(false);
     setAmbushToastText(null);
     seenHintIdsRef.current.clear();
@@ -1991,6 +2062,12 @@ export function App() {
     const renderer = rendererRef.current;
     if (renderer) {
       renderer.setViewMode('match');
+      if (
+        (fresh.boss !== null || fresh.width >= 22) &&
+        !new URLSearchParams(window.location.search).has('zoom')
+      ) {
+        renderer.setZoom(1);
+      }
       setZoom(renderer.getZoom());
       renderer.resetMatchOrientations();
       const freshViewer = effectiveOpponentMode === 'hotseat' ? fresh.activePlayer : 0;
@@ -2142,6 +2219,29 @@ export function App() {
   // 防无单位占位检查（确保 getUnitAt 在 UI 回调一致）
   void getUnitAt;
 
+  const hasBossInMatch = matchState.boss !== null;
+
+  useEffect(() => {
+    bgmRef.current?.setTrack(
+      resolveActiveBgmTrack({
+        viewMode,
+        titleOpen,
+        launcherOpen,
+        mapId: matchState.mapId,
+        hasBoss: hasBossInMatch
+      })
+    );
+  }, [viewMode, titleOpen, launcherOpen, matchState.mapId, hasBossInMatch]);
+
+  const toggleAudioMute = (): void => {
+    setAudioMuted((prev) => {
+      const next = !prev;
+      soundBankRef.current?.setMuted(next);
+      bgmRef.current?.setMuted(next);
+      return next;
+    });
+  };
+
   return (
     <div class="viewport-shell">
       <canvas ref={canvasRef} class="stage-canvas" />
@@ -2247,13 +2347,7 @@ export function App() {
           onOpenSkirmish={() => openLauncherFromTitle('skirmish')}
           onOpenDiorama={() => openShowcaseFromTitle('diorama')}
           onOpenCatalog={() => openShowcaseFromTitle('catalog')}
-          onToggleAudioMute={() => {
-            setAudioMuted((prev) => {
-              const next = !prev;
-              soundBankRef.current?.setMuted(next);
-              return next;
-            });
-          }}
+          onToggleAudioMute={toggleAudioMute}
         />
       ) : (
         <MatchHud
@@ -2318,13 +2412,7 @@ export function App() {
           onSetOpponentMode={(mode) => setOpponentMode(mode)}
           onToggleAiSpeed={() => setAiSpeed((s) => (s > 1 ? 1 : 2.5))}
           onSkipAiTurn={skipAiTurn}
-          onToggleAudioMute={() => {
-            setAudioMuted((prev) => {
-              const next = !prev;
-              soundBankRef.current?.setMuted(next);
-              return next;
-            });
-          }}
+          onToggleAudioMute={toggleAudioMute}
           onSetScheme={(next) => {
             setScheme(next);
             setUiState(initialUiSelectionState());
@@ -2359,6 +2447,7 @@ export function App() {
           campaignProgress={campaignProgress}
           forceUnlockAllCos={forceUnlockAllCos}
           justUnlockedAriel={justUnlockedAriel}
+          justUnlockedVillains={justUnlockedVillains}
           storyModalOpen={storyModalOpen}
           activeHint={activeHint}
           onDismissHint={() => setActiveHint(null)}

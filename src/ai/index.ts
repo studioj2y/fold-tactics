@@ -4,6 +4,9 @@ import {
   coordKey,
   getActionableBuildingCoords,
   getAvailableUnitActions,
+  getBossOccupiedKeys,
+  getBossPartCoords,
+  getBossTelegraphCoords,
   getEffectiveTerrainMoveCost,
   getEffectiveTileBuildMoveTypes,
   getEffectiveUnitBuildCost,
@@ -77,6 +80,9 @@ function computeTerrainDistMap(
     return dist;
   }
 
+  const bossOccupied =
+    moveType === 'AIR' ? null : getBossOccupiedKeys(state.boss);
+
   const getStepCost = (tile: TileState): number | null => {
     if (allowSeamBreach && tile.terrain === 'pipe_seam' && (tile.seamHp ?? 0) > 0) {
       return 6;
@@ -89,6 +95,9 @@ function computeTerrainDistMap(
   const queue: Array<{ readonly pos: Coord; readonly cost: number }> = [];
   for (const g of goals) {
     const k = coordKey(g);
+    if (bossOccupied?.has(k)) {
+      continue;
+    }
     if (!dist.has(k)) {
       dist.set(k, 0);
       queue.push({ pos: g, cost: 0 });
@@ -125,6 +134,10 @@ function computeTerrainDistMap(
     const stepOutCost = enterCurCost + (getUnitAt(state, cur.pos) ? 1.5 : 0);
 
     for (const nb of getHexNeighbors(cur.pos, state.width, state.height)) {
+      const nbKey = coordKey(nb);
+      if (bossOccupied?.has(nbKey)) {
+        continue;
+      }
       const nbTile = state.tiles[nb.y]?.[nb.x];
       if (!nbTile) {
         continue;
@@ -137,7 +150,6 @@ function computeTerrainDistMap(
         continue;
       }
       const nextCost = cur.cost + stepOutCost;
-      const nbKey = coordKey(nb);
       if (nextCost < (dist.get(nbKey) ?? Infinity)) {
         dist.set(nbKey, nextCost);
         queue.push({ pos: nb, cost: nextCost });
@@ -186,7 +198,8 @@ function evaluateUnitBestCommand(
   combatGoals: readonly Coord[],
   enemyUnits: readonly UnitState[],
   friendlyZocHolders: readonly UnitState[],
-  claimedCaptureKeys: ReadonlySet<string>
+  claimedCaptureKeys: ReadonlySet<string>,
+  telegraphKeys: ReadonlySet<string>
 ): ScoredCommand | null {
   const def = UNIT_DEFS[unit.type];
   const reachable = getReachableTiles(state, unit.id);
@@ -220,12 +233,19 @@ function evaluateUnitBestCommand(
     }
   };
 
+  const startInHazard = telegraphKeys.has(coordKey(unit.pos));
+
   for (const reach of reachable.values()) {
     const dest = reach.pos;
     const actions = getAvailableUnitActions(state, unit.id, reach.path);
     const destTile = state.tiles[dest.y]?.[dest.x];
     const stars = def.moveType === 'AIR' ? 0 : TERRAIN_DEFS[destTile?.terrain ?? 'plain'].stars;
     const prodPenalty = scoreProductionPenalty(state, playerIndex, dest, unit.hp);
+    const hazardPenalty = telegraphKeys.has(coordKey(dest))
+      ? -25000
+      : startInHazard
+        ? 5000
+        : 0;
 
     // 1. 续占与发起占领
     if (actions.canCapture && destTile) {
@@ -235,13 +255,13 @@ function evaluateUnitBestCommand(
         const finishBonus = finProgress >= 20 ? 30000 : 0;
         offer(
           { type: 'Capture', unitId: unit.id, path: reach.path },
-          40000 + finishBonus + getFacilityStrategicValue(destTile) + destTile.captureProgress * 300
+          40000 + finishBonus + getFacilityStrategicValue(destTile) + destTile.captureProgress * 300 + hazardPenalty
         );
       } else {
         const oneTurnFinishBonus = finProgress >= 20 ? 12000 : 0;
         offer(
           { type: 'Capture', unitId: unit.id, path: reach.path },
-          22000 + oneTurnFinishBonus + getFacilityStrategicValue(destTile) - reach.cost * 20
+          22000 + oneTurnFinishBonus + getFacilityStrategicValue(destTile) - reach.cost * 20 + hazardPenalty
         );
       }
     }
@@ -258,7 +278,23 @@ function evaluateUnitBestCommand(
       if (forecast.isSeam) {
         offer(
           { type: 'Attack', unitId: unit.id, path: reach.path, target },
-          16000 + avgDmg * 80 + prodPenalty
+          16000 + avgDmg * 80 + prodPenalty + hazardPenalty
+        );
+        continue;
+      }
+
+      if (forecast.isBossPart) {
+        const partWeight =
+          forecast.bossPartId === 'turret'
+            ? 1.6
+            : forecast.bossPartId === 'engine'
+              ? 1.3
+              : 1.15;
+        const valueDealt = (Math.min(forecast.defenderHp, avgDmg) / 100) * 25000 * partWeight;
+        const killBonus = forecast.minDmg >= forecast.defenderHp ? 6500 : 0;
+        offer(
+          { type: 'Attack', unitId: unit.id, path: reach.path, target },
+          20000 + valueDealt + killBonus + stars * 120 + prodPenalty + hazardPenalty - reach.cost * 12
         );
         continue;
       }
@@ -271,7 +307,7 @@ function evaluateUnitBestCommand(
       const valueTaken = (Math.min(unit.hp, avgCounter) / 100) * getUnitStrategicValue(unit);
       const defTile = state.tiles[target.y]?.[target.x];
 
-      let tacticalBonus = stars * 180 + prodPenalty;
+      let tacticalBonus = stars * 180 + prodPenalty + hazardPenalty;
       if (forecast.minDmg >= defender.hp) {
         tacticalBonus += 3200;
       } else if (avgDmg >= defender.hp) {
@@ -327,7 +363,7 @@ function evaluateUnitBestCommand(
           cargoUnitId: bestDrop.cargoId,
           dropPos: bestDrop.dropPos
         },
-        19500 - bestDist * 250 + prodPenalty
+        19500 - bestDist * 250 + prodPenalty + hazardPenalty
       );
     }
 
@@ -345,7 +381,7 @@ function evaluateUnitBestCommand(
         return lowFuel || lowAmmo;
       });
       if (needsSupply) {
-        offer({ type: 'Supply', unitId: unit.id, path: reach.path }, 16500 + prodPenalty);
+        offer({ type: 'Supply', unitId: unit.id, path: reach.path }, 16500 + prodPenalty + hazardPenalty);
       }
     }
 
@@ -354,14 +390,14 @@ function evaluateUnitBestCommand(
       if (partner && unit.hp <= 60 && partner.hp <= 70 && unit.hp + partner.hp <= 130) {
         offer(
           { type: 'Join', unitId: unit.id, path: reach.path, targetUnitId: actions.joinTargetId },
-          14000 - (unit.hp + partner.hp) * 10
+          14000 - (unit.hp + partner.hp) * 10 + hazardPenalty
         );
       }
     }
 
     // 4. 阵位推进与修整（Wait）
     if (actions.canWait) {
-      let moveScore = 2000 + prodPenalty + stars * 80 + (reach.path.length > 1 ? 40 : 0);
+      let moveScore = 2000 + prodPenalty + hazardPenalty + stars * 80 + (reach.path.length > 1 ? 40 : 0);
 
       // 重伤残血单位回城修整
       if (
@@ -372,7 +408,7 @@ function evaluateUnitBestCommand(
         destTile.terrain !== 'airport' &&
         TERRAIN_DEFS[destTile.terrain].repairMoveTypes.includes(def.moveType)
       ) {
-        moveScore = Math.max(moveScore, 13200 + stars * 100);
+        moveScore = Math.max(moveScore, 13200 + stars * 100 + hazardPenalty);
       } else if (def.canCapture && captureGoals.length > 0) {
         const filteredGoals = captureGoals.filter((g) => {
           const k = coordKey(g);
@@ -382,7 +418,7 @@ function evaluateUnitBestCommand(
         });
         const distMap = getDist('capture', filteredGoals.length > 0 ? filteredGoals : captureGoals);
         const d = distMap.get(coordKey(dest)) ?? 60;
-        moveScore = 10500 - d * 320 + stars * 90 + prodPenalty;
+        moveScore = 10500 - d * 320 + stars * 90 + prodPenalty + hazardPenalty;
       } else if (def.isIndirect && enemyUnits.length > 0) {
         let bestEnemyDist = Infinity;
         for (const e of enemyUnits) {
@@ -403,7 +439,8 @@ function evaluateUnitBestCommand(
           nextToEnemyPenalty +
           screenedBonus +
           stars * 110 +
-          prodPenalty;
+          prodPenalty +
+          hazardPenalty;
         if (inFireBand && sameCoord(dest, unit.pos)) {
           moveScore += 220;
         }
@@ -417,7 +454,7 @@ function evaluateUnitBestCommand(
             destTile?.terrain === 'road' || destTile?.terrain === 'drawbridge' ? 120 : 0;
           zocBonus = (pinsEnemy ? 420 : 0) + screensChoke;
         }
-        moveScore = 11000 - d * 290 + stars * 110 + zocBonus + prodPenalty;
+        moveScore = 11000 - d * 290 + stars * 110 + zocBonus + prodPenalty + hazardPenalty;
       }
 
       // 尽量保持步兵在友方运输车内待下回合卸载（若无敌逼近），这里暂通过 normal wait 评分实现
@@ -571,16 +608,45 @@ export function pickNextAiCommand(
     }
   }
 
+  const telegraphKeys = new Set(getBossTelegraphCoords(state).map(coordKey));
+  const bossGoals: Coord[] = [];
+  if (state.boss && state.boss.owner !== playerIndex) {
+    for (const part of state.boss.parts) {
+      if (part.hp > 0) {
+        for (const pc of getBossPartCoords(state.boss.railRow, part)) {
+          for (const nb of getHexNeighbors(pc, state.width, state.height)) {
+            if (!getBossOccupiedKeys(state.boss).has(coordKey(nb))) {
+              bossGoals.push(nb);
+            }
+          }
+        }
+      }
+    }
+  } else if (state.boss && state.boss.owner === playerIndex) {
+    const escortTargets = [state.boss.parts[0], state.boss.parts[2]].filter((p) => p.hp > 0);
+    for (const p of escortTargets) {
+      for (const pc of getBossPartCoords(state.boss.railRow, p)) {
+        for (const nb of getHexNeighbors(pc, state.width, state.height)) {
+          if (!getBossOccupiedKeys(state.boss).has(coordKey(nb)) && !telegraphKeys.has(coordKey(nb))) {
+            bossGoals.push(nb);
+          }
+        }
+      }
+    }
+  }
+
   const threatenedNearHq =
     ownHq !== null ? enemyUnits.filter((e) => hexDistance(e.pos, ownHq) <= 4).map((e) => e.pos) : [];
   const combatGoals: Coord[] =
     threatenedNearHq.length > 0
       ? threatenedNearHq
       : enemyUnits.length > 0
-        ? enemyUnits.map((e) => e.pos)
-        : intactSeams.length > 0
-          ? [...enemyHqGoals, ...intactSeams]
-          : enemyHqGoals;
+        ? [...enemyUnits.map((e) => e.pos), ...bossGoals]
+        : bossGoals.length > 0
+          ? bossGoals
+          : intactSeams.length > 0
+            ? [...enemyHqGoals, ...intactSeams]
+            : enemyHqGoals;
 
   const claimedCaptureKeys = new Set<string>();
   for (const ally of friendlyUnits) {
@@ -598,7 +664,7 @@ export function pickNextAiCommand(
   const fogReconPowerReady =
     isEffectiveFogActive(state) &&
     (priCoForFog === 'robin' || priCoForFog === 'noah' || priCoForFog === 'cinder');
-  if (friendlyUnits.length > 0 && (enemyUnits.length > 0 || fogReconPowerReady)) {
+  if (friendlyUnits.length > 0 && (enemyUnits.length > 0 || fogReconPowerReady || (state.boss !== null && state.boss.owner !== playerIndex))) {
     if (canActivatePowerNow(state, 'tag', playerIndex)) {
       return { type: 'ActivatePower', kind: 'tag' };
     }
@@ -635,7 +701,8 @@ export function pickNextAiCommand(
       combatGoals,
       enemyUnits,
       friendlyZocHolders,
-      claimedCaptureKeys
+      claimedCaptureKeys,
+      telegraphKeys
     );
     if (candidate && (!bestUnitCmd || candidate.score > bestUnitCmd.score)) {
       bestUnitCmd = candidate;

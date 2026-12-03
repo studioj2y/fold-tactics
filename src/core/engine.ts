@@ -36,20 +36,27 @@ import {
 import { parseAsciiTerrain } from './mapParser';
 import { computeVisionState, isEffectiveFogActive, maskStateForViewer } from './vision';
 import {
+  axialToOffset,
   computeEnemyZocKeys,
   coordKey,
   doesUnitIgnoreZoc,
   getAttackableTargets,
+  getBossOccupiedKeys,
+  getBossPartAt,
+  getBossPartCoords,
+  getBossTelegraphCoords,
   getHexNeighbors,
   getReachableTiles,
   getUnitAt,
   hexDistance,
   inBounds,
+  offsetToAxial,
   sameCoord,
   unitExertsZoc
 } from './pathfinding';
 import { createRng } from './rng';
 import type {
+  BossPartId,
   CoId,
   Command,
   Coord,
@@ -58,6 +65,8 @@ import type {
   MapSpec,
   PlayerMatchStats,
   PlayerState,
+  RailBossPartState,
+  RailBossState,
   TerrainId,
   TileState,
   UnitState,
@@ -73,6 +82,8 @@ export interface CombatForecast {
   readonly maxCounter: number;
   readonly defenderHp: number;
   readonly isSeam: boolean;
+  readonly isBossPart?: boolean;
+  readonly bossPartId?: BossPartId;
 }
 
 export interface AvailableUnitActions {
@@ -257,7 +268,13 @@ function resolveRoutWinner(state: GameState): {
     return { winner: state.winner, winReason: state.winReason };
   }
 
+  const bossTurretAlive =
+    state.boss !== null && state.boss.parts.some((p) => p.id === 'turret' && p.hp > 0);
+
   for (const player of state.players) {
+    if (bossTurretAlive && player.index === state.boss!.owner) {
+      continue;
+    }
     if (player.hasDeployedUnit && countPlayerUnits(state.units, player.index) === 0) {
       const survivor = state.players.find((p) => p.index !== player.index);
       if (survivor) {
@@ -266,6 +283,403 @@ function resolveRoutWinner(state: GameState): {
     }
   }
   return { winner: null, winReason: null };
+}
+
+const BOSS_PART_STRATEGIC_VALUE = 25000;
+
+function findOffRailEscapeCoord(
+  state: GameState,
+  frontCoord: Coord,
+  blocker: UnitState,
+  units: readonly UnitState[],
+  blockedKeys: ReadonlySet<string>
+): Coord | null {
+  const axial = offsetToAxial(frontCoord);
+  // 固定按 [NW, SW, NE, SE] 顺序寻找脱离铁轨的侧翼逃生格
+  const candidates: Coord[] = [
+    axialToOffset(axial.q, axial.r - 1),
+    axialToOffset(axial.q - 1, axial.r + 1),
+    axialToOffset(axial.q + 1, axial.r - 1),
+    axialToOffset(axial.q, axial.r + 1)
+  ];
+  const blockerDef = UNIT_DEFS[blocker.type];
+  for (const c of candidates) {
+    if (!inBounds(state, c) || blockedKeys.has(coordKey(c))) {
+      continue;
+    }
+    if (units.some((u) => !u.loadedInId && u.pos.x === c.x && u.pos.y === c.y)) {
+      continue;
+    }
+    const tile = state.tiles[c.y]?.[c.x];
+    if (!tile) {
+      continue;
+    }
+    if (blockerDef.noDrawbridge && tile.terrain === 'drawbridge') {
+      continue;
+    }
+    if (getEffectiveTerrainMoveCost(state, blocker, tile.terrain) !== null) {
+      return c;
+    }
+  }
+  return null;
+}
+
+function selectBossTelegraphCenter(
+  state: GameState,
+  boss: RailBossState,
+  units: readonly UnitState[]
+): Coord {
+  const bossKeys = getBossOccupiedKeys(boss);
+  const fogActive = isEffectiveFogActive(state);
+  const vision = fogActive ? computeVisionState({ ...state, units }, boss.owner) : null;
+  const visibleEnemies = units.filter(
+    (u) =>
+      !u.loadedInId &&
+      u.owner !== boss.owner &&
+      (!vision || vision.visibleUnitIds.has(u.id))
+  );
+  const ownSurfaceUnits = units.filter((u) => !u.loadedInId && u.owner === boss.owner);
+
+  let bestCenter: Coord | null = null;
+  let bestScore = -Infinity;
+  let bestEnemyValue = 0;
+
+  for (let y = 0; y < state.height; y++) {
+    for (let x = 0; x < state.width; x++) {
+      const c: Coord = { x, y };
+      if (bossKeys.has(coordKey(c))) {
+        continue;
+      }
+      const discKeys = new Set<string>([
+        coordKey(c),
+        ...getHexNeighbors(c, state.width, state.height).map(coordKey)
+      ]);
+      let enemyScore = 0;
+      for (const e of visibleEnemies) {
+        if (discKeys.has(coordKey(e.pos))) {
+          enemyScore += getUnitStrategicBaseValue(e) * (e.hp / 100);
+        }
+      }
+      if (enemyScore <= 0) {
+        continue;
+      }
+      let friendlyPenalty = 0;
+      for (const ally of ownSurfaceUnits) {
+        if (discKeys.has(coordKey(ally.pos))) {
+          friendlyPenalty += getUnitStrategicBaseValue(ally) * 0.35;
+        }
+      }
+      const score = enemyScore - friendlyPenalty;
+      const betterTie =
+        score === bestScore &&
+        bestCenter !== null &&
+        (c.x < bestCenter.x ||
+          (c.x === bestCenter.x &&
+            (Math.abs(c.y - boss.railRow) < Math.abs(bestCenter.y - boss.railRow) ||
+              (Math.abs(c.y - boss.railRow) === Math.abs(bestCenter.y - boss.railRow) &&
+                c.y < bestCenter.y))));
+      if (score > bestScore || betterTie) {
+        bestScore = score;
+        bestEnemyValue = enemyScore;
+        bestCenter = c;
+      }
+    }
+  }
+
+  if (bestCenter && bestEnemyValue > 0) {
+    return bestCenter;
+  }
+  const enemyOwner = state.players.find((p) => p.index !== boss.owner)?.index ?? 0;
+  const hqPos = findOwnedHqPos(state, enemyOwner);
+  if (hqPos && !bossKeys.has(coordKey(hqPos))) {
+    return hqPos;
+  }
+  return { x: Math.max(0, boss.targetStationX), y: boss.railRow };
+}
+
+function runRailBossTurnStart(state: GameState, events: DomainEvent[]): GameState {
+  const boss = state.boss;
+  if (!boss || state.activePlayer !== boss.owner || state.winner !== null) {
+    return state;
+  }
+
+  let nextTiles = state.tiles;
+  let nextUnits = [...state.units];
+  let nextPlayers = [...state.players];
+  let nextStats = state.stats;
+  let parts: readonly [RailBossPartState, RailBossPartState, RailBossPartState] = boss.parts;
+  let turretCooldown = boss.turretCooldown;
+  let telegraphCenter = boss.telegraphCenter;
+  let firedThisTurn = false;
+
+  const boilerAlive = (): boolean => parts[1].hp > 0;
+  const turretAlive = (): boolean => parts[2].hp > 0;
+
+  // 1. 巨炮轰炸落弹（50 内部 HP，非致死保底 1 HP）
+  if (turretAlive() && telegraphCenter !== null) {
+    const affectedKeys = new Set(
+      getBossTelegraphCoords({
+        boss: { ...boss, parts, telegraphCenter },
+        width: state.width,
+        height: state.height
+      }).map(coordKey)
+    );
+    const hitUnitIds: string[] = [];
+    nextUnits = nextUnits.map((u) => {
+      if (!u.loadedInId && affectedKeys.has(coordKey(u.pos))) {
+        const nextHp = Math.max(1, u.hp - 50);
+        if (nextHp < u.hp) {
+          hitUnitIds.push(u.id);
+        }
+        return { ...u, hp: nextHp };
+      }
+      return u;
+    });
+    events.push({
+      type: 'BossBombarded',
+      bossId: boss.id,
+      center: telegraphCenter,
+      hitUnitIds,
+      damage: 50
+    });
+    telegraphCenter = null;
+    firedThisTurn = true;
+    turretCooldown = boilerAlive() ? 1 : 2;
+  }
+
+  // 2. 车头牵引西进（Day 1 蒸汽升压不移动；Day >= 2 每回合最多西进 2 格，撞退/碾毁挡路者）
+  if (parts[0].hp > 0 && state.day >= 2) {
+    const startHeadX = parts[0].headX;
+    let stepsMoved = 0;
+    let escaped = false;
+
+    for (let step = 0; step < 2; step++) {
+      const curHeadX = parts[0].headX;
+      if (curHeadX <= boss.targetStationX) {
+        escaped = true;
+        break;
+      }
+      const frontCoord: Coord = { x: curHeadX - 1, y: boss.railRow };
+      const shiftedParts: readonly [RailBossPartState, RailBossPartState, RailBossPartState] = [
+        { ...parts[0], headX: parts[0].headX - 1 },
+        { ...parts[1], headX: parts[1].headX - 1 },
+        { ...parts[2], headX: parts[2].headX - 1 }
+      ];
+      const nextBossKeys = getBossOccupiedKeys({ ...boss, parts: shiftedParts });
+
+      const blocker = nextUnits.find(
+        (u) => !u.loadedInId && u.pos.x === frontCoord.x && u.pos.y === frontCoord.y
+      );
+      if (blocker) {
+        nextTiles = resetCaptureOnLeave(nextTiles, frontCoord);
+        const simState: GameState = { ...state, tiles: nextTiles, units: nextUnits };
+        const escapePos = findOffRailEscapeCoord(
+          simState,
+          frontCoord,
+          blocker,
+          nextUnits,
+          nextBossKeys
+        );
+        const claudiaActive = getActiveD2dCo(simState, blocker.owner) === 'claudia';
+
+        if (escapePos && blocker.hp > 40) {
+          const nextHp = blocker.hp - 40;
+          nextUnits = nextUnits.map((u) => {
+            if (u.id === blocker.id || u.loadedInId === blocker.id) {
+              return u.id === blocker.id ? { ...u, pos: escapePos, hp: nextHp } : { ...u, pos: escapePos };
+            }
+            return u;
+          });
+          events.push({
+            type: 'BossUnitRammed',
+            unitId: blocker.id,
+            unitType: blocker.type,
+            owner: blocker.owner,
+            from: frontCoord,
+            to: escapePos,
+            damage: 40,
+            destroyed: false
+          });
+        } else {
+          const cargoUnits = blocker.cargoIds
+            .map((cid) => nextUnits.find((u) => u.id === cid))
+            .filter((u): u is UnitState => Boolean(u));
+          const removedIds = new Set<string>([blocker.id, ...cargoUnits.map((c) => c.id)]);
+          nextUnits = nextUnits.filter((u) => !removedIds.has(u.id));
+
+          events.push({
+            type: 'BossUnitRammed',
+            unitId: blocker.id,
+            unitType: blocker.type,
+            owner: blocker.owner,
+            from: frontCoord,
+            to: escapePos ?? null,
+            damage: escapePos ? blocker.hp : blocker.hp,
+            destroyed: true
+          });
+          events.push({
+            type: 'UnitDestroyed',
+            unitId: blocker.id,
+            unitType: blocker.type,
+            owner: blocker.owner,
+            pos: frontCoord,
+            reason: 'combat'
+          });
+          nextPlayers = nextPlayers.map((p) =>
+            p.index === blocker.owner
+              ? applyDestroyedUnitCoEffects(p, blocker, state.day, claudiaActive, events)
+              : p
+          );
+          let lostValue = getUnitStrategicBaseValue(blocker);
+          let lostCount = 1;
+          for (const c of cargoUnits) {
+            lostValue += getUnitStrategicBaseValue(c);
+            lostCount += 1;
+            events.push({
+              type: 'UnitDestroyed',
+              unitId: c.id,
+              unitType: c.type,
+              owner: c.owner,
+              pos: frontCoord,
+              reason: 'cargo_loss'
+            });
+            nextPlayers = nextPlayers.map((p) =>
+              p.index === c.owner
+                ? applyDestroyedUnitCoEffects(p, c, state.day, claudiaActive, events)
+                : p
+            );
+          }
+          nextStats = addPlayerStats(nextStats, blocker.owner, {
+            unitsLost: lostCount,
+            ownValueLost: lostValue
+          });
+        }
+      }
+
+      parts = shiftedParts;
+      stepsMoved += 1;
+      if (parts[0].headX <= boss.targetStationX) {
+        escaped = true;
+        break;
+      }
+    }
+
+    if (stepsMoved > 0) {
+      events.push({
+        type: 'BossMoved',
+        bossId: boss.id,
+        fromHeadX: startHeadX,
+        toHeadX: parts[0].headX,
+        steps: stepsMoved
+      });
+    }
+
+    if (escaped) {
+      const nextBoss: RailBossState = {
+        ...boss,
+        parts,
+        turretCooldown,
+        telegraphCenter
+      };
+      events.push({
+        type: 'MatchEnded',
+        winner: boss.owner,
+        reason: 'boss_escaped'
+      });
+      return {
+        ...state,
+        tiles: nextTiles,
+        units: nextUnits,
+        players: nextPlayers,
+        stats: nextStats,
+        boss: nextBoss,
+        winner: boss.owner,
+        winReason: 'boss_escaped'
+      };
+    }
+  }
+
+  // 3. 锅炉邻格抢修（相邻 6 格己方单位 +10 HP）
+  if (boilerAlive()) {
+    const boilerCoords = getBossPartCoords(boss.railRow, parts[1]);
+    const healedIds: string[] = [];
+    nextUnits = nextUnits.map((u) => {
+      if (
+        u.owner === boss.owner &&
+        !u.loadedInId &&
+        u.hp < 100 &&
+        boilerCoords.some((bc) => hexDistance(bc, u.pos) <= 1)
+      ) {
+        healedIds.push(u.id);
+        return { ...u, hp: Math.min(100, u.hp + 10) };
+      }
+      return u;
+    });
+    if (healedIds.length > 0) {
+      events.push({
+        type: 'BossBoilerHealed',
+        bossId: boss.id,
+        unitIds: healedIds
+      });
+    }
+  }
+
+  // 4. 炮塔索敌与下轮红圈锁定
+  const interimBoss: RailBossState = { ...boss, parts, turretCooldown, telegraphCenter };
+  if (turretAlive() && !firedThisTurn) {
+    if (turretCooldown <= 1) {
+      const center = selectBossTelegraphCenter(
+        { ...state, tiles: nextTiles, units: nextUnits, boss: interimBoss },
+        interimBoss,
+        nextUnits
+      );
+      telegraphCenter = center;
+      turretCooldown = 0;
+      const affectedCoords = getBossTelegraphCoords({
+        boss: { ...interimBoss, telegraphCenter: center },
+        width: state.width,
+        height: state.height
+      });
+      events.push({
+        type: 'BossTelegraphed',
+        bossId: boss.id,
+        center,
+        affectedCoords
+      });
+    } else {
+      turretCooldown -= 1;
+    }
+  }
+
+  const nextState: GameState = {
+    ...state,
+    tiles: nextTiles,
+    units: nextUnits,
+    players: nextPlayers,
+    stats: nextStats,
+    boss: {
+      ...boss,
+      parts,
+      turretCooldown,
+      telegraphCenter
+    }
+  };
+
+  const routAfterBoss = resolveRoutWinner(nextState);
+  if (routAfterBoss.winner !== null && routAfterBoss.winReason !== null) {
+    events.push({
+      type: 'MatchEnded',
+      winner: routAfterBoss.winner,
+      reason: routAfterBoss.winReason
+    });
+    return {
+      ...nextState,
+      winner: routAfterBoss.winner,
+      winReason: routAfterBoss.winReason
+    };
+  }
+
+  return nextState;
 }
 
 function runTurnStartSettlement(
@@ -478,7 +892,15 @@ function runTurnStartSettlement(
     stats: nextStats
   };
 
-  const rout = resolveRoutWinner(settledState);
+  const settledWithBoss =
+    settledState.boss && settledState.activePlayer === settledState.boss.owner
+      ? runRailBossTurnStart(settledState, events)
+      : settledState;
+  if (settledWithBoss.winner !== null) {
+    return settledWithBoss;
+  }
+
+  const rout = resolveRoutWinner(settledWithBoss);
   if (rout.winner !== null && rout.winReason !== null) {
     events.push({
       type: 'MatchEnded',
@@ -486,13 +908,13 @@ function runTurnStartSettlement(
       reason: rout.winReason
     });
     return {
-      ...settledState,
+      ...settledWithBoss,
       winner: rout.winner,
       winReason: rout.winReason
     };
   }
 
-  return settledState;
+  return settledWithBoss;
 }
 
 /**
@@ -553,6 +975,41 @@ export function createInitialStateFromMap(spec: MapSpec, seed = 20261124): GameS
   }));
 
   const initialWeather: WeatherType = spec.weather ?? 'clear';
+  const partMaxHp = spec.boss?.partMaxHp ?? 99;
+  const initialBoss: RailBossState | null = spec.boss
+    ? {
+        id: spec.boss.id,
+        name: spec.boss.name,
+        owner: spec.boss.owner ?? 1,
+        railRow: spec.boss.railRow,
+        targetStationX: spec.boss.targetStationX,
+        parts: [
+          {
+            id: 'engine',
+            name: '装甲车头',
+            headX: spec.boss.startX,
+            hp: partMaxHp,
+            maxHp: partMaxHp
+          },
+          {
+            id: 'boiler',
+            name: '蒸汽锅炉车',
+            headX: spec.boss.startX + 2,
+            hp: partMaxHp,
+            maxHp: partMaxHp
+          },
+          {
+            id: 'turret',
+            name: '巨炮炮塔车',
+            headX: spec.boss.startX + 4,
+            hp: partMaxHp,
+            maxHp: partMaxHp
+          }
+        ],
+        turretCooldown: 1,
+        telegraphCenter: null
+      }
+    : null;
 
   const rawState: GameState = {
     mapId: spec.id,
@@ -574,7 +1031,8 @@ export function createInitialStateFromMap(spec: MapSpec, seed = 20261124): GameS
     stats: spec.players.map(() => emptyPlayerStats()),
     winner: null,
     winReason: null,
-    nextUnitSeq
+    nextUnitSeq,
+    boss: initialBoss
   };
 
   return runTurnStartSettlement(rawState, []);
@@ -778,6 +1236,60 @@ export function previewCombatForecast(
     };
   }
 
+  const bossPart = getBossPartAt(simState, target);
+  if (
+    bossPart &&
+    bossPart.hp > 0 &&
+    simState.boss &&
+    simState.boss.owner !== attacker.owner &&
+    !defender
+  ) {
+    const bossMods = computeStrikeModifiers(
+      simState,
+      simAttacker,
+      fromPos,
+      null,
+      target,
+      false,
+      true
+    );
+    if (!bossMods) {
+      return null;
+    }
+    const minAtkPct = bossMods.atkPct + (bossMods.luckMin >= 7 ? bossMods.sevenCritBonusPct : 0);
+    const maxAtkPct = bossMods.atkPct + (bossMods.luckMax >= 7 ? bossMods.sevenCritBonusPct : 0);
+    const minDmg = calculateDamage({
+      baseDamage: bossMods.baseDamage,
+      atkPct: minAtkPct,
+      luck: bossMods.luckMin,
+      attackerHp: attacker.hp,
+      defenderHp: bossPart.hp,
+      defPct: 100,
+      terrainStars: 0,
+      defenderMoveType: UNIT_DEFS.LEV.moveType
+    });
+    const maxDmg = calculateDamage({
+      baseDamage: bossMods.baseDamage,
+      atkPct: maxAtkPct,
+      luck: bossMods.luckMax,
+      attackerHp: attacker.hp,
+      defenderHp: bossPart.hp,
+      defPct: 100,
+      terrainStars: 0,
+      defenderMoveType: UNIT_DEFS.LEV.moveType
+    });
+    return {
+      minDmg,
+      maxDmg,
+      minCounter: 0,
+      maxCounter: 0,
+      defenderHp: bossPart.hp,
+      isSeam: false,
+      isBossPart: true,
+      bossPartId: bossPart.id
+    };
+  }
+
   return null;
 }
 
@@ -867,6 +1379,7 @@ export function getAvailableUnitActions(
       destTile.owner !== unit.owner
   );
 
+  const bossOccupied = getBossOccupiedKeys(state.boss);
   const dropTargets: { cargoId: string; dropPos: Coord }[] = [];
   if (unit.cargoIds.length > 0) {
     for (const cargoId of unit.cargoIds) {
@@ -874,6 +1387,7 @@ export function getAvailableUnitActions(
       if (!cargo) continue;
       const cargoDef = UNIT_DEFS[cargo.type];
       for (const dp of getHexNeighbors(dest, state.width, state.height)) {
+        if (bossOccupied.has(coordKey(dp))) continue;
         const occ = getUnitAt(state, dp);
         if (occ && occ.id !== unit.id) continue;
         const tile = state.tiles[dp.y]?.[dp.x];
@@ -941,12 +1455,16 @@ function validateAndComputeMove(
   const def = UNIT_DEFS[unit.type];
   const ignoresZoc = doesUnitIgnoreZoc(planningState, unit);
   const enemyZocSet = ignoresZoc ? null : computeEnemyZocKeys(planningState, unit.owner);
+  const bossOccupied = getBossOccupiedKeys(planningState.boss);
   let cost = 0;
   for (let i = 1; i < path.length; i++) {
     const prev = path[i - 1]!;
     const cur = path[i]!;
     if (!inBounds(planningState, cur) || hexDistance(prev, cur) !== 1) {
       throw new Error(`Non-adjacent path step at index ${i}`);
+    }
+    if (bossOccupied.has(coordKey(cur)) && def.moveType !== 'AIR') {
+      throw new Error(`Cannot enter Boss carriage tile (${cur.x},${cur.y})`);
     }
     const tile = planningState.tiles[cur.y]?.[cur.x];
     if (!tile) {
@@ -1231,6 +1749,9 @@ export function applyCommand(
     if (!hqPos) {
       throw new Error(`Player ${state.activePlayer} does not control an HQ`);
     }
+    if (getBossOccupiedKeys(state.boss).has(coordKey(hqPos))) {
+      throw new Error(`HQ (${hqPos.x},${hqPos.y}) is occupied by Boss`);
+    }
     const statuses = getPlayerCoHangarStatuses(state, state.activePlayer);
     const slot = statuses.find((s) => s.coId === cmd.coId);
     if (!slot || !slot.canDeploy) {
@@ -1291,7 +1812,7 @@ export function applyCommand(
     if (!tile || tile.owner !== state.activePlayer) {
       throw new Error(`Cannot build at unowned tile (${cmd.pos.x},${cmd.pos.y})`);
     }
-    if (getUnitAt(state, cmd.pos)) {
+    if (getUnitAt(state, cmd.pos) || getBossOccupiedKeys(state.boss).has(coordKey(cmd.pos))) {
       throw new Error(`Build tile (${cmd.pos.x},${cmd.pos.y}) is occupied`);
     }
     const allowedMoveTypes = getEffectiveTileBuildMoveTypes(state, tile, state.activePlayer);
@@ -1530,7 +2051,9 @@ export function applyCommand(
         wasHq
       });
 
-      if (wasHq) {
+      const bossTurretAlive =
+        state.boss !== null && state.boss.parts.some((p) => p.id === 'turret' && p.hp > 0);
+      if (wasHq && !bossTurretAlive) {
         events.push({
           type: 'MatchEnded',
           winner: unit.owner,
@@ -1680,7 +2203,7 @@ export function applyCommand(
       throw new Error(`Invalid Drop position (${cmd.dropPos.x},${cmd.dropPos.y})`);
     }
     const occAtDrop = getUnitAt(state, cmd.dropPos);
-    if (occAtDrop && occAtDrop.id !== unit.id) {
+    if ((occAtDrop && occAtDrop.id !== unit.id) || getBossOccupiedKeys(state.boss).has(coordKey(cmd.dropPos))) {
       throw new Error(`Drop target (${cmd.dropPos.x},${cmd.dropPos.y}) is occupied`);
     }
     const dropTile = nextTiles[cmd.dropPos.y]?.[cmd.dropPos.x];
@@ -1856,6 +2379,131 @@ export function applyCommand(
         tiles: nextTiles,
         units: nextUnits,
         players: markPlayerActed(state.players, state.activePlayer)
+      },
+      events
+    };
+  }
+
+  const bossPart = getBossPartAt(simState, cmd.target);
+  if (
+    bossPart &&
+    bossPart.hp > 0 &&
+    state.boss &&
+    state.boss.owner !== unit.owner &&
+    !defender
+  ) {
+    const bossMods = computeStrikeModifiers(
+      simState,
+      simAttacker,
+      dest,
+      null,
+      cmd.target,
+      false,
+      true
+    );
+    if (!bossMods) {
+      throw new Error(`Unit ${unit.type} has no weapon able to damage boss part ${bossPart.id}`);
+    }
+    const luck =
+      bossMods.luckMin === bossMods.luckMax
+        ? bossMods.luckMin
+        : rng.nextInt(bossMods.luckMin, bossMods.luckMax);
+    const atkPct = bossMods.atkPct + (luck >= 7 ? bossMods.sevenCritBonusPct : 0);
+    const dmg = calculateDamage({
+      baseDamage: bossMods.baseDamage,
+      atkPct,
+      luck,
+      attackerHp: unit.hp,
+      defenderHp: bossPart.hp,
+      defPct: 100,
+      terrainStars: 0,
+      defenderMoveType: UNIT_DEFS.LEV.moveType
+    });
+
+    const newPartHp = Math.max(0, bossPart.hp - dmg);
+    const nextAmmo =
+      bossMods.usesAmmo && unit.ammo !== null ? Math.max(0, unit.ammo - 1) : unit.ammo;
+    let nextUnits = state.units.map((u) =>
+      u.id === unit.id
+        ? { ...u, pos: dest, fuel: u.fuel - steps, ammo: nextAmmo, acted: true }
+        : u
+    );
+    nextUnits = moveCargoWithTransport(nextUnits, unit.id, dest);
+
+    const updatedParts = state.boss.parts.map((p) =>
+      p.id === bossPart.id ? { ...p, hp: newPartHp } : p
+    ) as unknown as readonly [RailBossPartState, RailBossPartState, RailBossPartState];
+
+    let nextCooldown = state.boss.turretCooldown;
+    if (
+      bossPart.id === 'boiler' &&
+      newPartHp <= 0 &&
+      state.boss.telegraphCenter === null &&
+      nextCooldown === 1
+    ) {
+      nextCooldown = 2;
+    }
+
+    const nextBoss: RailBossState = {
+      ...state.boss,
+      parts: updatedParts,
+      turretCooldown: nextCooldown
+    };
+
+    events.push({
+      type: 'BossDamaged',
+      bossId: state.boss.id,
+      partId: bossPart.id,
+      attackerId: unit.id,
+      pos: cmd.target,
+      damage: dmg,
+      remainingHp: newPartHp
+    });
+    if (newPartHp <= 0) {
+      events.push({
+        type: 'BossPartDestroyed',
+        bossId: state.boss.id,
+        partId: bossPart.id,
+        coords: getBossPartCoords(state.boss.railRow, bossPart)
+      });
+    }
+
+    // 仅攻方获取 CO 充能（25,000G 对标 LEV），boss.owner 不因车厢挨打白嫖充能
+    const nextPlayers = state.players.map((p) =>
+      p.index === unit.owner
+        ? addCombatEnergyForPlayer(p, 0, unit, dmg, { type: 'LEV', isCoVehicle: undefined })
+        : p
+    );
+    let nextStats = addPlayerStats(state.stats, unit.owner, {
+      attacksMade: 1,
+      damageDealtHp: dmg
+    });
+    if (newPartHp <= 0) {
+      nextStats = addPlayerStats(nextStats, unit.owner, {
+        kills: 1,
+        enemyValueDestroyed: BOSS_PART_STRATEGIC_VALUE
+      });
+    }
+
+    const wonBoss = bossPart.id === 'turret' && newPartHp <= 0;
+    if (wonBoss) {
+      events.push({
+        type: 'MatchEnded',
+        winner: unit.owner,
+        reason: 'boss_destroyed'
+      });
+    }
+
+    return {
+      state: {
+        ...state,
+        rngState: rng.getState(),
+        tiles: nextTiles,
+        units: nextUnits,
+        players: markPlayerActed(nextPlayers, state.activePlayer),
+        stats: nextStats,
+        boss: nextBoss,
+        ...(wonBoss ? { winner: unit.owner, winReason: 'boss_destroyed' as const } : {})
       },
       events
     };
@@ -2242,7 +2890,7 @@ export function canTileBuildNow(
   if (!tile || tile.owner !== playerIndex) {
     return false;
   }
-  if (getUnitAt(state, pos)) {
+  if (getUnitAt(state, pos) || getBossOccupiedKeys(state.boss).has(coordKey(pos))) {
     return false;
   }
   if (tile.terrain === 'hq') {

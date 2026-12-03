@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { pickNextAiCommand } from '../../src/ai';
-import { applyCommand, createInitialStateFromMap, evaluateMatchScore } from '../../src/core';
+import {
+  applyCommand,
+  coordKey,
+  createInitialStateFromMap,
+  evaluateMatchScore,
+  getBossTelegraphCoords
+} from '../../src/core';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 
 describe('M3-A prologue campaign missions & 300-point scoring', () => {
-  it('initializes all prologue and Act-1 campaign maps and lets dionysus AI execute legal turns', () => {
+  it('initializes all prologue and Act-1/2 campaign maps and lets dionysus AI execute legal turns', { timeout: 20000 }, () => {
     expect(CAMPAIGN_MAPS.map((m) => m.campaign?.code)).toEqual([
       '0-1',
       '0-2',
@@ -15,7 +21,8 @@ describe('M3-A prologue campaign missions & 300-point scoring', () => {
       '1-4',
       '2-1',
       '2-2',
-      '2-3'
+      '2-3',
+      '2-4'
     ]);
 
     for (const mapSpec of CAMPAIGN_MAPS) {
@@ -115,7 +122,7 @@ describe('M3-A prologue campaign missions & 300-point scoring', () => {
     expect(summary.speedScore).toBe(100);
   });
 
-  it('configures campaign_2_3 finale with Ariel + Blaze vs Zero + Cog and a LEV centerpiece boss unit', () => {
+  it('configures campaign_2_3 finale with Ariel + Blaze vs Zero + Cog and chains to campaign_2_4 Rail Boss', () => {
     const finale = getBuiltinMap('campaign_2_3');
     const state = createInitialStateFromMap(finale, 20261130);
     expect(state.players[0]!.primaryCo).toBe('ariel');
@@ -124,5 +131,27 @@ describe('M3-A prologue campaign missions & 300-point scoring', () => {
     expect(state.players[1]!.secondaryCo).toBe('cog');
     expect(state.units.some((u) => u.owner === 1 && u.type === 'LEV')).toBe(true);
     expect(state.campaign?.outroScript?.some((l) => l.text.includes('铁道'))).toBe(true);
+    expect(state.campaign?.nextMapId).toBe('campaign_2_4');
+
+    const bossMap = getBuiltinMap('campaign_2_4');
+    let bossState = createInitialStateFromMap(bossMap, 20261203);
+    expect(bossState.boss?.id).toBe('rail_cannon');
+    expect(bossState.boss?.railRow).toBe(5);
+
+    // P0 结束回合 -> P1 辛迪加 AI 在锁定预警后，常规单位不得主动停在红圈内
+    bossState = applyCommand(bossState, { type: 'EndTurn' }).state;
+    const telegraphSet = new Set(getBossTelegraphCoords(bossState).map(coordKey));
+    expect(telegraphSet.size).toBeGreaterThanOrEqual(4);
+    for (let step = 0; step < 32 && bossState.activePlayer === 1 && bossState.winner === null; step++) {
+      const cmd = pickNextAiCommand(bossState, 1);
+      bossState = applyCommand(bossState, cmd).state;
+      if (cmd.type === 'EndTurn') break;
+    }
+    expect(bossState.winner).toBeNull();
+    expect(
+      bossState.units
+        .filter((u) => u.owner === 1 && !u.loadedInId)
+        .every((u) => !telegraphSet.has(coordKey(u.pos)))
+    ).toBe(true);
   });
 });

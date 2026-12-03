@@ -222,7 +222,8 @@ describe('auditMap Pointy-Top Hex tactical & level-design rules', () => {
       'campaign_1_4',
       'campaign_2_1',
       'campaign_2_2',
-      'campaign_2_3'
+      'campaign_2_3',
+      'campaign_2_4'
     ]);
     for (const spec of BUILTIN_MAPS) {
       const report = auditMap(spec);

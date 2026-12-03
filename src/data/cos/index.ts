@@ -11,7 +11,7 @@ export const PLAYABLE_CO_IDS: readonly CoId[] = [
   'robin'
 ];
 
-export const UNLOCKABLE_CO_IDS: readonly CoId[] = ['ariel'];
+export const UNLOCKABLE_CO_IDS: readonly CoId[] = ['ariel', 'cinder', 'cog', 'zero'];
 
 export const ALL_SELECTABLE_CO_IDS: readonly CoId[] = [
   ...PLAYABLE_CO_IDS,
@@ -227,7 +227,8 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     title: '黑烟城主',
     faction: 'soot',
     archetype: 'villain',
-    isPlayable: false,
+    isPlayable: true,
+    unlockAfterMapId: 'campaign_2_4',
     vehicleName: '黑烟城',
     vehicleBenchmark: 'WLK',
     vehicleTraitName: '黑烟领域',
@@ -249,7 +250,8 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     title: '工厂总管',
     faction: 'soot',
     archetype: 'villain',
-    isPlayable: false,
+    isPlayable: true,
+    unlockAfterMapId: 'campaign_2_4',
     vehicleName: '慈母工坊',
     vehicleBenchmark: 'SUP',
     vehicleTraitName: '随行抢修',
@@ -271,7 +273,8 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     title: '终极演算',
     faction: 'soot',
     archetype: 'villain',
-    isPlayable: false,
+    isPlayable: true,
+    unlockAfterMapId: 'campaign_2_4',
     vehicleName: '巴别塔',
     vehicleBenchmark: 'WLK',
     vehicleTraitName: '绝对中枢',

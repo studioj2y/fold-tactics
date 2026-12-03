@@ -12,6 +12,7 @@ import campaign14Json from '../../../assets/maps/campaign_1_4.json';
 import campaign21Json from '../../../assets/maps/campaign_2_1.json';
 import campaign22Json from '../../../assets/maps/campaign_2_2.json';
 import campaign23Json from '../../../assets/maps/campaign_2_3.json';
+import campaign24Json from '../../../assets/maps/campaign_2_4.json';
 import type { MapSpec } from '../../core/types';
 
 export const SKIRMISH_MAPS: readonly MapSpec[] = [
@@ -31,7 +32,8 @@ export const CAMPAIGN_MAPS: readonly MapSpec[] = [
   campaign14Json as unknown as MapSpec,
   campaign21Json as unknown as MapSpec,
   campaign22Json as unknown as MapSpec,
-  campaign23Json as unknown as MapSpec
+  campaign23Json as unknown as MapSpec,
+  campaign24Json as unknown as MapSpec
 ];
 
 export const BUILTIN_MAPS: readonly MapSpec[] = [

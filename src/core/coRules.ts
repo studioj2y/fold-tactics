@@ -667,11 +667,13 @@ export function computeStrikeModifiers(
   atkPos: Coord,
   defender: UnitState | null,
   defPos: Coord,
-  isSeam: boolean
+  isSeam: boolean,
+  isBossPart = false
 ): StrikeModifiers | null {
   const atkDef = UNIT_DEFS[attacker.type];
   const atkHasAmmo = atkDef.maxAmmo === null || (attacker.ammo ?? 0) > 0;
-  const targetType: UnitTypeId | null = isSeam ? 'LEV' : defender?.type ?? null;
+  const targetType: UnitTypeId | null =
+    isSeam || isBossPart ? 'LEV' : defender?.type ?? null;
   if (!targetType) {
     return null;
   }
@@ -682,9 +684,9 @@ export function computeStrikeModifiers(
   }
 
   let baseDamage = dmgLookup.base;
-  if (isSeam && attacker.isCoVehicle === 'dolly') {
+  if (isSeam && !isBossPart && attacker.isCoVehicle === 'dolly') {
     baseDamage *= 2;
-  } else if (!isSeam && attacker.type === 'FLK' && defender?.isCoVehicle === 'noah') {
+  } else if (!isSeam && !isBossPart && attacker.type === 'FLK' && defender?.isCoVehicle === 'noah') {
     baseDamage = Math.min(baseDamage, 60);
   }
 
@@ -1099,6 +1101,7 @@ export function resolvePowerImmediateEffects(
             if (d < 1 || d > 2) continue;
             const tile = tiles[y]?.[x];
             if (!tile) continue;
+            if (state.boss && y === state.boss.railRow) continue;
             if (tile.terrain !== 'plain' && (tile.terrain !== 'road' || isBridgeRoadTile(state, c))) {
               continue;
             }
@@ -1169,6 +1172,7 @@ export function resolvePowerImmediateEffects(
           const tile = tiles[c.y]?.[c.x];
           if (
             tile &&
+            !(state.boss && c.y === state.boss.railRow) &&
             (tile.terrain === 'plain' ||
               tile.terrain === 'forest' ||
               tile.terrain === 'mountain' ||

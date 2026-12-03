@@ -98,13 +98,14 @@ describe('M3-C Ambient Weather, Pipe-Seam AI Breaching & Expansion Maps', () => 
       'campaign_1_4',
       'campaign_2_1',
       'campaign_2_2',
-      'campaign_2_3'
+      'campaign_2_3',
+      'campaign_2_4'
     ];
     for (let i = 0; i < chain.length - 1; i++) {
       const cur = getBuiltinMap(chain[i]!);
       expect(cur.campaign?.nextMapId).toBe(chain[i + 1]);
     }
-    expect(getBuiltinMap('campaign_2_3').campaign?.nextMapId).toBeUndefined();
+    expect(getBuiltinMap('campaign_2_4').campaign?.nextMapId).toBeUndefined();
 
     for (const mapId of ['skyline_airfield', 'brass_conduit', 'campaign_1_2', 'campaign_1_3']) {
       let state = createInitialStateFromMap(getBuiltinMap(mapId), 20261129);

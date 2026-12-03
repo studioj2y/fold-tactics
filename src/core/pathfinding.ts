@@ -8,7 +8,14 @@ import {
   getEffectiveUnitMove,
   getEffectiveUnitRange
 } from './coRules';
-import type { CoId, Coord, GameState, UnitState } from './types';
+import type {
+  CoId,
+  Coord,
+  GameState,
+  RailBossPartState,
+  RailBossState,
+  UnitState
+} from './types';
 
 const EVEN_ROW_HEX_DELTAS: ReadonlyArray<readonly [number, number]> = [
   [1, 0],
@@ -101,6 +108,66 @@ export function getUnitAt(state: GameState, c: Coord): UnitState | undefined {
   return state.units.find(
     (u) => !u.loadedInId && u.pos.x === c.x && u.pos.y === c.y
   );
+}
+
+/** 返回铁道 Boss 单节双格车厢占据的 [西格, 东格] 坐标 */
+export function getBossPartCoords(
+  railRow: number,
+  part: Pick<RailBossPartState, 'headX'>
+): readonly [Coord, Coord] {
+  return [
+    { x: part.headX, y: railRow },
+    { x: part.headX + 1, y: railRow }
+  ];
+}
+
+/** 返回当前铁道 Boss 全部占据的六角格键集合（含已击毁残骸车厢） */
+export function getBossOccupiedKeys(boss: RailBossState | null): Set<string> {
+  const keys = new Set<string>();
+  if (!boss) {
+    return keys;
+  }
+  for (const part of boss.parts) {
+    for (const c of getBossPartCoords(boss.railRow, part)) {
+      keys.add(coordKey(c));
+    }
+  }
+  return keys;
+}
+
+/** 查询指定坐标是否属于铁道 Boss 车厢（不限存活状态） */
+export function getBossPartAt(
+  state: Pick<GameState, 'boss'>,
+  c: Coord
+): RailBossPartState | null {
+  const boss = state.boss;
+  if (!boss || c.y !== boss.railRow) {
+    return null;
+  }
+  for (const part of boss.parts) {
+    if (c.x === part.headX || c.x === part.headX + 1) {
+      return part;
+    }
+  }
+  return null;
+}
+
+/** 列出当前已锁定的 7 格梅花阵轰炸预警坐标（越界自动裁剪） */
+export function getBossTelegraphCoords(
+  state: Pick<GameState, 'boss' | 'width' | 'height'>
+): Coord[] {
+  const center = state.boss?.telegraphCenter;
+  if (!center) {
+    return [];
+  }
+  const coords: Coord[] = [];
+  if (center.x >= 0 && center.x < state.width && center.y >= 0 && center.y < state.height) {
+    coords.push(center);
+  }
+  for (const n of getHexNeighbors(center, state.width, state.height)) {
+    coords.push(n);
+  }
+  return coords;
 }
 
 /**
@@ -203,6 +270,7 @@ export function getReachableTiles(
   const maxFuel = unit.fuel;
   const ignoresZoc = doesUnitIgnoreZoc(state, unit, ignoreZocOverride);
   const enemyZocSet = ignoresZoc ? null : computeEnemyZocKeys(state, unit.owner);
+  const bossOccupied = getBossOccupiedKeys(state.boss);
 
   const total = state.width * state.height;
   const bestCost = new Array<number>(total).fill(Infinity);
@@ -253,6 +321,9 @@ export function getReachableTiles(
       if (occupant && occupant.owner !== unit.owner) {
         continue;
       }
+      if (bossOccupied.has(coordKey(neighbor)) && def.moveType !== 'AIR') {
+        continue;
+      }
 
       const nextCost = curCost + moveCost;
       const nextSteps = curSteps + 1;
@@ -286,6 +357,9 @@ export function getReachableTiles(
       }
 
       const pos: Coord = { x, y };
+      if (bossOccupied.has(coordKey(pos))) {
+        continue;
+      }
       const occupant = getUnitAt(state, pos);
       const stopKind = classifyStop(unit, occupant);
       if (!stopKind) {
@@ -355,6 +429,14 @@ export function getAttackableTargets(
       const tile = state.tiles[y]?.[x];
       if (tile?.terrain === 'pipe_seam' && (tile.seamHp ?? 0) > 0) {
         // 管线接缝按巨像（LEV）护甲列检索基础伤害（GDD §7.4）
+        if (getBaseDamage(unit.type, 'LEV', hasPrimaryAmmo) !== null) {
+          targets.push(c);
+        }
+        continue;
+      }
+
+      const bossPart = getBossPartAt(state, c);
+      if (bossPart && bossPart.hp > 0 && state.boss && state.boss.owner !== unit.owner) {
         if (getBaseDamage(unit.type, 'LEV', hasPrimaryAmmo) !== null) {
           targets.push(c);
         }

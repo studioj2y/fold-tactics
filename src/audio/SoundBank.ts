@@ -20,7 +20,9 @@ export type SoundCueId =
   | 'fog_peel'
   | 'power_cop'
   | 'power_scop'
-  | 'power_tag';
+  | 'power_tag'
+  | 'boss_horn'
+  | 'boss_bombard';
 
 export interface AudioParamLike {
   setValueAtTime(value: number, startTime: number): void;
@@ -584,6 +586,17 @@ export class SoundBank {
         this.scheduleTone(ctx, now + 0.10, 0.12, 'sawtooth', 494, 494, 0.24, 1500);
         this.scheduleTone(ctx, now + 0.18, 0.14, 'triangle', 659, 659, 0.26);
         this.scheduleTone(ctx, now + 0.28, 0.34, 'triangle', 784, 1046, 0.32);
+        break;
+      case 'boss_horn':
+        this.scheduleTone(ctx, now, 0.42, 'sawtooth', 110, 104, 0.28, 880);
+        this.scheduleTone(ctx, now + 0.02, 0.40, 'sawtooth', 138, 131, 0.24, 920);
+        this.scheduleTone(ctx, now + 0.16, 0.38, 'triangle', 164, 156, 0.20);
+        this.scheduleNoise(ctx, now, 0.36, 'lowpass', 460, 0.9, 0.14);
+        break;
+      case 'boss_bombard':
+        this.scheduleTone(ctx, now, 0.24, 'triangle', 140, 46, 0.38);
+        this.scheduleTone(ctx, now + 0.03, 0.18, 'sawtooth', 260, 84, 0.24, 950);
+        this.scheduleNoise(ctx, now + 0.02, 0.34, 'lowpass', 1180, 0.8, 0.36);
         break;
       case 'victory':
         this.scheduleTone(ctx, now, 0.14, 'triangle', 523, 523, 0.24);

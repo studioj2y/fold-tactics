@@ -143,3 +143,20 @@ git push -u origin wip/你的功能名
     npx playwright test tests/e2e/visual.spec.ts -g "desktop-1280x720-diorama"
     ```
 * **大文件警戒**：GitHub 单文件硬上限为 `100 MB`（> `50 MB` 会警告）。后续新增 `assets/paper_raw/` 或 `assets/portraits_raw/` 母版图时，建议控制单张图片不超过 `5–10 MB`。
+
+---
+
+## 6. Vercel 在线试玩与预览部署指南
+
+本项目采用纯客户端架构（Vite 6 + Three.js + Preact + Web Audio），全部静态切图与立绘均已在仓库预烘焙完成，配合根目录 `vercel.json` 即可零后端部署至 Vercel 提供线上试玩。
+
+1. **自动构建规则**：
+   * 关联 GitHub 仓库 `studioj2y/fold-tactics` 后，Vercel 使用 `npm run build`（即 `tsc --noEmit && vite build`）生成 `dist/`。
+   * 推送至 `main` 分支会自动触发 **Production** 生产域部署；推送到特性分支或提交 PR 会生成独立的 **Preview** 预览链接，方便远程对比验收。
+2. **线上试玩快捷参数**：
+   * `?skip_welcome=1`：跳过开场立体书巡礼，直达书签主菜单。
+   * `?unlock_all=1`：临时解锁全 12 名 CO（含爱芮尔与辛迪加三首脑 `cinder` / `cog` / `zero`），方便朋友在线体验完整遭遇战编组。
+   * `?map=campaign_2_4&skip_welcome=1`：直达 M4「雷鸣号」铁道巨炮决战关。
+3. **缓存策略（`vercel.json`）**：
+   * `/assets/*` 采用 `max-age=31536000, immutable` 长效缓存，加速全球试玩加载。
+   * `index.html` 与 `manifest.webmanifest` 采用 `max-age=0, must-revalidate`，确保每次新版本推送后刷新页面即刻生效。

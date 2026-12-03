@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getHexNeighbors } from '../core/pathfinding';
+import { getBossPartCoords, getHexNeighbors } from '../core/pathfinding';
 import type { Coord, GameState, TerrainId } from '../core/types';
 import type { UiSelectionState } from '../ui/interaction';
 import {
@@ -27,6 +27,7 @@ export interface UnitPickTarget3D {
   readonly coord: Coord;
   readonly object: THREE.Object3D;
   readonly isAirborne: boolean;
+  readonly isTallTarget?: boolean;
   readonly worldCenter?: THREE.Vector3;
   readonly boundingRadius?: number;
 }
@@ -105,6 +106,20 @@ export function computePeekBuildingCoords(
       const frontTile = state.tiles[n.y]?.[n.x];
       if (frontTile && isTallOccluderTerrain(frontTile.terrain)) {
         peek.add(`${n.x},${n.y}`);
+      }
+    }
+  }
+  if (state.boss) {
+    for (const part of state.boss.parts) {
+      if (part.hp <= 0) continue;
+      for (const pc of getBossPartCoords(state.boss.railRow, part)) {
+        for (const n of getHexNeighbors(pc, state.width, state.height)) {
+          if (n.y !== pc.y + 1) continue;
+          const frontTile = state.tiles[n.y]?.[n.x];
+          if (frontTile && isTallOccluderTerrain(frontTile.terrain)) {
+            peek.add(`${n.x},${n.y}`);
+          }
+        }
       }
     }
   }
@@ -209,7 +224,7 @@ export function pickPaperGrid(ray: THREE.Ray, ctx: PaperPickContext): Coord | nu
     }
     let bestGun: UnitPickHit | null = null;
     for (const t of targets3D) {
-      if (!t.isAirborne) continue;
+      if (!t.isAirborne && !t.isTallTarget) continue;
       if (!ctx.validTargetKeys?.has(`${t.coord.x},${t.coord.y}`)) continue;
       const hit = intersectUnit3DMesh(ray, t);
       if (hit && (!bestGun || hit.distSq < bestGun.distSq)) {

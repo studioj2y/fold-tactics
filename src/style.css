@@ -278,6 +278,80 @@ body,
   left: calc(10px * var(--ui-scale));
 }
 
+.boss-status-bar {
+  position: absolute;
+  top: calc(10px * var(--ui-scale));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  gap: calc(6px * var(--ui-scale));
+  white-space: nowrap;
+}
+
+.boss-bar-title {
+  flex-shrink: 0;
+}
+
+.boss-part-chip,
+.boss-dist-chip,
+.boss-warn-chip {
+  padding: 1px calc(6px * var(--ui-scale));
+  border-radius: 3px;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-cream);
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 800;
+  color: var(--paper-ink);
+}
+
+.boss-part-chip.is-wreck {
+  background: var(--paper-cream-alt);
+  color: var(--paper-ink-soft);
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.boss-warn-chip.is-live {
+  background: var(--paper-stamp-red);
+  border-color: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+}
+
+.boss-car-hp-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px calc(6px * var(--ui-scale));
+  border-radius: 3px;
+  background: #54446a;
+  color: var(--paper-ivory);
+  border: 1.5px solid var(--paper-ivory);
+  box-shadow: 1px 2px 0 rgba(58, 42, 30, 0.38);
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.boss-car-hp-badge.is-wreck {
+  background: var(--paper-ink-soft);
+  opacity: 0.78;
+}
+
+.boss-telegraph-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px calc(6px * var(--ui-scale));
+  border-radius: 3px;
+  background: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+  border: 1.5px solid var(--paper-ivory);
+  box-shadow: 1px 2px 0 rgba(58, 42, 30, 0.38);
+  font-size: calc(10.5px * var(--ui-scale));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .match-top-right {
   position: absolute;
   top: calc(10px * var(--ui-scale));
@@ -2571,6 +2645,26 @@ body,
     top: 6px;
   }
 
+  .boss-status-bar {
+    top: 44px;
+    left: 10px;
+    transform: none;
+    padding: 2px 6px;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .boss-verbose-label {
+    display: none;
+  }
+
+  .boss-part-chip,
+  .boss-dist-chip,
+  .boss-warn-chip {
+    padding: 1px 4px;
+    font-size: 10.5px;
+  }
+
   .match-top-left .touch-btn,
   .match-top-right .touch-btn {
     min-width: 44px;
@@ -2663,7 +2757,7 @@ body,
   }
 
   .tutorial-sticky {
-    top: 52px;
+    top: 76px;
     width: min(300px, 46vw);
     padding: 6px 8px;
   }
@@ -2679,11 +2773,17 @@ body,
   }
 
   .launcher-skirmish-spread {
+    grid-template-columns: 1.32fr 0.78fr;
     gap: 8px;
   }
 
   .launcher-co-picker {
     padding: 5px 6px;
+    gap: 4px;
+  }
+
+  .launcher-co-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
 
@@ -2708,14 +2808,14 @@ body,
 
   .launcher-co-pill {
     min-height: 44px;
-    padding: 2px 5px;
-    font-size: 11px;
-    gap: 4px;
+    padding: 2px 4px;
+    font-size: 10.5px;
+    gap: 3px;
   }
 
   .launcher-co-avatar-frame {
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
   }
 
   .launcher-mode-bar .touch-btn,

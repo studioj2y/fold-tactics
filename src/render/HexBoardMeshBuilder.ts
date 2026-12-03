@@ -34,6 +34,12 @@ export interface HexAuraInput {
   readonly colorHex: string;
 }
 
+export interface RailTrackVisualSpec {
+  readonly railRow: number;
+  readonly stationX: number;
+  readonly endX: number;
+}
+
 export interface HexBoardOverlayInput {
   readonly reachableCoords: ReadonlyArray<Coord>;
   readonly attackableCoords: ReadonlyArray<Coord>;
@@ -43,6 +49,7 @@ export interface HexBoardOverlayInput {
   readonly fogCoords?: ReadonlyArray<Coord>;
   readonly visionRingCoords?: ReadonlyArray<Coord>;
   readonly visionPreviewFogCoords?: ReadonlyArray<Coord>;
+  readonly telegraphCoords?: ReadonlyArray<Coord>;
 }
 
 export interface RiverRippleAnimItem {
@@ -728,6 +735,125 @@ function build3dStationeryProps(
   void gridLine;
 }
 
+function buildRailTrackAndStationGroup(opts: {
+  readonly railSpec: RailTrackVisualSpec;
+  readonly cols: number;
+  readonly rows: number;
+  readonly tileMap: ReadonlyMap<string, HexBoardTileInput>;
+  readonly spreadHalfW: number;
+  readonly mats: CardstockMaterialLibrary;
+  readonly bucket: CardstockDisposableBucket;
+}): THREE.Group {
+  const { railSpec, cols, rows, tileMap, spreadHalfW, mats, bucket } = opts;
+  const railGroup = new THREE.Group();
+  const railRow = Math.max(0, Math.min(rows - 1, railSpec.railRow));
+  const minX = Math.max(0, Math.min(railSpec.stationX, railSpec.endX));
+  const maxX = Math.min(cols - 1, Math.max(railSpec.stationX, railSpec.endX));
+  const getTerrain = (x: number, y: number): TerrainId | undefined => tileMap.get(`${x},${y}`)?.terrain;
+
+  const getTileRailY = (gx: number): number => {
+    const clampedX = Math.max(0, Math.min(cols - 1, Math.round(gx)));
+    const { wx } = hexToWorld(clampedX, railRow, cols, rows);
+    const archY = sampleMildBookArchY(wx, spreadHalfW);
+    const bridgeLift = isHexBridgeTile(clampedX, railRow, cols, rows, getTerrain)
+      ? HEX_ROAD_RISE + HEX_BRIDGE_ARCH_CROWN + 0.012
+      : HEX_ROAD_RISE + 0.005;
+    return archY + SLAB_TOTAL_H + bridgeLift;
+  };
+
+  const sampleRailWorld = (fx: number): { readonly wx: number; readonly wy: number; readonly wz: number } => {
+    const x0 = Math.max(0, Math.min(cols - 1, Math.floor(fx)));
+    const x1 = Math.max(0, Math.min(cols - 1, Math.ceil(fx)));
+    const t = fx - Math.floor(fx);
+    const w0 = hexToWorld(x0, railRow, cols, rows);
+    const w1 = hexToWorld(x1, railRow, cols, rows);
+    const wx = w0.wx + (w1.wx - w0.wx) * t;
+    const wz = w0.wz;
+    const y0 = getTileRailY(x0);
+    const y1 = getTileRailY(x1);
+    const wy = y0 + (y1 - y0) * t;
+    return { wx, wy, wz };
+  };
+
+  const sleeperMat = mats.paper(PAPER_PALETTE.bookCover, { roughness: 0.92, edgeStrength: 0.38 });
+  const ballastMat = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.95, edgeStrength: 0.30 });
+  const steelMat = mats.paper(PAPER_PALETTE.slateBase, { roughness: 0.74, edgeStrength: 0.45 });
+  const bumperRedMat = mats.paper(PAPER_PALETTE.stampRed, { roughness: 0.85, edgeStrength: 0.4 });
+  const amberMat = mats.paper(PAPER_PALETTE.factions.amber[1], { roughness: 0.82, edgeStrength: 0.35 });
+
+  const markRailMesh = (mesh: THREE.Mesh, shadow = false): void => {
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = shadow;
+    mesh.userData.hexKind = 'rail_track';
+    mesh.userData.skipGtao = true;
+    railGroup.add(mesh);
+  };
+
+  // 1. 碎石路基 + 枕木（平贴地面无需投射阴影，避免 24 格长铁轨增加 ShadowMap Draw Call）
+  const ballastGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.92, 0.012, 0.42), { minAo: 0.90 });
+  bucket.geometries.push(ballastGeo);
+  const sleeperGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.072, 0.018, 0.38), { minAo: 0.86 });
+  bucket.geometries.push(sleeperGeo);
+
+  for (let gx = minX; gx <= maxX; gx++) {
+    const p = sampleRailWorld(gx);
+    const ballast = new THREE.Mesh(ballastGeo, ballastMat);
+    ballast.position.set(p.wx, p.wy + 0.004, p.wz);
+    markRailMesh(ballast, false);
+
+    for (const sub of [-0.26, 0.26]) {
+      const sp = sampleRailWorld(Math.max(minX, Math.min(maxX, gx + sub)));
+      const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
+      sleeper.position.set(p.wx + sub, sp.wy + 0.013, p.wz);
+      markRailMesh(sleeper, false);
+    }
+  }
+
+  // 2. 双轨钢梁（每格 1 段；邻接跨河桥拱时平滑倾斜过渡）
+  const stepCount = Math.max(1, maxX - minX);
+  for (let i = 0; i < stepCount; i++) {
+    const f0 = minX + i;
+    const f1 = minX + i + 1;
+    const p0 = sampleRailWorld(f0);
+    const p1 = sampleRailWorld(f1);
+    const dx = p1.wx - p0.wx;
+    const dy = p1.wy - p0.wy;
+    const segLen = Math.hypot(dx, dy) + 0.014;
+    const slope = Math.atan2(dy, dx);
+    const midX = (p0.wx + p1.wx) * 0.5;
+    const midY = (p0.wy + p1.wy) * 0.5 + 0.028;
+    const segGeo = applyVertexCreviceAO(new THREE.BoxGeometry(segLen, 0.018, 0.036), { minAo: 0.88 });
+    bucket.geometries.push(segGeo);
+
+    for (const zOff of [-0.14, 0.14]) {
+      const rail = new THREE.Mesh(segGeo, steelMat);
+      rail.position.set(midX, midY, p0.wz + zOff);
+      rail.rotation.z = slope;
+      markRailMesh(rail, false);
+    }
+  }
+
+  // 3. 西端终点车档（targetStationX）
+  const st = sampleRailWorld(Math.max(minX, Math.min(cols - 1, railSpec.stationX)));
+  const stPostGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.06, 0.14, 0.06), { minAo: 0.86 });
+  const stBarGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.055, 0.06, 0.44), { minAo: 0.88 });
+  const stSignGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.025, 0.11, 0.14), { minAo: 0.90 });
+  bucket.geometries.push(stPostGeo, stBarGeo, stSignGeo);
+  for (const zOff of [-0.15, 0.15]) {
+    const post = new THREE.Mesh(stPostGeo, sleeperMat);
+    post.position.set(st.wx - 0.36, st.wy + 0.075, st.wz + zOff);
+    markRailMesh(post, true);
+  }
+  const crossBar = new THREE.Mesh(stBarGeo, bumperRedMat);
+  crossBar.position.set(st.wx - 0.34, st.wy + 0.11, st.wz);
+  markRailMesh(crossBar, true);
+  const stopSign = new THREE.Mesh(stSignGeo, amberMat);
+  stopSign.position.set(st.wx - 0.34, st.wy + 0.19, st.wz);
+  markRailMesh(stopSign, true);
+
+  return railGroup;
+}
+
 export function buildHexPopUpBookBoard(opts: {
   readonly cols: number;
   readonly rows: number;
@@ -736,6 +862,7 @@ export function buildHexPopUpBookBoard(opts: {
   readonly mats: CardstockMaterialLibrary;
   readonly bucket: CardstockDisposableBucket;
   readonly includeDeskProps?: boolean;
+  readonly railSpec?: RailTrackVisualSpec | null;
 }): HexBoardBuildResult {
   const { cols, rows, tiles, overlay, mats, bucket, includeDeskProps = true } = opts;
   const boardGroup = new THREE.Group();
@@ -1228,6 +1355,20 @@ export function buildHexPopUpBookBoard(opts: {
         }
       }
     }
+  }
+
+  if (opts.railSpec) {
+    boardGroup.add(
+      buildRailTrackAndStationGroup({
+        railSpec: opts.railSpec,
+        cols,
+        rows,
+        tileMap,
+        spreadHalfW: getBoardWorldBounds(cols, rows).width * 0.5,
+        mats,
+        bucket
+      })
+    );
   }
 
   // 4. 实体桌游配件态战术提示（支持独立局部更新）
@@ -2160,6 +2301,92 @@ export function buildHexTacticalOverlay(opts: {
         baseNode.userData.overlayKind = 'path';
         baseNode.userData.skipGtao = true;
       }
+    }
+  }
+
+  // 7. 铁轨 Boss 炮击警戒环（红印虚框 + 危险薄纱底衬）
+  if (overlay.telegraphCoords && overlay.telegraphCoords.length > 0) {
+    const warnFillMat = new THREE.MeshBasicMaterial({
+      color: PAPER_PALETTE.stampRed,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const warnRingMat = new THREE.MeshBasicMaterial({
+      color: PAPER_PALETTE.stampRed,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
+    bucket.materials.push(warnFillMat, warnRingMat);
+
+    const fillPts = getPointyHexVertices2D(0.76 * HEX_RADIUS);
+    const fillPos: number[] = [0, 0, 0];
+    const fillIndices: number[] = [];
+    for (const [vx, vz] of fillPts) {
+      fillPos.push(vx, 0, vz);
+    }
+    for (let i = 0; i < 6; i++) {
+      fillIndices.push(0, 1 + ((i + 1) % 6), 1 + i);
+    }
+    const fillGeo = new THREE.BufferGeometry();
+    fillGeo.setAttribute('position', new THREE.Float32BufferAttribute(fillPos, 3));
+    fillGeo.setIndex(fillIndices);
+    fillGeo.computeVertexNormals();
+    bucket.geometries.push(fillGeo);
+
+    const ringOuter = getPointyHexVertices2D(0.86 * HEX_RADIUS);
+    const ringInner = getPointyHexVertices2D(0.72 * HEX_RADIUS);
+    const ringPos: number[] = [];
+    const ringIndices: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const o0 = ringOuter[i]!;
+      const o1 = ringOuter[(i + 1) % 6]!;
+      const in0 = ringInner[i]!;
+      const in1 = ringInner[(i + 1) % 6]!;
+      const base = ringPos.length / 3;
+      ringPos.push(
+        in0[0], 0, in0[1],
+        o0[0], 0, o0[1],
+        in1[0], 0, in1[1],
+        o1[0], 0, o1[1]
+      );
+      ringIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    const ringGeo = new THREE.BufferGeometry();
+    ringGeo.setAttribute('position', new THREE.Float32BufferAttribute(ringPos, 3));
+    ringGeo.setIndex(ringIndices);
+    ringGeo.computeVertexNormals();
+    bucket.geometries.push(ringGeo);
+
+    for (const tc of overlay.telegraphCoords) {
+      const { wx, wz } = hexToWorld(tc.x, tc.y, cols, rows);
+      const topY = getOverlaySurfaceY(tc) + 0.004;
+      const fillMesh = new THREE.Mesh(fillGeo, warnFillMat);
+      fillMesh.position.set(wx, topY, wz);
+      fillMesh.renderOrder = 24;
+      fillMesh.castShadow = false;
+      fillMesh.receiveShadow = false;
+      fillMesh.userData.overlayKind = 'boss_telegraph';
+      fillMesh.userData.skipGtao = true;
+      overlayGroup.add(fillMesh);
+
+      const ringMesh = new THREE.Mesh(ringGeo, warnRingMat);
+      ringMesh.position.set(wx, topY + 0.001, wz);
+      ringMesh.renderOrder = 24;
+      ringMesh.castShadow = false;
+      ringMesh.receiveShadow = false;
+      ringMesh.userData.overlayKind = 'boss_telegraph';
+      ringMesh.userData.skipGtao = true;
+      overlayGroup.add(ringMesh);
     }
   }
 

@@ -3,6 +3,7 @@ import {
   canTileBuildNow,
   evaluateMatchScore,
   getActiveD2dCo,
+  getBossPartAt,
   getEffectiveTileBuildMoveTypes,
   getEffectiveUnitBuildCost,
   getPlayerCoHangarStatuses,
@@ -125,6 +126,7 @@ export interface MatchHudProps {
   readonly campaignProgress: CampaignProgressMap;
   readonly forceUnlockAllCos: boolean;
   readonly justUnlockedAriel: boolean;
+  readonly justUnlockedVillains: boolean;
   readonly storyModalOpen: boolean;
   readonly activeHint: CampaignHintSpec | null;
   readonly onDismissHint: () => void;
@@ -204,6 +206,7 @@ export function MatchHud(props: MatchHudProps) {
       ? state.units.find((u) => u.id === pendingOverridePos.unitId)
       : getUnitAt(state, inspectCoord);
   const inspectTerrainDef = inspectTile ? TERRAIN_DEFS[inspectTile.terrain] : TERRAIN_DEFS.plain;
+  const inspectBossPart = getBossPartAt(state, inspectCoord);
   const inspectUnitDef = inspectUnit ? UNIT_DEFS[inspectUnit.type] : null;
 
   const inspectProj = projectGridToScreen(inspectCoord.x, inspectCoord.y, 4);
@@ -416,6 +419,41 @@ export function MatchHud(props: MatchHudProps) {
             </div>
           );
         })}
+        {state.boss &&
+          state.boss.parts.map((part) => {
+            const proj = projectGridToScreen(part.headX + 0.5, state.boss!.railRow, 22);
+            const shortName = part.id === 'engine' ? '头' : part.id === 'boiler' ? '锅' : '炮';
+            return (
+              <span
+                key={`boss-car-${part.id}`}
+                class={`boss-car-hp-badge ${part.hp <= 0 ? 'is-wreck' : ''}`}
+                data-testid={`boss-part-hp-${part.id}`}
+                style={{
+                  transform: `translate3d(${Math.round(proj.x - Math.round(18 * uiScale))}px, ${Math.round(proj.y - Math.round(10 * uiScale))}px, 0)`
+                }}
+              >
+                {part.hp <= 0 ? `${shortName} 毁` : `${shortName} ${part.hp}`}
+              </span>
+            );
+          })}
+        {state.boss?.telegraphCenter && (() => {
+          const tProj = projectGridToScreen(
+            state.boss.telegraphCenter.x,
+            state.boss.telegraphCenter.y,
+            10
+          );
+          return (
+            <span
+              class="boss-telegraph-badge"
+              data-testid="boss-telegraph-badge"
+              style={{
+                transform: `translate3d(${Math.round(tProj.x - Math.round(28 * uiScale))}px, ${Math.round(tProj.y - Math.round(26 * uiScale))}px, 0)`
+              }}
+            >
+              下轮轰炸
+            </span>
+          );
+        })()}
       </div>
       )}
 
@@ -471,6 +509,34 @@ export function MatchHud(props: MatchHudProps) {
             </span>
           )}
         </div>
+
+        {state.boss && (() => {
+          const boss = state.boss;
+          const engine = boss.parts[0];
+          const boiler = boss.parts[1];
+          const turret = boss.parts[2];
+          const distToStation = Math.max(0, engine.headX - boss.targetStationX);
+          return (
+            <div class="hud-pill journal-strip boss-status-bar" data-testid="boss-status-bar">
+              <span class="badge faction-bg-soot boss-bar-title">{boss.name}</span>
+              <span class={`boss-part-chip ${engine.hp <= 0 ? 'is-wreck' : ''}`}>
+                <span class="boss-verbose-label">车</span>头 {Math.max(0, engine.hp)}
+              </span>
+              <span class={`boss-part-chip ${boiler.hp <= 0 ? 'is-wreck' : ''}`}>
+                <span class="boss-verbose-label">锅</span>炉 {Math.max(0, boiler.hp)}
+              </span>
+              <span class={`boss-part-chip ${turret.hp <= 0 ? 'is-wreck' : ''}`}>
+                <span class="boss-verbose-label">炮</span>塔 {Math.max(0, turret.hp)}
+              </span>
+              <span class="boss-dist-chip">距站 {distToStation}格</span>
+              {turret.hp > 0 && (
+                <span class={`boss-warn-chip ${boss.telegraphCenter ? 'is-live' : ''}`}>
+                  {boss.telegraphCenter ? '预警锁定' : `装填 ${boss.turretCooldown}D`}
+                </span>
+              )}
+            </div>
+          );
+        })()}
 
         <div class="hud-controls journal-tabs match-top-right">
           <button
@@ -916,6 +982,28 @@ export function MatchHud(props: MatchHudProps) {
                 <span>弹 {inspectUnit.ammo === null ? '∞' : `${inspectUnit.ammo}/${inspectUnitDef.maxAmmo}`}</span>
                 {inspectUnit.cargoIds.length > 0 && <span class="info-cargo">已载 1</span>}
               </div>
+            ) : inspectBossPart && state.boss ? (
+              <div class="info-unit-line" data-testid="info-boss-line">
+                <span class="info-unit-name faction-ink-soot">
+                  {state.boss.name}·
+                  {inspectBossPart.id === 'engine'
+                    ? '牵引车头'
+                    : inspectBossPart.id === 'boiler'
+                      ? '高压锅炉'
+                      : '巨炮主塔'}
+                </span>
+                <span class="elite-unit-chip is-apex">巨构装甲</span>
+                <span>HP {Math.max(0, inspectBossPart.hp)}/{inspectBossPart.maxHp}</span>
+                <span class="info-extra">
+                  {inspectBossPart.hp <= 0
+                    ? '已摧毁残骸'
+                    : inspectBossPart.id === 'engine'
+                      ? '击毁停进'
+                      : inspectBossPart.id === 'boiler'
+                        ? '击毁降射速'
+                        : '击毁获胜'}
+                </span>
+              </div>
             ) : (
               (() => {
                 const buildingHint =
@@ -977,11 +1065,13 @@ export function MatchHud(props: MatchHudProps) {
                 <StampIcon kind="skull" className="inline-stamp" />
               )}
             </span>
-            {!forecastData.isSeam && (
+            {!forecastData.isSeam && !forecastData.isBossPart ? (
               <span class="forecast-counter">
                 反 {forecastData.minCounter}%~{forecastData.maxCounter}%
               </span>
-            )}
+            ) : forecastData.isBossPart ? (
+              <span class="forecast-counter">无反击 · 车厢装甲</span>
+            ) : null}
           </div>
           {uiState.mode === 'quick_aim_confirm' &&
             getAbandoningCaptureProgress(state, uiState.unitId, uiState.dest) > 0 && (
@@ -1357,6 +1447,7 @@ export function MatchHud(props: MatchHudProps) {
                         const isPri = unlocked && props.selectedCos[0] === coId;
                         const isSec = unlocked && props.selectedCos[1] === coId;
                         if (!unlocked) {
+                          const unlockCode = co.unlockAfterMapId === 'campaign_2_4' ? '2-4' : '2-3';
                           return (
                             <button
                               key={coId}
@@ -1364,11 +1455,11 @@ export function MatchHud(props: MatchHudProps) {
                               disabled
                               class={`touch-btn launcher-co-pill faction-border-${co.faction} is-locked`}
                               data-testid={`pick-co-${coId}`}
-                              title="通关战役 2-3 解锁"
+                              title={`通关战役 ${unlockCode} 解锁`}
                             >
                               <StampIcon kind="lock" className="co-lock-icon" />
                               <span>{co.name}</span>
-                              <span class="co-role-badge is-lock-tag">2-3</span>
+                              <span class="co-role-badge is-lock-tag">{unlockCode}</span>
                             </button>
                           );
                         }
@@ -1531,13 +1622,17 @@ export function MatchHud(props: MatchHudProps) {
           ownValueLost: 0
         };
         const reasonLabel =
-          state.winReason === 'hq_captured'
-            ? '夺取敌方司令部'
-            : state.winReason === 'survive_days'
-              ? '坚守至目标天数'
-              : state.winReason === 'turn_limit'
-                ? '超出作战时限'
-                : '全歼敌军';
+          state.winReason === 'boss_destroyed'
+            ? '击毁「雷鸣号」主炮塔'
+            : state.winReason === 'boss_escaped'
+              ? '「雷鸣号」突破终点防线'
+              : state.winReason === 'hq_captured'
+                ? '夺取敌方司令部'
+                : state.winReason === 'survive_days'
+                  ? '坚守至目标天数'
+                  : state.winReason === 'turn_limit'
+                    ? '超出作战时限'
+                    : '全歼敌军';
         const nextMapId = state.winner === 0 ? state.campaign?.nextMapId : undefined;
         const nextMissionCode = nextMapId ? getBuiltinMap(nextMapId).campaign?.code : undefined;
 
@@ -1557,6 +1652,12 @@ export function MatchHud(props: MatchHudProps) {
                 <div class="ariel-unlock-banner" data-testid="ariel-unlock-banner">
                   <StampIcon kind="star" className="inline-stamp" />
                   <span>新参战许可：隐藏 CO「爱芮尔」已解锁！</span>
+                </div>
+              )}
+              {props.justUnlockedVillains && state.winner === 0 && (
+                <div class="ariel-unlock-banner villains-unlock-banner" data-testid="villains-unlock-banner">
+                  <StampIcon kind="star" className="inline-stamp" />
+                  <span>新参战许可：辛迪加三首脑「灰烬男爵 / 齿轮夫人 / 零号」已解锁！</span>
                 </div>
               )}
               <div class="victory-rank-row">

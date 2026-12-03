@@ -199,4 +199,32 @@ describe('PaperPicking Pointy-Top Hex 3-layer anti-occlusion & Dual-South Peek',
     expect(peek.has('2,2')).toBe(true); // SW of (2,1)
     expect(peek.has('1,3')).toBe(false); // loaded cargo ignored
   });
+
+  it('picks elevated isTallTarget Boss 3D meshes in aiming mode when ground behind is invalid', () => {
+    const bossMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.7, 0.8),
+      new THREE.MeshBasicMaterial()
+    );
+    bossMesh.position.set(0, 0.45, 0);
+    bossMesh.updateMatrixWorld(true);
+
+    const ray = new THREE.Ray(new THREE.Vector3(0, 1.5, 2), new THREE.Vector3(0, -0.5, -1).normalize());
+    const picked = pickPaperGrid(ray, {
+      cols: 12,
+      rows: 8,
+      modeHint: 'aiming',
+      validTargetKeys: new Set(['5,4']),
+      unitTargets3D: [
+        {
+          coord: { x: 5, y: 4 },
+          object: bossMesh,
+          isAirborne: false,
+          isTallTarget: true,
+          worldCenter: new THREE.Vector3(0, 0.45, 0),
+          boundingRadius: 1.05
+        }
+      ]
+    });
+    expect(picked).toEqual({ x: 5, y: 4 });
+  });
 });

@@ -182,6 +182,38 @@ export interface CampaignMetaSpec {
   readonly outroScript?: readonly StoryDialogueLine[];
 }
 
+export type BossPartId = 'engine' | 'boiler' | 'turret';
+
+export interface RailBossPartState {
+  readonly id: BossPartId;
+  readonly name: string;
+  /** 本节车厢西侧格列坐标；占用 (headX, railRow) 与 (headX + 1, railRow) */
+  readonly headX: number;
+  readonly hp: number;
+  readonly maxHp: number;
+}
+
+export interface RailBossSpec {
+  readonly id: 'rail_cannon';
+  readonly name: string;
+  readonly owner?: number;
+  readonly railRow: number;
+  readonly startX: number;
+  readonly targetStationX: number;
+  readonly partMaxHp?: number;
+}
+
+export interface RailBossState {
+  readonly id: 'rail_cannon';
+  readonly name: string;
+  readonly owner: number;
+  readonly railRow: number;
+  readonly targetStationX: number;
+  readonly parts: readonly [RailBossPartState, RailBossPartState, RailBossPartState];
+  readonly turretCooldown: number;
+  readonly telegraphCenter: Coord | null;
+}
+
 export interface MapSpec {
   readonly id: string;
   readonly name: string;
@@ -193,6 +225,7 @@ export interface MapSpec {
   readonly fogEnabled?: boolean;
   readonly weather?: WeatherType;
   readonly tagEnabled?: boolean;
+  readonly boss?: RailBossSpec;
   readonly campaign?: CampaignMetaSpec;
 }
 
@@ -243,7 +276,13 @@ export interface PlayerState {
   readonly ai?: string | null;
 }
 
-export type WinReason = 'hq_captured' | 'rout' | 'survive_days' | 'turn_limit';
+export type WinReason =
+  | 'hq_captured'
+  | 'rout'
+  | 'survive_days'
+  | 'turn_limit'
+  | 'boss_destroyed'
+  | 'boss_escaped';
 
 export interface PlayerMatchStats {
   readonly attacksMade: number;
@@ -275,6 +314,7 @@ export interface GameState {
   readonly winner: number | null;
   readonly winReason: WinReason | null;
   readonly nextUnitSeq: number;
+  readonly boss: RailBossState | null;
 }
 
 export type Command =
@@ -475,6 +515,56 @@ export type DomainEvent =
       readonly stopPos: Coord;
       readonly blockerPos: Coord;
       readonly blockerUnitId: string;
+    }
+  | {
+      readonly type: 'BossDamaged';
+      readonly bossId: 'rail_cannon';
+      readonly partId: BossPartId;
+      readonly attackerId: string;
+      readonly pos: Coord;
+      readonly damage: number;
+      readonly remainingHp: number;
+    }
+  | {
+      readonly type: 'BossPartDestroyed';
+      readonly bossId: 'rail_cannon';
+      readonly partId: BossPartId;
+      readonly coords: readonly Coord[];
+    }
+  | {
+      readonly type: 'BossMoved';
+      readonly bossId: 'rail_cannon';
+      readonly fromHeadX: number;
+      readonly toHeadX: number;
+      readonly steps: number;
+    }
+  | {
+      readonly type: 'BossUnitRammed';
+      readonly unitId: string;
+      readonly unitType: UnitTypeId;
+      readonly owner: number;
+      readonly from: Coord;
+      readonly to: Coord | null;
+      readonly damage: number;
+      readonly destroyed: boolean;
+    }
+  | {
+      readonly type: 'BossBoilerHealed';
+      readonly bossId: 'rail_cannon';
+      readonly unitIds: readonly string[];
+    }
+  | {
+      readonly type: 'BossTelegraphed';
+      readonly bossId: 'rail_cannon';
+      readonly center: Coord;
+      readonly affectedCoords: readonly Coord[];
+    }
+  | {
+      readonly type: 'BossBombarded';
+      readonly bossId: 'rail_cannon';
+      readonly center: Coord;
+      readonly hitUnitIds: readonly string[];
+      readonly damage: number;
     }
   | {
       readonly type: 'TurnStarted';

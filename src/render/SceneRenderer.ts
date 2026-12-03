@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { visualHp } from '../core/combat';
 import { getActionableBuildingCoords } from '../core/engine';
+import { getBossPartCoords } from '../core/pathfinding';
 import type {
+  BossPartId,
   Coord,
   FactionId,
   GameState,
@@ -26,8 +28,10 @@ import {
   type CardstockDisposableBucket
 } from './CardstockMaterial';
 import {
+  buildCardstockBossCarModel,
   buildCardstockTerrainProp,
   buildCardstockUnitModel,
+  type BuiltCardstockBossCar,
   type CardstockTerrainModelKind,
   type CardstockUnitMountOffset
 } from './CardstockModels';
@@ -38,6 +42,7 @@ import {
   isHexBridgeTile,
   updateRiverAnimItems,
   type HexBoardTileInput,
+  type RailTrackVisualSpec,
   type RiverAnimatedItem
 } from './HexBoardMeshBuilder';
 import {
@@ -82,6 +87,7 @@ export interface MatchRenderOverlay {
   readonly fogCoords?: ReadonlyArray<Coord>;
   readonly visionRingCoords?: ReadonlyArray<Coord>;
   readonly visionPreviewFogCoords?: ReadonlyArray<Coord>;
+  readonly telegraphCoords?: ReadonlyArray<Coord>;
   readonly cursorCoord: Coord | null;
   readonly pendingUnitOverride?: {
     readonly unitId: string;
@@ -161,6 +167,7 @@ interface MutableUnitPickTarget3D {
   coord: Coord;
   readonly object: THREE.Object3D;
   readonly isAirborne: boolean;
+  readonly isTallTarget?: boolean;
   readonly worldCenter: THREE.Vector3;
   readonly boundingRadius: number;
 }
@@ -252,6 +259,7 @@ export class SceneRenderer {
   private readonly dynamicOverlayDisposables = createDisposableBucket();
   private readonly cursorDisposables = createDisposableBucket();
   private readonly unitDisposables = createDisposableBucket();
+  private readonly bossDisposables = createDisposableBucket();
 
   private readonly stageGroup = new THREE.Group();
   private readonly terrainGroup = new THREE.Group();
@@ -260,6 +268,7 @@ export class SceneRenderer {
   private readonly dynamicOverlayGroup = new THREE.Group();
   private readonly cursorGroup = new THREE.Group();
   private readonly unitsGroup = new THREE.Group();
+  private readonly bossGroup = new THREE.Group();
   private readonly fogPeelGroup = new THREE.Group();
   private readonly fxPool = new PaperFxPool();
 
@@ -267,6 +276,23 @@ export class SceneRenderer {
   private boardRows = 8;
 
   private pickTargets3D: MutableUnitPickTarget3D[] = [];
+  private bossPickTargets3D: MutableUnitPickTarget3D[] = [];
+  private bossCarRecords = new Map<
+    BossPartId,
+    {
+      readonly partId: BossPartId;
+      readonly destroyed: boolean;
+      readonly built: BuiltCardstockBossCar;
+      readonly relX: number;
+      readonly railZ: number;
+    }
+  >();
+  private bossVisualHeadX = 0;
+  private bossTargetHeadX = 0;
+  private bossHasInitializedHead = false;
+  private bossTurretTargetYaw = -Math.PI * 0.5;
+  private lastBossStageKey = '';
+  private lastBossPartStateKey = '';
   private terrainSurfaceMap = new Map<string, TerrainSurfaceEntry>();
   private terrainRootMap = new Map<string, THREE.Group>();
   private readonly tileTerrainRecords = new Map<string, TileTerrainCacheEntry>();
@@ -426,6 +452,7 @@ export class SceneRenderer {
     this.scene.add(this.overlayGroup);
     this.scene.add(this.cursorGroup);
     this.scene.add(this.unitsGroup);
+    this.scene.add(this.bossGroup);
     this.scene.add(this.fogPeelGroup);
     this.scene.add(this.fxPool.group);
 
@@ -564,10 +591,16 @@ export class SceneRenderer {
     this.clearGroup(this.cursorGroup);
     this.cursorMesh = null;
     this.clearGroup(this.unitsGroup);
+    this.clearGroup(this.bossGroup);
     this.builtUnitRecords.clear();
+    this.bossCarRecords.clear();
+    this.bossHasInitializedHead = false;
+    this.lastBossStageKey = '';
+    this.lastBossPartStateKey = '';
     this.lastPreviewUnitId = null;
     this.clearFogPeelItems();
     this.pickTargets3D = [];
+    this.bossPickTargets3D = [];
     this.terrainSurfaceMap.clear();
     this.terrainRootMap.clear();
     this.unitFlapSprings.clear();
@@ -604,6 +637,7 @@ export class SceneRenderer {
     disposeBucket(this.dynamicOverlayDisposables);
     disposeBucket(this.cursorDisposables);
     disposeBucket(this.unitDisposables);
+    disposeBucket(this.bossDisposables);
     if (this.macroPost) {
       this.macroPost.dispose();
       this.macroPost = null;
@@ -654,6 +688,14 @@ export class SceneRenderer {
     const mats = this.ensureCardstockLibrary();
     this.addStudioLights(this.stageGroup, cols, rows);
 
+    const railSpec: RailTrackVisualSpec | null = this.matchState?.boss
+      ? {
+          railRow: this.matchState.boss.railRow,
+          stationX: this.matchState.boss.targetStationX,
+          endX: Math.max(cols - 1, this.matchState.boss.parts[2].headX + 1)
+        }
+      : null;
+
     const board = buildHexPopUpBookBoard({
       cols,
       rows,
@@ -664,6 +706,7 @@ export class SceneRenderer {
         zocCoords: [],
         pathCoords: []
       },
+      railSpec,
       mats,
       bucket: this.stageDisposables,
       includeDeskProps
@@ -1226,6 +1269,7 @@ export class SceneRenderer {
     const fogCoords = overlay.fogCoords ?? [];
     const visionRingCoords = overlay.visionRingCoords ?? [];
     const visionPreviewFogCoords = overlay.visionPreviewFogCoords ?? [];
+    const telegraphCoords = overlay.telegraphCoords ?? [];
 
     const fogKey = fogCoords.map((c) => `${c.x},${c.y}`).join(';');
     if (fogKey !== this.lastFogMaskKey) {
@@ -1274,7 +1318,8 @@ export class SceneRenderer {
       overlay.zocCoords.map((c) => `${c.x},${c.y}`).join(';'),
       overlay.pathCoords.map((c) => `${c.x},${c.y}`).join(';'),
       visionRingCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      visionPreviewFogCoords.map((c) => `${c.x},${c.y}`).join(';')
+      visionPreviewFogCoords.map((c) => `${c.x},${c.y}`).join(';'),
+      telegraphCoords.map((c) => `${c.x},${c.y}`).join(';')
     ].join('|');
 
     if (dynamicKey !== this.lastDynamicOverlayKey) {
@@ -1286,7 +1331,8 @@ export class SceneRenderer {
         overlay.zocCoords.length > 0 ||
         overlay.pathCoords.length > 0 ||
         visionRingCoords.length > 0 ||
-        visionPreviewFogCoords.length > 0;
+        visionPreviewFogCoords.length > 0 ||
+        telegraphCoords.length > 0;
       if (hasDynamic) {
         const mats = this.ensureCardstockLibrary();
         const builtDynamic = buildHexTacticalOverlay({
@@ -1301,7 +1347,8 @@ export class SceneRenderer {
             auraHexes: [],
             fogCoords: [],
             visionRingCoords,
-            visionPreviewFogCoords
+            visionPreviewFogCoords,
+            telegraphCoords
           },
           mats,
           bucket: this.dynamicOverlayDisposables
@@ -1654,7 +1701,17 @@ export class SceneRenderer {
       const pos = pending && pending.unitId === u.id ? pending.pos : u.pos;
       occupiedSet.add(`${pos.x},${pos.y}`);
     }
+    if (state.boss) {
+      for (const part of state.boss.parts) {
+        for (const pc of getBossPartCoords(state.boss.railRow, part)) {
+          occupiedSet.add(`${pc.x},${pc.y}`);
+        }
+      }
+    }
     const occupiedKey = [...occupiedSet].sort().join(';');
+    const bossStageKey = state.boss
+      ? `${state.boss.railRow}:${state.boss.targetStationX}:${state.width}`
+      : '';
 
     const pendingKey = pending
       ? `${pending.unitId}:${pending.pos.x},${pending.pos.y}:${pending.hullYaw ?? ''}:${pending.turretYaw ?? ''}`
@@ -1675,8 +1732,10 @@ export class SceneRenderer {
       this.clearWorldAll();
       this.matchState = state;
       this.buildHexStage(state.tiles, state.players, true);
+      this.lastBossStageKey = bossStageKey;
       this.populateMatchTerrains(state.tiles, state.players, actionableSet, peekSet, occupiedSet, true);
       this.populateMatchUnits(state, pending);
+      this.populateMatchBoss(state);
       this.rebuildMatchOverlays(state, overlay);
       this.updateFogPeelTransitions(state, overlay.fogCoords ?? [], false);
       this.ensureMacroPost();
@@ -1706,8 +1765,9 @@ export class SceneRenderer {
         }
       }
     }
-    if (tilesChanged) {
+    if (tilesChanged || bossStageKey !== this.lastBossStageKey) {
       this.buildHexStage(state.tiles, state.players, true);
+      this.lastBossStageKey = bossStageKey;
       this.populateMatchTerrains(state.tiles, state.players, actionableSet, peekSet, occupiedSet, true);
       this.lastMatchTiles = state.tiles;
       this.lastActionableKey = actionableKey;
@@ -1767,8 +1827,138 @@ export class SceneRenderer {
       this.lastPendingKey = pendingKey;
     }
 
+    this.populateMatchBoss(state);
     this.rebuildMatchOverlays(state, overlay);
     this.updateFogPeelTransitions(state, overlay.fogCoords ?? [], true);
+  }
+
+  private sampleRailSurfaceY(
+    tiles: readonly (readonly TileState[])[],
+    worldX: number,
+    railRow: number
+  ): number {
+    const rows = tiles.length;
+    const cols = tiles[0]?.length ?? 1;
+    const bounds = getBoardWorldBounds(cols, rows);
+    const fx = worldX + bounds.xOffset - ((railRow & 1) !== 0 ? 0.5 : 0);
+    const x0 = Math.max(0, Math.min(cols - 1, Math.floor(fx)));
+    const x1 = Math.max(0, Math.min(cols - 1, Math.ceil(fx)));
+    const t = Math.max(0, Math.min(1, fx - Math.floor(fx)));
+    const y0 = this.computeSurfaceBaseY(tiles, x0, railRow);
+    const y1 = this.computeSurfaceBaseY(tiles, x1, railRow);
+    return y0 + (y1 - y0) * t;
+  }
+
+  private populateMatchBoss(state: GameState): void {
+    const boss = state.boss;
+    if (!boss) {
+      if (this.lastBossPartStateKey !== '') {
+        this.clearGroup(this.bossGroup);
+        disposeBucket(this.bossDisposables);
+        this.bossCarRecords.clear();
+        this.bossPickTargets3D = [];
+        this.bossHasInitializedHead = false;
+        this.lastBossPartStateKey = '';
+      }
+      return;
+    }
+
+    const trainHeadX = boss.parts[0].headX;
+    const headW = hexToWorld(trainHeadX, boss.railRow, state.width, state.height);
+    this.bossTargetHeadX = headW.wx;
+    if (!this.bossHasInitializedHead) {
+      this.bossVisualHeadX = headW.wx;
+      this.bossHasInitializedHead = true;
+    }
+    this.bossGroup.position.set(this.bossVisualHeadX, 0, 0);
+
+    const turretPart = boss.parts.find((p) => p.id === 'turret');
+    if (boss.telegraphCenter && turretPart) {
+      const turretW = hexToWorld(turretPart.headX, boss.railRow, state.width, state.height);
+      const tcW = hexToWorld(boss.telegraphCenter.x, boss.telegraphCenter.y, state.width, state.height);
+      this.bossTurretTargetYaw = Math.atan2(tcW.wx - (turretW.wx + 0.5), tcW.wz - turretW.wz);
+    } else {
+      this.bossTurretTargetYaw = -Math.PI * 0.5;
+    }
+
+    const partStateKey = boss.parts
+      .map((p) => `${p.id}:${p.hp <= 0 ? 'wreck' : 'ok'}:${p.headX}:${boss.railRow}`)
+      .join('|');
+    if (partStateKey === this.lastBossPartStateKey) {
+      return;
+    }
+    this.lastBossPartStateKey = partStateKey;
+
+    this.clearGroup(this.bossGroup);
+    disposeBucket(this.bossDisposables);
+    this.bossCarRecords.clear();
+    this.bossPickTargets3D = [];
+    const mats = this.ensureCardstockLibrary();
+
+    for (const part of boss.parts) {
+      const destroyed = part.hp <= 0;
+      const built = buildCardstockBossCarModel(part.id, destroyed, mats, this.bossDisposables);
+      const relX = part.headX - trainHeadX + 0.5;
+      const railZ = headW.wz;
+      const surfY = this.sampleRailSurfaceY(state.tiles, this.bossVisualHeadX + relX, boss.railRow);
+      built.root.position.set(relX, surfY + 0.024, railZ);
+      if (built.turretPivot) {
+        built.turretPivot.rotation.y = this.bossTurretTargetYaw;
+      }
+      this.bossGroup.add(built.root);
+      this.bossCarRecords.set(part.id, {
+        partId: part.id,
+        destroyed,
+        built,
+        relX,
+        railZ
+      });
+
+      for (const pc of getBossPartCoords(boss.railRow, part)) {
+        const pcW = hexToWorld(pc.x, pc.y, state.width, state.height);
+        this.bossPickTargets3D.push({
+          coord: { x: pc.x, y: pc.y },
+          object: built.bodyPivot,
+          isAirborne: false,
+          isTallTarget: true,
+          worldCenter: new THREE.Vector3(pcW.wx, surfY + 0.36, pcW.wz),
+          boundingRadius: 0.72
+        });
+      }
+    }
+    this.markShadowDirty();
+  }
+
+  public triggerBossBombardFx(targetCoord: Coord): void {
+    const boss = this.matchState?.boss;
+    const turret = boss?.parts.find((p) => p.id === 'turret');
+    const srcCoord: Coord = turret
+      ? { x: turret.headX, y: boss!.railRow }
+      : targetCoord;
+    if (boss && turret) {
+      const srcW = hexToWorld(turret.headX, boss.railRow, this.boardCols, this.boardRows);
+      const tgtW = hexToWorld(targetCoord.x, targetCoord.y, this.boardCols, this.boardRows);
+      this.bossTurretTargetYaw = Math.atan2(tgtW.wx - (srcW.wx + 0.5), tgtW.wz - srcW.wz);
+    }
+    const srcSurf = this.matchState
+      ? this.computeSurfaceBaseY(this.matchState.tiles, srcCoord.x, srcCoord.y)
+      : 0.2;
+    this.fxPool.triggerAttack(
+      null,
+      srcCoord,
+      targetCoord,
+      this.boardCols,
+      this.boardRows,
+      srcSurf + 0.55
+    );
+    const tgtSurf = this.terrainSurfaceMap.get(`${targetCoord.x},${targetCoord.y}`);
+    this.fxPool.triggerDestroyConfetti(
+      targetCoord,
+      'soot',
+      this.boardCols,
+      this.boardRows,
+      tgtSurf?.baseY
+    );
   }
 
   public triggerCombatFx(
@@ -1846,7 +2036,10 @@ export class SceneRenderer {
       rows: this.matchState.height,
       modeHint,
       validTargetKeys: validTargets,
-      unitTargets3D: this.pickTargets3D
+      unitTargets3D:
+        this.bossPickTargets3D.length > 0
+          ? [...this.pickTargets3D, ...this.bossPickTargets3D]
+          : this.pickTargets3D
     });
   }
 
@@ -2429,6 +2622,45 @@ export class SceneRenderer {
 
       if (hasActiveShadowAnim) {
         this.markShadowDirty();
+      }
+
+      if (this.viewMode === 'match' && this.matchState?.boss && this.bossCarRecords.size > 0) {
+        const boss = this.matchState.boss;
+        const dx = this.bossTargetHeadX - this.bossVisualHeadX;
+        if (Math.abs(dx) > 0.002) {
+          this.bossVisualHeadX += dx * Math.min(1, dt * 6.5);
+          this.markShadowDirty();
+        } else {
+          this.bossVisualHeadX = this.bossTargetHeadX;
+        }
+        this.bossGroup.position.x = this.bossVisualHeadX;
+
+        for (const rec of this.bossCarRecords.values()) {
+          const sy = this.sampleRailSurfaceY(
+            this.matchState.tiles,
+            this.bossVisualHeadX + rec.relX,
+            boss.railRow
+          );
+          rec.built.root.position.y = sy + 0.024;
+          if (rec.built.turretPivot) {
+            let diff = this.bossTurretTargetYaw - rec.built.turretPivot.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            rec.built.turretPivot.rotation.y += diff * Math.min(1, dt * 8);
+          }
+          for (const animPart of rec.built.animatedParts) {
+            if (animPart.userData.bossAnimKind === 'smoke_puff') {
+              const phase = Number(animPart.userData.phase ?? 0);
+              const s = (((now * 0.0008 + phase) % 1) + 1) % 1;
+              animPart.position.y = 0.70 + s * 0.24;
+              const sc = 0.75 + Math.sin(s * Math.PI) * 0.45;
+              animPart.scale.set(sc, sc, sc);
+            } else if (animPart.userData.bossAnimKind === 'valve_pulse') {
+              const pulse = Math.sin(now * 0.012);
+              animPart.position.y = 0.54 + Math.max(0, pulse) * 0.016;
+            }
+          }
+        }
       }
 
       // 样片及图鉴 / 对战建筑动态件（蒸汽烟云漂浮、炮艇悬停、雷达转动）

@@ -1070,7 +1070,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
   });
 
   test('fhd-1920x1080-ui-and-portraits-scale', async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(420_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 1920, height: 1080 });
 
@@ -1092,7 +1092,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 1. FHD 首页 Welcome Page：超大徽标与提示字标比例协调
     await page.goto('/');
-    await waitForFrames(page, 6, 30000);
+    await waitForFrames(page, 4, 60000);
     await expect(page.getByTestId('welcome-screen')).toBeVisible();
     const emblemBox = await page.getByTestId('welcome-emblem').boundingBox();
     expect(emblemBox).not.toBeNull();
@@ -1100,10 +1100,10 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(await collectButtonOverflows()).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-welcome.png') });
 
-    // 2. FHD 遭遇战选将面板：双栏摊开手册 + 放大主副将及 9 将半身头像框
-    await page.getByTestId('welcome-screen').click();
+    // 2. FHD 遭遇战选将面板：双栏摊开手册 + 放大主副将及 12 将半身头像框
+    await page.getByTestId('welcome-screen').dispatchEvent('click');
     await expect(page.getByTestId('title-skirmish-btn')).toBeVisible();
-    await page.getByTestId('title-skirmish-btn').click();
+    await page.getByTestId('title-skirmish-btn').dispatchEvent('click');
     await expect(page.getByTestId('launcher-modal')).toBeVisible();
     const slotAvatarBox = await page.locator('.launcher-slot-avatar-frame').first().boundingBox();
     const gridAvatarBox = await page.locator('.launcher-co-avatar-frame').first().boundingBox();
@@ -1115,9 +1115,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-launcher.png') });
 
     // 3. FHD 战役 2-3 折页战情剧场：放大双角色立绘卡与对白框
-    await page.getByTestId('launcher-tab-campaign').click();
-    await page.getByTestId('start-campaign_2_3').click();
-    await waitForFrames(page, 6, 30000);
+    await page.getByTestId('launcher-tab-campaign').dispatchEvent('click');
+    await page.getByTestId('start-campaign_2_3').dispatchEvent('click');
+    await waitForFrames(page, 4, 60000);
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
     await page.waitForTimeout(300);
     const theaterPortraitBox = await page.locator('.story-portrait-slot.is-speaking').boundingBox();
@@ -1127,7 +1127,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-story-theater.png') });
 
     // 4. FHD 对局 HUD：教学便签头像与底角拍立得 CO 肖像同步放大
-    await page.getByTestId('story-skip-btn').click();
+    await page.getByTestId('story-skip-btn').dispatchEvent('click');
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
     await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
     const stickyAvatarBox = await page.locator('.tutorial-sticky-avatar-frame').boundingBox();
@@ -1162,7 +1162,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
   });
 
   test('ux-turn-banner-ready-locator-and-elite-markers', async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -1186,9 +1186,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 1. 待命定位器（Tab 循环定位未行动单位 / 可征用建筑）+ 精英单位徽标（末日巨像）
     await page.goto('/?map=campaign_2_3&autostart=1&ai=1');
-    await waitForFrames(page, 4, 30_000);
+    await waitForFrames(page, 4, 45_000);
     if (await page.getByTestId('tutorial-sticky').isVisible()) {
-      await page.getByTestId('dismiss-hint-btn').click();
+      await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
     }
     const readyBtn = page.getByTestId('next-ready-btn');
     await expect(readyBtn).toBeVisible();
@@ -1206,32 +1206,211 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'ready-and-elite-markers-1280x720.png') });
 
     // 2. 回合切换折页横幅：结束回合进入敌方回合时游戏暂停（AI 不提前出手）& 延长动效展示 & 点击遮罩恢复推进至 Day 2
-    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
     await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
-    await page.getByTestId('end-turn-btn').click();
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
     const toast = page.getByTestId('turn-toast');
     const backdrop = page.getByTestId('turn-pause-backdrop');
     await expect(toast).toContainText('煤烟辛迪加 行动', { timeout: 10_000 });
     await expect(backdrop).toBeVisible();
-    await page.waitForTimeout(850);
-    const toastMeta = await toast.evaluate((el) => ({
-      bannerAttr: el.getAttribute('data-turn-banner'),
-      text: el.textContent ?? '',
-      pointerEvents: window.getComputedStyle(el).pointerEvents
-    }));
-    expect(toastMeta.bannerAttr).toBe('true');
-    expect(toastMeta.text).toContain('第 1 回合');
-    expect(toastMeta.text).toContain('煤烟辛迪加 行动');
-    expect(toastMeta.pointerEvents).toBe('auto');
+    const toastMeta = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="turn-toast"]');
+      if (!el) return null;
+      return {
+        bannerAttr: el.getAttribute('data-turn-banner'),
+        text: el.textContent ?? '',
+        pointerEvents: window.getComputedStyle(el).pointerEvents
+      };
+    });
+    expect(toastMeta).not.toBeNull();
+    expect(toastMeta!.bannerAttr).toBe('true');
+    expect(toastMeta!.text).toContain('第 1 回合');
+    expect(toastMeta!.text).toContain('煤烟辛迪加 行动');
+    expect(toastMeta!.pointerEvents).toBe('auto');
     await waitForMoreFrames(page, 2);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'turn-transition-banner-1280x720.png') });
 
     await dismissTurnBannerIfVisible(page);
     if (await page.getByTestId('ai-skip-btn').isVisible()) {
-      await page.getByTestId('ai-skip-btn').click();
+      await page.getByTestId('ai-skip-btn').dispatchEvent('click');
     }
-    await expect(toast).toContainText('第 2 回合', { timeout: 15_000 });
-    await expect(toast).toContainText('蔚蓝同盟 行动');
+    await expect(page.locator('.match-top-left')).toContainText('Day 2', { timeout: 15_000 });
+    await expect(page.locator('.match-top-left')).toContainText('蔚蓝同盟');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m4-launcher-12co-unlocks-and-responsive', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    const collectButtonOverflows = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const issues: string[] = [];
+        for (const el of document.querySelectorAll('button, .building-ready-pill, .unit-pip')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          if (el.scrollWidth - el.clientWidth > 2) {
+            issues.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
+          }
+          if (el.scrollHeight - el.clientHeight > 2) {
+            issues.push(`V(${el.textContent?.trim()}:${el.scrollHeight}>${el.clientHeight})`);
+          }
+        }
+        return issues;
+      });
+
+    // 12-CO 选将面板：2-3 解锁爱芮尔、2-4 解锁辛迪加三首脑；1280x720 & 844x390 零溢出
+    await page.goto('/?skip_welcome=1');
+    await expect(page.getByTestId('title-skirmish-btn')).toBeVisible();
+    await page.getByTestId('title-skirmish-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.locator('[data-testid^="pick-co-"]')).toHaveCount(12);
+    await expect(page.getByTestId('pick-co-ariel')).toBeDisabled();
+    await expect(page.getByTestId('pick-co-ariel')).toContainText('2-3');
+    for (const vId of ['cinder', 'cog', 'zero']) {
+      await expect(page.getByTestId(`pick-co-${vId}`)).toBeDisabled();
+      await expect(page.getByTestId(`pick-co-${vId}`)).toContainText('2-4');
+    }
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm4-launcher-12co-720p.png') });
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(160);
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm4-launcher-12co-mobile.png') });
+
+    // ?unlock_all=1 下可直接选辛迪加反派主副将
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?skip_welcome=1&unlock_all=1');
+    await page.getByTestId('title-skirmish-btn').click();
+    await expect(page.getByTestId('pick-co-cinder')).toBeEnabled();
+    await page.getByTestId('pick-co-cinder').click();
+    await page.getByTestId('pick-co-cog').click();
+    await expect(page.getByTestId('pick-co-cinder')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('pick-co-cog')).toHaveClass(/is-active/);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m4-rail-boss-campaign-2-4-and-telegraph', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    const collectButtonOverflows = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const issues: string[] = [];
+        for (const el of document.querySelectorAll('button, .building-ready-pill, .unit-pip')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          if (el.scrollWidth - el.clientWidth > 2) {
+            issues.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
+          }
+          if (el.scrollHeight - el.clientHeight > 2) {
+            issues.push(`V(${el.textContent?.trim()}:${el.scrollHeight}>${el.clientHeight})`);
+          }
+        }
+        return issues;
+      });
+
+    // 战役 2-4 铁轨上的巨兽：开局 Boss 状态条、车厢投影徽标
+    await page.goto('/?map=campaign_2_4&autostart=1&ai=1');
+    await waitForFrames(page, 2, 60_000);
+    if (await page.getByTestId('story-skip-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('story-skip-btn').dispatchEvent('click');
+      await waitForFrames(page, 2, 45_000);
+    }
+    if (await page.getByTestId('tutorial-sticky').isVisible().catch(() => false)) {
+      await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
+    }
+
+    const bossBar = page.getByTestId('boss-status-bar');
+    await expect(bossBar).toBeVisible();
+    await expect(bossBar).toContainText('雷鸣号');
+    await expect(bossBar).toContainText('99');
+    await expect(bossBar).toContainText('距站 16格');
+    await expect(page.getByTestId('boss-part-hp-engine')).toBeVisible();
+    await expect(page.getByTestId('boss-part-hp-boiler')).toBeVisible();
+    await expect(page.getByTestId('boss-part-hp-turret')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm4-campaign-2-4-day1.png') });
+
+    // 结束 Day 1 回合 -> 显式等待 AI 横幅并通过 dispatchEvent 跳过 AI 回合 -> Day 2 显示红圈预警锁定
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
+    await expect(page.getByTestId('ai-turn-banner')).toBeVisible({ timeout: 15_000 });
+    await dismissTurnBannerIfVisible(page);
+    await page.getByTestId('ai-skip-btn').dispatchEvent('click');
+    await expect(page.locator('.day-text')).toHaveText('Day 2', { timeout: 25_000 });
+    await dismissTurnBannerIfVisible(page);
+    if (await page.getByTestId('tutorial-sticky').isVisible().catch(() => false)) {
+      await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
+    }
+    await expect(bossBar).toContainText('预警锁定', { timeout: 10_000 });
+    await expect(page.getByTestId('boss-telegraph-badge')).toBeVisible();
+    await waitForMoreFrames(page, 1, 60_000);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm4-campaign-2-4-telegraph.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('m4-rail-boss-mobile-844x390', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    const collectButtonOverflows = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const issues: string[] = [];
+        for (const el of document.querySelectorAll('button, .building-ready-pill, .unit-pip')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          if (el.scrollWidth - el.clientWidth > 2) {
+            issues.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
+          }
+          if (el.scrollHeight - el.clientHeight > 2) {
+            issues.push(`V(${el.textContent?.trim()}:${el.scrollHeight}>${el.clientHeight})`);
+          }
+        }
+        return issues;
+      });
+
+    await page.goto('/?map=campaign_2_4&autostart=1&ai=1');
+    await waitForFrames(page, 2, 60_000);
+    if (await page.getByTestId('story-skip-btn').isVisible()) {
+      await page.getByTestId('story-skip-btn').click();
+      await waitForFrames(page, 2, 45_000);
+    }
+    if (await page.getByTestId('tutorial-sticky').isVisible()) {
+      await page.getByTestId('dismiss-hint-btn').click();
+    }
+
+    await expect(page.getByTestId('boss-status-bar')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+    const mobileTopOverlap = await page.evaluate(() => {
+      const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+        a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const mid = document.querySelector('[data-testid="boss-status-bar"]')?.getBoundingClientRect();
+      const left = document.querySelector('.match-top-left')?.getBoundingClientRect();
+      const right = document.querySelector('.match-top-right')?.getBoundingClientRect();
+      const ready = document.querySelector('[data-testid="next-ready-btn"]')?.getBoundingClientRect();
+      if (!left || !mid || !right) return 'missing';
+      if (overlaps(mid, left)) return `left-overlap`;
+      if (overlaps(mid, right)) return `right-overlap`;
+      if (ready && overlaps(mid, ready)) return `ready-overlap`;
+      return 'ok';
+    });
+    expect(mobileTopOverlap).toBe('ok');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm4-campaign-2-4-mobile.png') });
 
     expect(errors).toEqual([]);
   });

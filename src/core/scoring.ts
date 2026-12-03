@@ -38,7 +38,13 @@ export function evaluateMatchScore(state: GameState, playerIndex = 0): MatchScor
 
   let powerScore: number;
   if (pStats.enemyValueDestroyed <= 0) {
-    if (isWinner && (state.winReason === 'survive_days' || state.winReason === 'hq_captured') && pStats.ownValueLost <= 3000) {
+    if (
+      isWinner &&
+      (state.winReason === 'survive_days' ||
+        state.winReason === 'hq_captured' ||
+        state.winReason === 'boss_destroyed') &&
+      pStats.ownValueLost <= 3000
+    ) {
       powerScore = 92;
     } else if (pStats.ownValueLost === 0) {
       powerScore = 80;

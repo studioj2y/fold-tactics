@@ -1,0 +1,121 @@
+{
+  "id": "campaign_2_4",
+  "name": "铁轨上的巨兽",
+  "mode": "campaign",
+  "size": [24, 12],
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . . . ~ . . . @ . . T . . . . ^ T . .",
+    ". . C . . . . . ~ . . . . . . . . . . . . . . .",
+    ". . . = = = A . # = = = R . . T . c . . f . h .",
+    ". . F . . = . . ~ . . = . . % . . . . . . . . .",
+    ". . . = . = . . ~ T . = . . % . . . . . . . . .",
+    ". = = = = = = = # = = = = = = = = = = = = = = =",
+    ". H . . . . . . ~ . . . . . . . . . . . . . . .",
+    ". . . = = = . . ~ . T . @ . . . . . . . . . . .",
+    ". . F . . = . . # = = = = . % . . . . . . . . .",
+    ". C . . . . . T ~ . . . = . % . . . . . f . c .",
+    ". . . @ . . . . ~ . . R . = = = . . T . . . . .",
+    "^ . T . . . . . ~ . . . . . . . . . ^ . . . T ^"
+  ],
+  "players": [
+    { "faction": "crimson", "cos": ["blaze", "ariel"], "funds": 10000, "ai": null },
+    { "faction": "soot", "cos": ["cinder", "cog"], "funds": 6000, "ai": "dionysus_v1" }
+  ],
+  "boss": {
+    "id": "rail_cannon",
+    "name": "雷鸣号",
+    "owner": 1,
+    "railRow": 5,
+    "startX": 18,
+    "targetStationX": 2,
+    "partMaxHp": 99
+  },
+  "units": [
+    { "type": "GUN", "owner": 0, "pos": [5, 3], "hp": 100 },
+    { "type": "HOV", "owner": 0, "pos": [5, 7], "hp": 100 },
+    { "type": "LT", "owner": 0, "pos": [6, 4], "hp": 100 },
+    { "type": "WLK", "owner": 0, "pos": [6, 6], "hp": 100 },
+    { "type": "HOW", "owner": 0, "pos": [4, 4], "hp": 100 },
+    { "type": "KAT", "owner": 0, "pos": [4, 7], "hp": 100 },
+    { "type": "SUP", "owner": 0, "pos": [4, 5], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [4, 2], "hp": 100 },
+    { "type": "INF", "owner": 0, "pos": [5, 8], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [16, 4], "hp": 100 },
+    { "type": "WLK", "owner": 1, "pos": [16, 7], "hp": 100 },
+    { "type": "FLK", "owner": 1, "pos": [17, 3], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [15, 5], "hp": 100 },
+    { "type": "LT", "owner": 1, "pos": [15, 8], "hp": 100 },
+    { "type": "HOW", "owner": 1, "pos": [17, 6], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [14, 3], "hp": 100 },
+    { "type": "INF", "owner": 1, "pos": [14, 8], "hp": 100 }
+  ],
+  "campaign": {
+    "code": "2-4",
+    "objectiveSummary": "摧毁铁道巨炮「雷鸣号」炮塔车，阻止列车撞入西侧终点站 (2, 5)",
+    "parDays": 8,
+    "lockLoadout": false,
+    "introScript": [
+      {
+        "speakerCo": "cinder",
+        "side": "right",
+        "text": "欢迎来到铁轨终点站！我与齿轮夫人亲自押运「雷鸣号」，第 2 天起它就会全速碾碎西侧防线！",
+        "focusCoord": [18, 5]
+      },
+      {
+        "speakerCo": "cog",
+        "side": "right",
+        "text": "蒸汽锅炉满压运转中，孩子们尽管放心冲锋，坏了阿姨马上帮你们修好哦！",
+        "focusCoord": [20, 5]
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "text": "整列车分为「装甲车头」「锅炉车」与「巨炮炮塔车」三节，每节均按重甲巨像标准承伤；注意地面红圈会提前一回合预告轰炸落点！",
+        "focusCoord": [22, 5]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "想赢有两种打法：派空军气垫先敲烂车头让它停轨，或者蓄满双重轰鸣直接掀翻后面的炮塔车——全军，拆铁路去咯！",
+        "focusCoord": [2, 5]
+      }
+    ],
+    "outroScript": [
+      {
+        "speakerCo": "cog",
+        "side": "right",
+        "text": "哎呀，主炮塔真被炸哑火了……辛迪加撤退，不过这份战意倒是挺合我胃口的。",
+        "focusCoord": [22, 5]
+      },
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "text": "「雷鸣号」损毁已记录。既然你们通过了铁道测试，那么我们在自定义模拟演习场正式奉陪。"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "text": "哈哈！不仅守住了终点站，连煤烟辛迪加的三位头领资料也都归入我方战情手册啦！"
+      }
+    ],
+    "hints": [
+      {
+        "id": "2_4_start",
+        "trigger": "match_start",
+        "speakerCo": "ariel",
+        "title": "简报 2-4 · 铁轨上的巨兽",
+        "body": "「雷鸣号」将于第 2 天起每回合向西推进 2 格（撞退或碾碎挡路单位），一旦车头抵近终点站 (2,5) 即败！优先夺取北方空港 (6,2) 增援炮艇。",
+        "focusCoord": [18, 5]
+      },
+      {
+        "id": "2_4_boss",
+        "trigger": "day_2",
+        "speakerCo": "blaze",
+        "title": "三条破局路线",
+        "body": "1) 击毁「装甲车头」令整列火车永久停驶；2) 敲碎「蒸汽锅炉」可中断邻格回血并把炮击周期从 2 天延缓到 3 天；3) 摧毁「巨炮炮塔车」直接获胜！",
+        "focusCoord": [22, 5]
+      }
+    ]
+  }
+}

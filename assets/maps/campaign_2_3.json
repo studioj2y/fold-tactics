@@ -47,6 +47,7 @@
     "parDays": 10,
     "turnLimitDays": 15,
     "lockLoadout": true,
+    "nextMapId": "campaign_2_4",
     "introScript": [
       {
         "speakerCo": "zero",

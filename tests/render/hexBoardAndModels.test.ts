@@ -24,9 +24,11 @@ import {
   HEX_BRIDGE_ARCH_CROWN,
   buildBeveledHexTileGeometry,
   buildHexPopUpBookBoard,
+  buildHexTacticalOverlay,
   isHexBridgeTile,
   updateRiverAnimItems
 } from '../../src/render/HexBoardMeshBuilder';
+import { buildCardstockBossCarModel } from '../../src/render/CardstockModels';
 
 function makeBucket(): CardstockDisposableBucket {
   return { geometries: [], materials: [], textures: [] };
@@ -540,5 +542,77 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
     expect(getFactionReadyAccentHex('azure')).toBe(PAPER_PALETTE.factions.azure[1]);
     expect(getFactionReadyAccentHex('soot')).toBe(PAPER_PALETTE.factions.soot[1]);
     expect(getFactionReadyAccentHex('neutral')).toBe(PAPER_PALETTE.factions.amber[1]);
+  });
+
+  it('builds railway tracks, buffer station, skipGtao 7-hex telegraph reticles, and 3D cardstock Boss cars in Node', () => {
+    const bucket = makeBucket();
+    const mats = new CardstockMaterialLibrary(bucket);
+    const tiles = [];
+    for (let gy = 0; gy < 6; gy++) {
+      for (let gx = 0; gx < 10; gx++) {
+        tiles.push({ gx, gy, terrain: (gy === 3 ? 'road' : 'plain') as 'road' | 'plain' });
+      }
+    }
+    const boardRes = buildHexPopUpBookBoard({
+      cols: 10,
+      rows: 6,
+      tiles,
+      overlay: {
+        reachableCoords: [],
+        attackableCoords: [],
+        zocCoords: [],
+        pathCoords: []
+      },
+      railSpec: { railRow: 3, stationX: 1, endX: 9 },
+      mats,
+      bucket,
+      includeDeskProps: false
+    });
+    const railMeshes: THREE.Mesh[] = [];
+    boardRes.boardGroup.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.hexKind === 'rail_track') {
+        railMeshes.push(o as THREE.Mesh);
+      }
+    });
+    expect(railMeshes.length).toBeGreaterThan(4);
+    for (const rm of railMeshes) {
+      expect(rm.userData.skipGtao).toBe(true);
+      expect(rm.geometry.getAttribute('color')).toBeDefined();
+    }
+
+    const overlayGroup = buildHexTacticalOverlay({
+      cols: 10,
+      rows: 6,
+      tiles,
+      overlay: {
+        reachableCoords: [],
+        attackableCoords: [],
+        zocCoords: [],
+        pathCoords: [],
+        telegraphCoords: [{ x: 4, y: 3 }, { x: 3, y: 3 }, { x: 5, y: 3 }]
+      },
+      mats,
+      bucket
+    });
+    const telegraphMeshes: THREE.Mesh[] = [];
+    overlayGroup.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.overlayKind === 'boss_telegraph') {
+        telegraphMeshes.push(o as THREE.Mesh);
+      }
+    });
+    expect(telegraphMeshes.length).toBeGreaterThanOrEqual(3);
+    for (const tm of telegraphMeshes) {
+      expect(tm.userData.skipGtao).toBe(true);
+    }
+
+    const engineBuilt = buildCardstockBossCarModel('engine', false, mats, bucket);
+    const boilerBuilt = buildCardstockBossCarModel('boiler', false, mats, bucket);
+    const turretBuilt = buildCardstockBossCarModel('turret', false, mats, bucket);
+    const turretWreck = buildCardstockBossCarModel('turret', true, mats, bucket);
+    expect(engineBuilt.root.children.length).toBeGreaterThan(1);
+    expect(boilerBuilt.root.children.length).toBeGreaterThan(1);
+    expect(turretBuilt.turretPivot).not.toBeNull();
+    expect(turretWreck.turretPivot).toBeNull();
+    expect(engineBuilt.contactDecal.userData.skipGtao).toBe(true);
   });
 });

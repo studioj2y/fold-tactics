@@ -7,7 +7,7 @@ import {
   type CardstockMaterialLibrary
 } from './CardstockMaterial';
 import { HEX_DIR_ANGLES_RAD, HEX_PROP_MAX_RADIUS } from './hexGeometry';
-import type { CoId, FactionId, UnitTypeId } from '../core/types';
+import type { BossPartId, CoId, FactionId, UnitTypeId } from '../core/types';
 import { PAPER_ACTED_TINT_HEX, PAPER_PALETTE } from './palette';
 
 export type CardstockTerrainModelKind =
@@ -2203,4 +2203,216 @@ function buildBaseCardstockUnitModel(
 
   void fuselage;
   return { root, hullPivot, turretPivot: null, contactDecal, animatedParts };
+}
+
+export interface BuiltCardstockBossCar {
+  readonly root: THREE.Group;
+  readonly bodyPivot: THREE.Group;
+  readonly turretPivot: THREE.Group | null;
+  readonly contactDecal: THREE.Mesh;
+  readonly animatedParts: readonly THREE.Group[];
+}
+
+/**
+ * 构建 1×2 节“雷鸣号”列车炮车厢（车头 engine / 锅炉 boiler / 主炮塔 turret / 损毁残骸）。
+ */
+export function buildCardstockBossCarModel(
+  partId: BossPartId,
+  destroyed: boolean,
+  mats: CardstockMaterialLibrary,
+  bucket: CardstockDisposableBucket
+): BuiltCardstockBossCar {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+  const animatedParts: THREE.Group[] = [];
+
+  const contactDecal = mats.createContactAoDecal(0.88, 0.42, 0.85, bucket);
+  contactDecal.position.set(0, 0.002, 0);
+  root.add(contactDecal);
+
+  const chassisMat = mats.paper(PAPER_PALETTE.slateDark, { roughness: 0.82, edgeStrength: 0.4 });
+  const sootBaseMat = mats.paper(PAPER_PALETTE.factions.soot[0], { roughness: 0.86, edgeStrength: 0.42 });
+  const sootMidMat = mats.paper(PAPER_PALETTE.factions.soot[1], { roughness: 0.85, edgeStrength: 0.4 });
+  const crimsonMat = mats.paper(PAPER_PALETTE.factions.crimson[1], { roughness: 0.84, edgeStrength: 0.4 });
+  const brassMat = mats.paper(PAPER_PALETTE.factions.amber[1], { roughness: 0.76, edgeStrength: 0.38 });
+  const kraftMat = mats.paper(PAPER_PALETTE.kraftDeep, { roughness: 0.90, edgeStrength: 0.35 });
+  const wreckMat = mats.paper(PAPER_PALETTE.sootAsh, { roughness: 0.94, edgeStrength: 0.32 });
+  const scorchMat = mats.paper(PAPER_PALETTE.inkSoft, { roughness: 0.92, edgeStrength: 0.3 });
+
+  // 共享双轴铁道底盘 + 4 对车轮
+  const chassis = addPart(bodyPivot, new THREE.BoxGeometry(1.78, 0.09, 0.54), chassisMat, bucket, {
+    minAo: 0.82
+  });
+  chassis.position.set(0, 0.095, 0);
+
+  for (const wx of [-0.66, -0.26, 0.26, 0.66]) {
+    for (const wz of [-0.21, 0.21]) {
+      const wheel = addPart(bodyPivot, new THREE.CylinderGeometry(0.068, 0.068, 0.045, 12), scorchMat, bucket, {
+        minAo: 0.84
+      });
+      wheel.rotation.x = Math.PI * 0.5;
+      wheel.position.set(wx, 0.068, wz);
+    }
+  }
+
+  for (const bx of [-0.92, 0.92]) {
+    const bumper = addPart(bodyPivot, new THREE.BoxGeometry(0.08, 0.07, 0.36), scorchMat, bucket, {
+      minAo: 0.84
+    });
+    bumper.position.set(bx, 0.095, 0);
+  }
+
+  if (destroyed) {
+    const hullWreck = addPart(bodyPivot, new THREE.BoxGeometry(1.48, 0.20, 0.46), wreckMat, bucket, {
+      minAo: 0.84
+    });
+    hullWreck.position.set(0, 0.22, 0);
+    hullWreck.rotation.set(0.04, 0.02, -0.05);
+
+    const scorchPlate = addPart(bodyPivot, new THREE.BoxGeometry(0.82, 0.14, 0.34), scorchMat, bucket, {
+      minAo: 0.85
+    });
+    scorchPlate.position.set(-0.18, 0.29, 0.02);
+    scorchPlate.rotation.z = 0.09;
+
+    const bentBeam = addPart(bodyPivot, new THREE.CylinderGeometry(0.04, 0.05, 0.48, 8), chassisMat, bucket, {
+      minAo: 0.86
+    });
+    bentBeam.position.set(0.28, 0.34, -0.04);
+    bentBeam.rotation.set(0.22, 0, -0.65);
+
+    return { root, bodyPivot, turretPivot: null, contactDecal, animatedParts };
+  }
+
+  if (partId === 'engine') {
+    const body = addPart(bodyPivot, new THREE.BoxGeometry(1.36, 0.32, 0.50), sootBaseMat, bucket, {
+      minAo: 0.84
+    });
+    body.position.set(0.10, 0.29, 0);
+
+    const roof = addPart(bodyPivot, new THREE.BoxGeometry(0.76, 0.14, 0.52), crimsonMat, bucket, {
+      minAo: 0.88
+    });
+    roof.position.set(0.40, 0.50, 0);
+
+    // 西向楔形破障排障铲
+    const prow = addPart(bodyPivot, new THREE.ConeGeometry(0.26, 0.42, 4), crimsonMat, bucket, {
+      minAo: 0.84
+    });
+    prow.rotation.z = Math.PI * 0.5;
+    prow.rotation.x = Math.PI * 0.25;
+    prow.position.set(-0.78, 0.19, 0);
+
+    // 黄铜前照灯
+    for (const lz of [-0.15, 0.15]) {
+      const lamp = addPart(bodyPivot, new THREE.CylinderGeometry(0.04, 0.04, 0.06, 8), brassMat, bucket, {
+        minAo: 0.90
+      });
+      lamp.rotation.z = Math.PI * 0.5;
+      lamp.position.set(-0.62, 0.32, lz);
+    }
+
+    // 排气管烟囱 + 蒸汽扑动画组
+    const stack = addPart(bodyPivot, new THREE.CylinderGeometry(0.09, 0.065, 0.28, 10), scorchMat, bucket, {
+      minAo: 0.85
+    });
+    stack.position.set(-0.34, 0.54, 0);
+
+    for (const pIdx of [0, 1]) {
+      const puffGroup = new THREE.Group();
+      puffGroup.userData.bossAnimKind = 'smoke_puff';
+      puffGroup.userData.phase = pIdx * 0.5;
+      puffGroup.position.set(-0.34, 0.72 + pIdx * 0.12, 0);
+      addPart(
+        puffGroup,
+        new THREE.DodecahedronGeometry(0.08 - pIdx * 0.015, 0),
+        wreckMat,
+        bucket,
+        { minAo: 0.90 }
+      );
+      bodyPivot.add(puffGroup);
+      animatedParts.push(puffGroup);
+    }
+
+    return { root, bodyPivot, turretPivot: null, contactDecal, animatedParts };
+  }
+
+  if (partId === 'boiler') {
+    const tankDrum = addPart(bodyPivot, new THREE.CylinderGeometry(0.23, 0.23, 1.44, 14), sootMidMat, bucket, {
+      minAo: 0.84
+    });
+    tankDrum.rotation.z = Math.PI * 0.5;
+    tankDrum.position.set(0, 0.31, 0);
+
+    for (const bx of [-0.46, 0, 0.46]) {
+      const band = addPart(bodyPivot, new THREE.CylinderGeometry(0.245, 0.245, 0.06, 14), brassMat, bucket, {
+        minAo: 0.88
+      });
+      band.rotation.z = Math.PI * 0.5;
+      band.position.set(bx, 0.31, 0);
+    }
+
+    const ammoRack = addPart(bodyPivot, new THREE.BoxGeometry(0.54, 0.14, 0.46), kraftMat, bucket, {
+      minAo: 0.88
+    });
+    ammoRack.position.set(0.22, 0.20, 0);
+
+    const valveGroup = new THREE.Group();
+    valveGroup.userData.bossAnimKind = 'valve_pulse';
+    valveGroup.position.set(-0.24, 0.54, 0);
+    addPart(valveGroup, new THREE.CylinderGeometry(0.065, 0.08, 0.11, 10), crimsonMat, bucket, {
+      minAo: 0.90
+    });
+    bodyPivot.add(valveGroup);
+    animatedParts.push(valveGroup);
+
+    return { root, bodyPivot, turretPivot: null, contactDecal, animatedParts };
+  }
+
+  // 'turret': 列车巨炮主炮塔（带独立 turretPivot 供瞄准旋转与后坐）
+  const deck = addPart(bodyPivot, new THREE.BoxGeometry(1.58, 0.14, 0.52), sootBaseMat, bucket, {
+    minAo: 0.84
+  });
+  deck.position.set(0, 0.21, 0);
+
+  const barbette = addPart(bodyPivot, new THREE.CylinderGeometry(0.32, 0.35, 0.12, 8), kraftMat, bucket, {
+    minAo: 0.86
+  });
+  barbette.position.set(0, 0.32, 0);
+
+  const turretPivot = new THREE.Group();
+  turretPivot.position.set(0, 0.42, 0);
+  bodyPivot.add(turretPivot);
+
+  const turretBody = addPart(turretPivot, new THREE.BoxGeometry(0.56, 0.22, 0.62), sootMidMat, bucket, {
+    minAo: 0.86
+  });
+  turretBody.position.set(0, 0.08, 0);
+
+  const armorCheek = addPart(turretPivot, new THREE.BoxGeometry(0.60, 0.14, 0.36), crimsonMat, bucket, {
+    minAo: 0.88
+  });
+  armorCheek.position.set(0, 0.16, -0.06);
+
+  // 巨型列车主炮管（沿局部 +Z 朝向，配合 Math.atan2(dx, dz)）
+  const mantlet = addPart(turretPivot, new THREE.BoxGeometry(0.24, 0.14, 0.18), brassMat, bucket, {
+    minAo: 0.88
+  });
+  mantlet.position.set(0, 0.12, 0.34);
+
+  const barrel = addPart(turretPivot, new THREE.CylinderGeometry(0.068, 0.082, 0.92, 12), chassisMat, bucket, {
+    minAo: 0.86
+  });
+  barrel.rotation.x = Math.PI * 0.5;
+  barrel.rotation.x -= 0.16;
+  barrel.position.set(0, 0.21, 0.72);
+
+  const muzzleBrake = addPart(turretPivot, new THREE.CylinderGeometry(0.095, 0.095, 0.14, 10), crimsonMat, bucket, {
+    minAo: 0.88
+  });
+  muzzleBrake.rotation.x = Math.PI * 0.5 - 0.16;
+  muzzleBrake.position.set(0, 0.285, 1.15);
+
+  return { root, bodyPivot, turretPivot, contactDecal, animatedParts };
 }
