@@ -113,6 +113,12 @@ export interface CoHooks {
   readonly canEnterTerrain?: (ctx: CoHookContext, unit: UnitState, terrain: TerrainId) => number | null;
 }
 
+export type CoPortraitVariant = 'default' | 'happy' | 'serious' | 'shocked' | 'power';
+
+export type StoryDialogueExpression = 'default' | 'happy' | 'serious' | 'shocked';
+
+export type StoryDialogueMood = 'calm' | 'excited' | 'angry' | 'smug' | 'shocked';
+
 export interface CoDef {
   readonly id: CoId;
   readonly name: string;
@@ -134,6 +140,10 @@ export interface CoDef {
   readonly scopName: string;
   readonly scopDesc: string;
   readonly tagline: string;
+  readonly powerCry?: {
+    readonly cop: string;
+    readonly scop: string;
+  };
   readonly hooks: CoHooks;
 }
 
@@ -167,6 +177,17 @@ export interface StoryDialogueLine {
   readonly side: 'left' | 'right';
   readonly text: string;
   readonly focusCoord?: readonly [number, number];
+  readonly expression?: StoryDialogueExpression;
+  readonly mood?: StoryDialogueMood;
+}
+
+export interface BattleRadioQuip {
+  readonly id: string;
+  readonly trigger: 'co_deploy' | 'boss_part_down' | 'tag_relay';
+  readonly speakerCo: CoId;
+  readonly targetPartId?: BossPartId;
+  readonly text: string;
+  readonly expression?: StoryDialogueExpression;
 }
 
 export interface CampaignMetaSpec {
@@ -177,9 +198,12 @@ export interface CampaignMetaSpec {
   readonly turnLimitDays?: number;
   readonly lockLoadout?: boolean;
   readonly nextMapId?: string;
+  readonly actLabel?: string;
+  readonly regionId?: string;
   readonly hints?: readonly CampaignHintSpec[];
   readonly introScript?: readonly StoryDialogueLine[];
   readonly outroScript?: readonly StoryDialogueLine[];
+  readonly battleQuips?: readonly BattleRadioQuip[];
 }
 
 export type BossPartId = 'engine' | 'boiler' | 'turret';

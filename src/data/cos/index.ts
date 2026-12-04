@@ -42,6 +42,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '燃烧吧，钢铁之魂！',
     scopDesc: '近战攻击再 +30%、移动 +2；近战击杀后可再动一次（每回合限 1 次）',
     tagline: '装甲的厚度，就是男人的觉悟！',
+    powerCry: {
+      cop: '全军听我口令——踩满油门，正面碾过去！',
+      scop: '铁拳蓄压完毕！燃烧吧，钢铁之魂——接招吧！'
+    },
     hooks: {}
   },
   dolly: {
@@ -64,6 +68,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '螺旋，贯穿天地！',
     scopDesc: '向敌方主力轴向直线掘进，自然路面化为泥沼并沿途造成 40 HP 伤害',
     tagline: '没有钻不穿的山，只有转得不够快的钻头！',
+    powerCry: {
+      cop: '挡路的东西全敲碎！看我现挖一座掩体出来！',
+      scop: '转速拉到极限啦——天元螺旋，贯穿天地！'
+    },
     hooks: {}
   },
   celine: {
@@ -86,6 +94,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '蓝色流星雨',
     scopDesc: '气垫与空军移动 +2、攻击再 +25%，每次攻击后溅射邻格敌军 10 HP',
     tagline: '跟不上我的速度？那就看着我的尾流吧！',
+    powerCry: {
+      cop: '高度压低、尾流全开——抓得到我的影子吗？',
+      scop: '航线净空！化作蓝色流星雨，一口气穿透防线！'
+    },
     hooks: {}
   },
   noah: {
@@ -108,6 +120,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '天罚雷暴',
     scopDesc: '召唤 2 天雷暴（非诺亚空军移 -2 攻 -15%）并轰击全体敌军 -20 HP',
     tagline: '天要下雨？那是我的命令。',
+    powerCry: {
+      cop: '风向变了，小家伙们——先淋场酸雨冷静冷静吧。',
+      scop: '老朽的伞一开，乌云就得听令——天罚雷暴，落！'
+    },
     hooks: {}
   },
   claudia: {
@@ -130,6 +146,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '资本之力',
     scopDesc: '全军回 +20 HP，按每 2,000G 库存资金获得 +5% 攻击（上限 +50%）',
     tagline: '战争？不，这只是一笔买卖，而我从不做亏本生意。',
+    powerCry: {
+      cop: '加急支票签好了——前线需要多少装备，现在就调！',
+      scop: '算盘已经拨定，诸位——尝尝真金白银砸过来的重量吧！'
+    },
     hooks: {}
   },
   seven: {
@@ -152,6 +172,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '命运轮盘',
     scopDesc: '转动三格轮盘（黄金雨 / 全押冲锋 / 777 幸运锁 18 大满贯）',
     tagline: 'All in！命运的轮盘，转起来吧！',
+    powerCry: {
+      cop: '筹码推上桌啦——来，赌一把今晚谁笑到最后！',
+      scop: '三格轮盘开转！全押底池——给我转出 777 来！'
+    },
     hooks: {}
   },
   hilda: {
@@ -174,6 +198,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '万炮齐鸣',
     scopDesc: '间接单位射程再 +2、攻击再 +20%，并无视守方半数地形防御星级',
     tagline: '我不需要看见你。我听得见你的心跳。',
+    powerCry: {
+      cop: '心跳、风偏、回声……全部锁定。校准完毕，开火。',
+      scop: '听风已成网——万炮齐鸣，此刻无人能逃出射界！'
+    },
     hooks: {}
   },
   robin: {
@@ -196,6 +224,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '百狐夜行',
     scopDesc: '全军移动 +1、攻击 +20%，受反击伤害减半',
     tagline: '打了就跑，这叫兵法！',
+    powerCry: {
+      cop: '嘘——踩进树影里还敢东张西望？这发算你们学费啦！',
+      scop: '风声掩护、全队穿插——百狐夜行，一个不留神就摸到背脊啰！'
+    },
     hooks: {}
   },
   ariel: {
@@ -219,6 +251,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '最高动员令',
     scopDesc: '全军移动 +1，本回合全军幸运飙升至 20~49',
     tagline: '沙盘推演完毕——全军按批示推进！',
+    powerCry: {
+      cop: '加急公文签发完毕——预备军费立即拨付前线！',
+      scop: '白羽升空，全军按最高动员令推进——别把勇气算进偏差里！'
+    },
     hooks: {}
   },
   cinder: {
@@ -242,6 +278,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '焚风',
     scopDesc: '召唤 2 天煤烟天气，敌全军燃料减半并受 -10 HP 灼伤',
     tagline: '呼吸吧……尽情呼吸这美丽的黑色。',
+    powerCry: {
+      cop: '容我摘帽致意——请欣赏这出落幕前的黑烟帷幕吧！',
+      scop: '舞台灯火熄灭，剧终焚风降临——在煤灰中谢幕吧！'
+    },
     hooks: {}
   },
   cog: {
@@ -265,6 +305,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '总动员',
     scopDesc: '每座己方空置铸造厂免费出击 1 辆可立即行动的 7 HP 轻坦',
     tagline: '孩子们，开饭啦，再造一辆吧。',
+    powerCry: {
+      cop: '孩子们别急呀，热腾腾的新铁皮刚下产线，快去上阵！',
+      scop: '炉火开到最大！所有工坊一起出货——大家开饭啰！'
+    },
     hooks: {}
   },
   zero: {
@@ -288,6 +332,10 @@ export const CO_DEFS: Record<CoId, CoDef> = {
     scopName: '演算终局',
     scopDesc: '全军攻击 +40%，敌方下回合全军移动力 -2',
     tagline: '你们的胜率是 0.03%。……修正：0.02%。',
+    powerCry: {
+      cop: '你们的反击路径已提前封死。偏差：零。',
+      scop: '全变量收敛完毕。欢迎来到——演算终局。'
+    },
     hooks: {}
   }
 };
