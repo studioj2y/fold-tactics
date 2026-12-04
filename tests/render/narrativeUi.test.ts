@@ -3,12 +3,15 @@ import type { BattleRadioQuip, CoDef, CoId, CoPortraitVariant } from '../../src/
 import { ALL_SELECTABLE_CO_IDS, CO_DEFS } from '../../src/data/cos';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { pickBattleRadioQuip } from '../../src/ui/BattleRadioToast';
+import type { CampaignProgressMap } from '../../src/ui/campaignProgress';
+import { getSelectableSkirmishCos } from '../../src/ui/MatchHud';
 import { resolveCoPortraitUrl } from '../../src/ui/portraitResolver';
 import { hasPowerPortraitCutout, resolveCutInShout } from '../../src/ui/PowerCutInBanner';
 import {
   createTypewriterController,
   stepTheaterAdvance
 } from '../../src/ui/StoryTheaterModal';
+import { buildWorldMapNodeViewModels } from '../../src/ui/WorldMapView';
 
 describe('Task 5: StoryTheater & BattleRadioToast helpers', () => {
   describe('stepTheaterAdvance', () => {
@@ -235,6 +238,99 @@ describe('Task 6: PowerCutInBanner helpers', () => {
 
       expect(hasPowerPortraitCutout('zero', manifestVariants)).toBe(false);
       expect(resolveCoPortraitUrl('zero', 'power', manifestVariants, basePortraits)).toBeNull();
+    });
+  });
+});
+
+describe('Task 7: WorldMapView & Ariel skirmish anti-spoiler helpers', () => {
+  describe('getSelectableSkirmishCos', () => {
+    it('returns 11 COs excluding ariel prior to clearing campaign_2_3', () => {
+      const emptyProgress: CampaignProgressMap = {};
+      const pre23Progress: CampaignProgressMap = {
+        prologue_0_1: { bestScore: 280, bestRank: 'S', bestDays: 3 },
+        campaign_2_2: { bestScore: 250, bestRank: 'A', bestDays: 6 }
+      };
+
+      const emptyList = getSelectableSkirmishCos(emptyProgress, false);
+      expect(emptyList).toHaveLength(11);
+      expect(emptyList).not.toContain('ariel');
+      expect(emptyList).toContain('blaze');
+      expect(emptyList).toContain('zero');
+
+      const pre23List = getSelectableSkirmishCos(pre23Progress, false);
+      expect(pre23List).toHaveLength(11);
+      expect(pre23List).not.toContain('ariel');
+    });
+
+    it('returns all 12 COs including ariel after clearing campaign_2_3 or when forceUnlockAll is true', () => {
+      const post23Progress: CampaignProgressMap = {
+        campaign_2_3: { bestScore: 295, bestRank: 'S', bestDays: 6 }
+      };
+
+      const post23List = getSelectableSkirmishCos(post23Progress, false);
+      expect(post23List).toHaveLength(12);
+      expect(post23List).toContain('ariel');
+
+      const forcedList = getSelectableSkirmishCos({}, true);
+      expect(forcedList).toHaveLength(12);
+      expect(forcedList).toContain('ariel');
+    });
+  });
+
+  describe('buildWorldMapNodeViewModels', () => {
+    it('marks only prologue_0_1 unlocked and frontier on empty save and locks 0-2..2-4', () => {
+      const models = buildWorldMapNodeViewModels({}, false);
+      expect(models).toHaveLength(CAMPAIGN_MAPS.length);
+
+      expect(models[0]?.node.mapId).toBe('prologue_0_1');
+      expect(models[0]?.unlocked).toBe(true);
+      expect(models[0]?.cleared).toBe(false);
+      expect(models[0]?.isFrontier).toBe(true);
+      expect(models[0]?.bestRecord).toBeNull();
+
+      for (let i = 1; i < models.length; i++) {
+        expect(models[i]?.unlocked).toBe(false);
+        expect(models[i]?.cleared).toBe(false);
+        expect(models[i]?.isFrontier).toBe(false);
+      }
+    });
+
+    it('unlocks up to i+1 sequentially on clear and preserves best rank records', () => {
+      const progress: CampaignProgressMap = {
+        prologue_0_1: { bestScore: 290, bestRank: 'S', bestDays: 3 },
+        prologue_0_2: { bestScore: 245, bestRank: 'A', bestDays: 5 }
+      };
+      const models = buildWorldMapNodeViewModels(progress, false);
+
+      expect(models[0]?.unlocked).toBe(true);
+      expect(models[0]?.cleared).toBe(true);
+      expect(models[0]?.isFrontier).toBe(false);
+      expect(models[0]?.bestRecord?.bestRank).toBe('S');
+
+      expect(models[1]?.unlocked).toBe(true);
+      expect(models[1]?.cleared).toBe(true);
+      expect(models[1]?.isFrontier).toBe(false);
+      expect(models[1]?.bestRecord?.bestRank).toBe('A');
+
+      expect(models[2]?.node.mapId).toBe('prologue_0_3');
+      expect(models[2]?.unlocked).toBe(true);
+      expect(models[2]?.cleared).toBe(false);
+      expect(models[2]?.isFrontier).toBe(true);
+      expect(models[2]?.bestRecord).toBeNull();
+
+      for (let i = 3; i < models.length; i++) {
+        expect(models[i]?.unlocked).toBe(false);
+        expect(models[i]?.isFrontier).toBe(false);
+      }
+    });
+
+    it('unlocks all 11 campaign nodes when forceUnlockAll is true', () => {
+      const models = buildWorldMapNodeViewModels({}, true);
+      expect(models).toHaveLength(11);
+      for (const vm of models) {
+        expect(vm.unlocked).toBe(true);
+      }
+      expect(models[0]?.isFrontier).toBe(true);
     });
   });
 });

@@ -29,7 +29,13 @@ import type {
 } from '../core/types';
 import { ALL_SELECTABLE_CO_IDS, CO_DEFS } from '../data/cos';
 import { CAMPAIGN_MAPS, getBuiltinMap, SKIRMISH_MAPS } from '../data/maps';
-import { isCoUnlocked, type CampaignProgressMap } from './campaignProgress';
+import {
+  isArielIdentityRevealed,
+  isCampaignMapUnlocked,
+  isCoUnlocked,
+  type CampaignProgressMap
+} from './campaignProgress';
+import { WorldMapView } from './WorldMapView';
 import { TERRAIN_DEFS } from '../data/terrain';
 import { UNIT_DEFS } from '../data/units';
 import { getAbandoningCaptureProgress } from './interaction';
@@ -133,6 +139,10 @@ export interface MatchHudProps {
   readonly onSelectLauncherCo: (coId: CoId) => void;
   readonly launcherTab: 'skirmish' | 'campaign';
   readonly onSetLauncherTab: (tab: 'skirmish' | 'campaign') => void;
+  readonly campaignViewMode: 'map' | 'list';
+  readonly onSetCampaignViewMode: (mode: 'map' | 'list') => void;
+  readonly onReplayStory: (mapId: string, hasClearedOutro: boolean) => void;
+  readonly onOpenArchive: (focusCoId?: CoId) => void;
   readonly campaignProgress: CampaignProgressMap;
   readonly forceUnlockAllCos: boolean;
   readonly justUnlockedAriel: boolean;
@@ -184,6 +194,18 @@ function renderDefenseStamps(stars: number) {
       ))}
     </span>
   );
+}
+
+/**
+ * 遭遇战可选 CO 列表：未揭晓爱芮尔身份前彻底隐藏 'ariel'（返回 11 位），通关 2-3 或全解锁后恢复 12 位。
+ */
+export function getSelectableSkirmishCos(
+  progress: CampaignProgressMap,
+  forceUnlockAll = false
+): readonly CoId[] {
+  return isArielIdentityRevealed(progress, forceUnlockAll)
+    ? ALL_SELECTABLE_CO_IDS
+    : ALL_SELECTABLE_CO_IDS.filter((id) => id !== 'ariel');
 }
 
 export function MatchHud(props: MatchHudProps) {
@@ -1455,7 +1477,9 @@ export function MatchHud(props: MatchHudProps) {
       {/* 翻开桌面战棋手册开局面板 */}
       {props.launcherOpen && (
         <div class="modal-backdrop" data-testid="launcher-modal">
-          <div class="modal-card launcher-card journal-casefile">
+          <div
+            class={`modal-card launcher-card journal-casefile ${props.launcherTab === 'campaign' && props.campaignViewMode === 'map' ? 'is-world-map' : ''}`}
+          >
             <div class="modal-header">
               <span class="launcher-header-title">
                 <span class="badge">FOLDOUT</span>
@@ -1560,7 +1584,7 @@ export function MatchHud(props: MatchHudProps) {
                       </button>
                     </div>
                     <div class="launcher-co-grid">
-                      {ALL_SELECTABLE_CO_IDS.map((coId) => {
+                      {getSelectableSkirmishCos(props.campaignProgress, props.forceUnlockAllCos).map((coId) => {
                         const co = CO_DEFS[coId];
                         const unlocked = isCoUnlocked(coId, props.campaignProgress, props.forceUnlockAllCos);
                         const isPri = unlocked && props.selectedCos[0] === coId;
@@ -1583,27 +1607,43 @@ export function MatchHud(props: MatchHudProps) {
                           );
                         }
                         return (
-                          <button
-                            key={coId}
-                            type="button"
-                            class={`touch-btn launcher-co-pill faction-border-${co.faction} ${isPri || isSec ? 'is-active' : ''}`}
-                            data-testid={`pick-co-${coId}`}
-                            onClick={() => props.onSelectLauncherCo(coId)}
-                          >
-                            {AVAILABLE_CO_PORTRAITS.includes(coId) && (
-                              <span class="launcher-co-avatar-frame">
-                                <img
-                                  src={`/assets/portraits/${coId}.webp`}
-                                  alt=""
-                                  class="launcher-co-avatar"
+                          <div key={coId} class="launcher-co-cell">
+                            <button
+                              type="button"
+                              class={`touch-btn launcher-co-pill faction-border-${co.faction} ${isPri || isSec ? 'is-active' : ''}`}
+                              data-testid={`pick-co-${coId}`}
+                              onClick={() => props.onSelectLauncherCo(coId)}
+                            >
+                              {AVAILABLE_CO_PORTRAITS.includes(coId) && (
+                                <span class="launcher-co-avatar-frame">
+                                  <img
+                                    src={`/assets/portraits/${coId}.webp`}
+                                    alt=""
+                                    class="launcher-co-avatar"
+                                  />
+                                </span>
+                              )}
+                              <span>{co.name}</span>
+                              {(isPri || isSec) && (
+                                <span class="co-role-badge">{isPri ? '主' : '副'}</span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              class="touch-btn launcher-co-archive-btn"
+                              data-testid={`inspect-co-${coId}`}
+                              title={`查看${co.name}人物志`}
+                              aria-label={`查看${co.name}人物志`}
+                              onClick={() => props.onOpenArchive(coId)}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                                <path
+                                  d="M4 2.5h8v11l-4-2.8-4 2.8z"
+                                  fill="currentColor"
                                 />
-                              </span>
-                            )}
-                            <span>{co.name}</span>
-                            {(isPri || isSec) && (
-                              <span class="co-role-badge">{isPri ? '主' : '副'}</span>
-                            )}
-                          </button>
+                              </svg>
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -1662,36 +1702,76 @@ export function MatchHud(props: MatchHudProps) {
                   </div>
                 </div>
               </div>
+            ) : props.campaignViewMode === 'map' ? (
+              <WorldMapView
+                campaignProgress={props.campaignProgress}
+                forceUnlockAllCos={props.forceUnlockAllCos}
+                onStartMatch={props.onStartMatch}
+                onReplayStory={props.onReplayStory}
+                onToggleListView={() => props.onSetCampaignViewMode('list')}
+              />
             ) : (
-              <div class="launcher-list is-campaign-grid">
-                {CAMPAIGN_MAPS.map((m) => {
-                  const rec = props.campaignProgress[m.id];
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      class="touch-btn launcher-map-btn is-campaign"
-                      data-testid={`start-${m.id}`}
-                      onClick={() => props.onStartMatch(m.id)}
-                    >
-                      <span class="campaign-map-left">
-                        <span class="badge faction-bg-crimson">{m.campaign?.code}</span>
-                        <span class="campaign-map-copy">
-                          <strong>{m.name}</strong>
-                          <small class="launcher-tag">
-                            {m.campaign?.objectiveSummary} · {m.campaign?.parDays}D
-                          </small>
-                        </span>
-                      </span>
-                      <span
-                        class={`campaign-rank-pill ${rec ? `rank-${rec.bestRank.toLowerCase()}` : ''}`}
-                        data-testid={`campaign-rank-${m.id}`}
-                      >
-                        {rec ? `${rec.bestRank} 级 · ${rec.bestScore}` : '待出击'}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div class="campaign-list-wrap">
+                <div class="world-map-topbar">
+                  <div class="world-map-heading">
+                    <span class="badge faction-bg-crimson">列表视图</span>
+                    <strong>第一卷 · 煤烟与白羽（全部 11 关）</strong>
+                  </div>
+                  <button
+                    type="button"
+                    class="touch-btn world-view-toggle-btn"
+                    data-testid="campaign-view-toggle-btn"
+                    onClick={() => props.onSetCampaignViewMode('map')}
+                  >
+                    切换战区图
+                  </button>
+                </div>
+                <div class="launcher-list is-campaign-grid">
+                  {(() => {
+                    const orderedCampaignIds = CAMPAIGN_MAPS.map((cm) => cm.id);
+                    return CAMPAIGN_MAPS.map((m) => {
+                      const rec = props.campaignProgress[m.id];
+                      const unlocked = isCampaignMapUnlocked(
+                        m.id,
+                        props.campaignProgress,
+                        orderedCampaignIds,
+                        props.forceUnlockAllCos
+                      );
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={!unlocked}
+                          class={`touch-btn launcher-map-btn is-campaign ${unlocked ? '' : 'is-locked'}`}
+                          data-testid={`start-${m.id}`}
+                          title={unlocked ? m.name : `通关前置关卡后解锁 ${m.name}`}
+                          onClick={() => props.onStartMatch(m.id)}
+                        >
+                          <span class="campaign-map-left">
+                            <span class="badge faction-bg-crimson">{m.campaign?.code}</span>
+                            {!unlocked && <StampIcon kind="lock" className="co-lock-icon" />}
+                            <span class="campaign-map-copy">
+                              <strong>{m.name}</strong>
+                              <small class="launcher-tag">
+                                {m.campaign?.objectiveSummary} · {m.campaign?.parDays}D
+                              </small>
+                            </span>
+                          </span>
+                          <span
+                            class={`campaign-rank-pill ${rec ? `rank-${rec.bestRank.toLowerCase()}` : ''}`}
+                            data-testid={`campaign-rank-${m.id}`}
+                          >
+                            {!unlocked
+                              ? '未解锁'
+                              : rec
+                                ? `${rec.bestRank} 级 · ${rec.bestScore}`
+                                : '待出击'}
+                          </span>
+                        </button>
+                      );
+                    });
+                  })()}
+                </div>
               </div>
             )}
           </div>

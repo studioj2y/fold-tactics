@@ -47,6 +47,7 @@ import { CO_DEFS, PLAYABLE_CO_IDS } from '../data/cos';
 import { BUILTIN_MAPS, CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
 import {
   hasForceUnlockParam,
+  isCampaignMapUnlocked,
   isCoUnlocked,
   loadCampaignProgress,
   recordMissionVictory,
@@ -89,6 +90,7 @@ import {
   type UiMenuAction,
   type UiSelectionState
 } from './interaction';
+import { ArchiveModal } from './ArchiveModal';
 import { BattleRadioToast, pickBattleRadioQuip } from './BattleRadioToast';
 import { MatchHud, type CombatFloatPopup, type OpponentMode } from './MatchHud';
 import type { CutInBannerPayload } from './PowerCutInBanner';
@@ -597,6 +599,9 @@ export function App() {
   const [launcherTab, setLauncherTab] = useState<'skirmish' | 'campaign'>(() =>
     getBuiltinMap(readInitialMapId()).mode === 'campaign' ? 'campaign' : 'skirmish'
   );
+  const [campaignViewMode, setCampaignViewMode] = useState<'map' | 'list'>('map');
+  const [archiveOpen, setArchiveOpen] = useState<boolean>(false);
+  const [archiveFocusCoId, setArchiveFocusCoId] = useState<CoId | null>(null);
   const [activeHint, setActiveHint] = useState<CampaignHintSpec | null>(null);
   const [matchState, setMatchState] = useState<GameState>(createInitialAppState);
   const [uiState, setUiState] = useState<UiSelectionState>(initialUiSelectionState);
@@ -2226,6 +2231,8 @@ export function App() {
     setCombatPopups([]);
     setStoryReplayQueue(null);
     setStoryStage(null);
+    setArchiveOpen(false);
+    setArchiveFocusCoId(null);
     setDrawerOpen(false);
     setLauncherOpen(false);
     setEndTurnConfirm(false);
@@ -2311,8 +2318,19 @@ export function App() {
   };
 
   const startNewMatch = (targetMapId: string, customCos: readonly [CoId, CoId] | null = selectedCos): void => {
-    setCombatPopups([]);
     const base = getBuiltinMap(targetMapId);
+    if (
+      base.mode === 'campaign' &&
+      !isCampaignMapUnlocked(
+        targetMapId,
+        campaignProgress,
+        CAMPAIGN_MAPS.map((m) => m.id),
+        forceUnlockAllCos
+      )
+    ) {
+      return;
+    }
+    setCombatPopups([]);
     const isLockedCampaign = base.mode === 'campaign' && base.campaign?.lockLoadout !== false;
     const effectiveOpponentMode: OpponentMode = base.mode === 'campaign' ? 'ai' : opponentMode;
     if (base.mode === 'campaign') {
@@ -2521,8 +2539,16 @@ export function App() {
     setStoryStage(stages[0]!);
     setStoryLineIndex(0);
   };
-  // Task 7 WorldMapView [重温剧情] hook
-  void replayCampaignStory;
+  const openArchiveModal = (focusCoId?: CoId): void => {
+    soundBankRef.current?.play('ui_tap');
+    setArchiveFocusCoId(focusCoId ?? null);
+    setArchiveOpen(true);
+  };
+
+  const closeArchiveModal = (): void => {
+    soundBankRef.current?.play('ui_tap');
+    setArchiveOpen(false);
+  };
 
   const closeStoryTheater = (): void => {
     const finishedStage = storyStage;
@@ -2694,6 +2720,7 @@ export function App() {
           onOpenSkirmish={() => openLauncherFromTitle('skirmish')}
           onOpenDiorama={() => openShowcaseFromTitle('diorama')}
           onOpenCatalog={() => openShowcaseFromTitle('catalog')}
+          onOpenArchive={() => openArchiveModal()}
           onToggleAudioMute={toggleAudioMute}
         />
       ) : (
@@ -2792,6 +2819,10 @@ export function App() {
           onSelectLauncherCo={handleSelectLauncherCo}
           launcherTab={launcherTab}
           onSetLauncherTab={setLauncherTab}
+          campaignViewMode={campaignViewMode}
+          onSetCampaignViewMode={setCampaignViewMode}
+          onReplayStory={replayCampaignStory}
+          onOpenArchive={(focusCoId) => openArchiveModal(focusCoId)}
           campaignProgress={campaignProgress}
           forceUnlockAllCos={forceUnlockAllCos}
           justUnlockedAriel={justUnlockedAriel}
@@ -2853,6 +2884,14 @@ export function App() {
             onSkip={closeStoryTheater}
           />
         )}
+
+      <ArchiveModal
+        open={archiveOpen}
+        initialCoId={archiveFocusCoId}
+        campaignProgress={campaignProgress}
+        forceUnlockAllCos={forceUnlockAllCos}
+        onClose={closeArchiveModal}
+      />
 
       </div>
   );

@@ -12,6 +12,7 @@ export interface TitleScreenProps {
   readonly onOpenSkirmish: () => void;
   readonly onOpenDiorama: () => void;
   readonly onOpenCatalog: () => void;
+  readonly onOpenArchive: () => void;
   readonly onToggleAudioMute: () => void;
 }
 
@@ -155,6 +156,14 @@ export function TitleScreen(props: TitleScreenProps) {
                   onClick={props.onOpenCatalog}
                 >
                   <span>纸艺图鉴</span>
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn title-sub-btn"
+                  data-testid="title-archive-btn"
+                  onClick={props.onOpenArchive}
+                >
+                  <span>战情档案馆</span>
                 </button>
               </div>
             </nav>
