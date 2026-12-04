@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from collections import deque
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -66,6 +67,11 @@ CO_FACTIONS = {
     "zero": "soot",
 }
 
+PORTRAIT_MOOD_VARIANTS = ("default", "happy", "serious", "shocked")
+PORTRAIT_VARIANTS = ("default", "happy", "serious", "shocked", "power")
+OPTIONAL_PORTRAIT_VARIANTS = ("happy", "serious", "shocked", "power")
+POWER_PORTRAIT_SIZE = (768, 576)
+
 TERRAIN_STANDARDS = [
     ("mountain_a", (256, 256), 240, False),
     ("mountain_b", (256, 256), 240, False),
@@ -95,12 +101,17 @@ def _find_raw_image(directory: Path, stem: str) -> Path | None:
     return None
 
 
-def chroma_key_cyan(rgb_img: Image.Image) -> Image.Image:
+def chroma_key_cyan(rgb_img: Image.Image, max_work_dim: int = 420) -> Image.Image:
     """Flood-fill remove flat #00A8E8 cyan background + inner holes + despill fringes."""
-    work = rgb_img.convert("RGB")
+    if rgb_img.mode in ("RGBA", "LA") or "transparency" in rgb_img.info:
+        rgba_in = rgb_img.convert("RGBA")
+        cyan_bg = Image.new("RGBA", rgba_in.size, (0, 168, 232, 255))
+        work = Image.alpha_composite(cyan_bg, rgba_in).convert("RGB")
+    else:
+        work = rgb_img.convert("RGB")
     max_dim = max(work.size)
-    if max_dim > 420:
-        scale = 420.0 / max_dim
+    if max_dim > max_work_dim:
+        scale = float(max_work_dim) / max_dim
         work = work.resize(
             (max(1, int(round(work.width * scale))), max(1, int(round(work.height * scale)))),
             Image.Resampling.LANCZOS,
@@ -567,15 +578,57 @@ def save_compact_png(img: Image.Image, out_path: Path) -> None:
     rgba.save(out_path, "PNG", optimize=True, compress_level=9)
 
 
-def process_portraits() -> list[str]:
-    """Resize staged raw CO portraits to 512x512 WebPs with subtle cotton tooth & faction wash glaze."""
+def _clamp_warm_ink_floor(arr: "np.ndarray", mask: "np.ndarray | None" = None) -> "np.ndarray":
+    """Clamp RGB channels to warm-ink shadow floor (>= (28, 20, 16)) with zero pure #000000."""
     import numpy as np
 
+    r = np.clip(arr[..., 0], 28, 252)
+    g = np.clip(arr[..., 1], 20, 250)
+    b = np.clip(arr[..., 2], 16, 246)
+    if mask is not None:
+        arr[..., 0] = np.where(mask, r, 0)
+        arr[..., 1] = np.where(mask, g, 0)
+        arr[..., 2] = np.where(mask, b, 0)
+    else:
+        arr[..., 0] = r
+        arr[..., 1] = g
+        arr[..., 2] = b
+    return arr
+
+
+def _process_power_portrait(raw_path: Path, out_path: Path) -> None:
+    """Extract #00A8E8 chroma-keyed RGBA 768x576 power cut-in portrait with warm-ink floor."""
+    import numpy as np
+
+    with Image.open(raw_path) as im:
+        keyed = chroma_key_cyan(im, max_work_dim=POWER_PORTRAIT_SIZE[0])
+
+    padded = ImageOps.pad(
+        keyed,
+        POWER_PORTRAIT_SIZE,
+        method=Image.Resampling.LANCZOS,
+        color=(0, 0, 0, 0),
+    )
+    arr = np.asarray(padded, dtype=np.uint8).copy()
+    visible_mask = arr[..., 3] > 0
+    _clamp_warm_ink_floor(arr, mask=visible_mask)
+    Image.fromarray(arr, mode="RGBA").save(out_path, "WEBP", quality=88, method=6)
+
+
+def process_portraits(
+    raw_dir: Path | None = None,
+    out_dir: Path | None = None,
+) -> list[str]:
+    """Process 5-state CO portraits: 512x512 RGB mood WebPs and 768x576 RGBA chroma-keyed power WebPs."""
+    import numpy as np
+
+    src_dir = raw_dir or RAW_PORTRAIT_DIR
+    dst_dir = out_dir or OUT_PORTRAIT_DIR
     processed: list[str] = []
-    if not RAW_PORTRAIT_DIR.exists():
+    if not src_dir.exists():
         return processed
 
-    OUT_PORTRAIT_DIR.mkdir(parents=True, exist_ok=True)
+    dst_dir.mkdir(parents=True, exist_ok=True)
     size = 512
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     weave = 0.55 * np.sin(xx * 0.44 + yy * 0.14) + 0.45 * np.sin(yy * 0.46 - xx * 0.12)
@@ -584,58 +637,85 @@ def process_portraits() -> list[str]:
     radial = np.sqrt(dx * dx + dy * dy)
 
     for co_id in ALL_COS:
-        raw_path = _find_raw_image(RAW_PORTRAIT_DIR, co_id)
-        if raw_path is None:
-            continue
-
-        seed = sum((idx + 1) * ord(ch) for idx, ch in enumerate(co_id)) + 2026
-        rng = np.random.default_rng(seed)
-        fine = rng.normal(0.0, 1.0, (size, size)).astype(np.float32)
-        coarse_grid = rng.normal(0.0, 1.0, (size // 6, size // 6)).astype(np.float32)
-        coarse_img = Image.fromarray(
-            ((coarse_grid + 3.0) / 6.0 * 255.0).clip(0.0, 255.0).astype(np.uint8)
-        ).resize((size, size), Image.Resampling.BILINEAR)
-        coarse = (np.asarray(coarse_img, dtype=np.float32) / 255.0 - 0.5) * 2.0
-
-        tooth = 0.45 * fine + 0.35 * coarse + 0.25 * weave
-        tooth_rgb = np.stack([tooth * 3.8, tooth * 3.5, tooth * 3.0], axis=-1)
-
-        with Image.open(raw_path) as im:
-            resized = im.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
-        arr = np.asarray(resized, dtype=np.float32)
-
         faction = CO_FACTIONS[co_id]
         faction_base = np.array(FACTION_RAMPS[faction][1], dtype=np.float32)
-        diag_wave = 0.5 + 0.5 * np.sin((xx - yy) * 0.02 + coarse * 2.2)
-        edge_mask = np.clip((radial - 0.56) / 0.62, 0.0, 1.0) * (0.4 + 0.6 * diag_wave)
-        glazed = arr * (1.0 - edge_mask[..., None] * 0.05) + faction_base * (edge_mask[..., None] * 0.05)
-        final_arr = glazed + tooth_rgb
+        for variant in PORTRAIT_VARIANTS:
+            stem = co_id if variant == "default" else f"{co_id}_{variant}"
+            raw_path = _find_raw_image(src_dir, stem)
+            if raw_path is None:
+                continue
 
-        # Enforce zero pure #000000 black: clamp floor to warm ink shadow
-        final_arr[..., 0] = np.clip(final_arr[..., 0], 28.0, 252.0)
-        final_arr[..., 1] = np.clip(final_arr[..., 1], 20.0, 250.0)
-        final_arr[..., 2] = np.clip(final_arr[..., 2], 16.0, 246.0)
+            out_path = dst_dir / f"{stem}.webp"
+            if variant == "power":
+                _process_power_portrait(raw_path, out_path)
+            else:
+                seed = sum((idx + 1) * ord(ch) for idx, ch in enumerate(stem)) + 2026
+                rng = np.random.default_rng(seed)
+                fine = rng.normal(0.0, 1.0, (size, size)).astype(np.float32)
+                coarse_grid = rng.normal(0.0, 1.0, (size // 6, size // 6)).astype(np.float32)
+                coarse_img = Image.fromarray(
+                    ((coarse_grid + 3.0) / 6.0 * 255.0).clip(0.0, 255.0).astype(np.uint8)
+                ).resize((size, size), Image.Resampling.BILINEAR)
+                coarse = (np.asarray(coarse_img, dtype=np.float32) / 255.0 - 0.5) * 2.0
 
-        out_path = OUT_PORTRAIT_DIR / f"{co_id}.webp"
-        Image.fromarray(final_arr.astype(np.uint8)).convert("RGB").save(
-            out_path, "WEBP", quality=85, method=6
-        )
-        legacy_png = OUT_PORTRAIT_DIR / f"{co_id}.png"
-        if legacy_png.exists():
-            legacy_png.unlink()
-        processed.append(co_id)
+                tooth = 0.45 * fine + 0.35 * coarse + 0.25 * weave
+                tooth_rgb = np.stack([tooth * 3.8, tooth * 3.5, tooth * 3.0], axis=-1)
+
+                with Image.open(raw_path) as im:
+                    resized = im.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
+                arr = np.asarray(resized, dtype=np.float32)
+
+                diag_wave = 0.5 + 0.5 * np.sin((xx - yy) * 0.02 + coarse * 2.2)
+                edge_mask = np.clip((radial - 0.56) / 0.62, 0.0, 1.0) * (0.4 + 0.6 * diag_wave)
+                glazed = arr * (1.0 - edge_mask[..., None] * 0.05) + faction_base * (edge_mask[..., None] * 0.05)
+                final_arr = _clamp_warm_ink_floor(glazed + tooth_rgb)
+
+                Image.fromarray(final_arr.astype(np.uint8)).convert("RGB").save(
+                    out_path, "WEBP", quality=85, method=6
+                )
+
+            legacy_png = dst_dir / f"{stem}.png"
+            if legacy_png.exists():
+                legacy_png.unlink()
+            processed.append(stem)
 
     return processed
 
 
-def write_ts_manifest(entries: dict[str, dict]) -> None:
-    MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
-    portraits_dir = ROOT / "public" / "assets" / "portraits"
-    available_portraits = (
-        sorted(p.stem for p in portraits_dir.glob("*.webp"))
-        if portraits_dir.exists()
-        else []
+def _collect_portrait_manifest(portraits_dir: Path) -> tuple[list[str], dict[str, list[str]]]:
+    if not portraits_dir.exists():
+        return [], {}
+
+    optional_suffixes = tuple(f"_{v}" for v in OPTIONAL_PORTRAIT_VARIANTS)
+    available_portraits = sorted(
+        p.stem
+        for p in portraits_dir.glob("*.webp")
+        if not p.stem.endswith(optional_suffixes)
     )
+
+    candidate_cos = sorted(set(ALL_COS) | set(available_portraits))
+    portrait_variants: dict[str, list[str]] = {}
+    for co_id in candidate_cos:
+        present: list[str] = []
+        for variant in PORTRAIT_VARIANTS:
+            filename = f"{co_id}.webp" if variant == "default" else f"{co_id}_{variant}.webp"
+            if (portraits_dir / filename).exists():
+                present.append(variant)
+        if present:
+            portrait_variants[co_id] = present
+
+    return available_portraits, portrait_variants
+
+
+def write_ts_manifest(
+    entries: dict[str, dict],
+    portraits_dir: Path | None = None,
+    manifest_path: Path | None = None,
+) -> tuple[list[str], dict[str, list[str]]]:
+    target_manifest = manifest_path or MANIFEST_PATH
+    target_portraits = portraits_dir or OUT_PORTRAIT_DIR
+    target_manifest.parent.mkdir(parents=True, exist_ok=True)
+    available_portraits, portrait_variants = _collect_portrait_manifest(target_portraits)
     lines = [
         "// Auto-generated by tools/paper_pipeline/process_cutouts.py — do not edit manually.",
         "export interface PaperSpriteMeta {",
@@ -646,19 +726,28 @@ def write_ts_manifest(entries: dict[str, dict]) -> None:
         "  readonly alphaMask64: string;",
         "}",
         "",
+        "export type CoPortraitVariant = 'default' | 'happy' | 'serious' | 'shocked' | 'power';",
+        "",
         "export const AVAILABLE_CO_PORTRAITS: readonly string[] = "
         + json.dumps(available_portraits, ensure_ascii=False)
+        + ";",
+        "",
+        "export const AVAILABLE_CO_PORTRAIT_VARIANTS: Readonly<Record<string, readonly CoPortraitVariant[]>> = "
+        + json.dumps(portrait_variants, ensure_ascii=False)
         + ";",
         "",
         "export const PAPER_MANIFEST: Readonly<Record<string, PaperSpriteMeta>> = ",
         json.dumps(entries, indent=2, ensure_ascii=False) + ";",
         "",
     ]
-    MANIFEST_PATH.write_text("\n".join(lines), encoding="utf-8")
+    target_manifest.write_text("\n".join(lines), encoding="utf-8")
+    return available_portraits, portrait_variants
 
 
 def run_self_test() -> None:
-    """Verify pure-Pillow chroma key, mirror-before-bevel lighting & pre-baked faction output."""
+    """Verify pure-Pillow chroma key, mirror-before-bevel lighting, pre-baked faction output & 5-state portraits."""
+    import numpy as np
+
     # 1. Chroma key test on synthetic #00A8E8 sheet with terracotta tank + interior cyan hole
     test_img = Image.new("RGB", (128, 128), (0, 168, 232))
     td = ImageDraw.Draw(test_img)
@@ -691,13 +780,83 @@ def run_self_test() -> None:
     right_edge_lum = col_lum(102)
     mask_hex = encode_alpha_mask64(lit_left)
 
-    # 3. Single-layer building pre-bake count check (neutral + 5 factions = 6)
+    # 3. Single-layer building pre-bake count check (neutral + 5 factions = 6) + 5-state portrait & _power RGBA test
     with tempfile.TemporaryDirectory() as tmp:
         b_variants = [recolor_terracotta_cardstock(keyed, f) for f in ("neutral", *ALL_FACTIONS)]
-        _ = Path(tmp)
+
+        tmp_root = Path(tmp)
+        tmp_raw = tmp_root / "portraits_raw"
+        tmp_out = tmp_root / "portraits_out"
+        tmp_manifest = tmp_root / "paperManifest.ts"
+        tmp_raw.mkdir(parents=True, exist_ok=True)
+
+        # Synthetic default + happy JPEGs and synthetic #00A8E8 _power PNG with pure #000000 core
+        Image.new("RGB", (512, 512), (200, 86, 82)).save(tmp_raw / "blaze.jpg", "JPEG", quality=92)
+        Image.new("RGB", (512, 512), (224, 126, 120)).save(tmp_raw / "blaze_happy.jpg", "JPEG", quality=92)
+
+        power_raw = Image.new("RGB", POWER_PORTRAIT_SIZE, (0, 168, 232))
+        pd = ImageDraw.Draw(power_raw)
+        pd.rectangle([140, 72, 628, 520], fill=IVORY_RGB)
+        pd.rectangle([158, 90, 610, 502], fill=(200, 86, 82))
+        pd.rectangle([280, 200, 488, 376], fill=(0, 0, 0))  # pure black test region to clamp
+        power_raw.save(tmp_raw / "blaze_power.png", "PNG")
+
+        process_portraits(raw_dir=tmp_raw, out_dir=tmp_out)
+        avail_portraits, portrait_variants = write_ts_manifest(
+            {},
+            portraits_dir=tmp_out,
+            manifest_path=tmp_manifest,
+        )
+
+        power_out_path = tmp_out / "blaze_power.webp"
+        with Image.open(power_out_path) as pw_im:
+            has_alpha_band = "A" in pw_im.getbands()
+            pw_rgba = pw_im.convert("RGBA")
+            power_w, power_h = pw_rgba.size
+            corner_alphas = [
+                pw_rgba.getpixel((0, 0))[3],
+                pw_rgba.getpixel((power_w - 1, 0))[3],
+                pw_rgba.getpixel((0, power_h - 1))[3],
+                pw_rgba.getpixel((power_w - 1, power_h - 1))[3],
+            ]
+            center_alpha = pw_rgba.getpixel((power_w // 2, power_h // 2))[3]
+            pw_arr = np.asarray(pw_rgba, dtype=np.uint8)
+            opaque_pixels = pw_arr[..., 3] > 0
+            pure_black_opaque_count = int(
+                np.sum(
+                    opaque_pixels
+                    & (pw_arr[..., 0] == 0)
+                    & (pw_arr[..., 1] == 0)
+                    & (pw_arr[..., 2] == 0)
+                )
+            )
+
+        manifest_text = tmp_manifest.read_text(encoding="utf-8")
+        manifest_preserves_base = (
+            avail_portraits == ["blaze"]
+            and portrait_variants == {"blaze": ["default", "happy", "power"]}
+            and "AVAILABLE_CO_PORTRAITS" in manifest_text
+            and "AVAILABLE_CO_PORTRAIT_VARIANTS" in manifest_text
+        )
+
+        power_rgba_chroma_clean = (
+            has_alpha_band
+            and (power_w, power_h) == POWER_PORTRAIT_SIZE
+            and corner_alphas == [0, 0, 0, 0]
+            and center_alpha == 255
+            and pure_black_opaque_count == 0
+        )
 
     result = {
-        "ok": ext_alpha < 15 and hole_alpha < 25 and body_alpha > 240 and left_edge_lum > right_edge_lum and len(mask_hex) == 1024,
+        "ok": (
+            ext_alpha < 15
+            and hole_alpha < 25
+            and body_alpha > 240
+            and left_edge_lum > right_edge_lum
+            and len(mask_hex) == 1024
+            and power_rgba_chroma_clean
+            and manifest_preserves_base
+        ),
         "numpyImported": "numpy" in sys.modules,
         "extAlpha": ext_alpha,
         "holeAlpha": hole_alpha,
@@ -707,6 +866,14 @@ def run_self_test() -> None:
         "mirrorLeftTopHighlightBrighterThanRight": left_edge_lum > right_edge_lum,
         "buildingSingleLayerCount": len(b_variants),
         "maskHexLength": len(mask_hex),
+        "powerRgbaChromaClean": power_rgba_chroma_clean,
+        "powerWidth": power_w,
+        "powerHeight": power_h,
+        "powerCornerAlphas": corner_alphas,
+        "powerCenterAlpha": center_alpha,
+        "powerPureBlackOpaqueCount": pure_black_opaque_count,
+        "manifestPreservesBasePortraits": manifest_preserves_base,
+        "portraitVariants": portrait_variants,
     }
     print(json.dumps(result))
 

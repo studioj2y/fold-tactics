@@ -6,7 +6,7 @@
 npm.cmd run paper:build
 ```
 
-> **红线提醒**：`AGENTS.md` 严格禁止使用生图工具绘制指挥官人物立绘或人脸。指挥官半身像继续保留给专业外部美术依据 [PORTRAIT_BRIEF.md](PORTRAIT_BRIEF.md) 交付至 `public/assets/portraits/<coId>.png`。
+> **立绘管线更新（2026-12-04）**：指挥官人物立绘已统一采用我方 5 态图生图流程（基于 `assets/portraits_raw/<coId>.jpg` 方案 C 定稿母版，扩展 `happy` / `serious` / `shocked` 与 `#00A8E8` 背景 `power` 必杀动作立牌），规范与提示词详见 [PORTRAIT_BRIEF.md](PORTRAIT_BRIEF.md) 与 [2026-12-04-world-narrative-and-archive-design.md](superpowers/specs/2026-12-04-world-narrative-and-archive-design.md)，经 `npm.cmd run paper:build` 自动输出至 `public/assets/portraits/`。
 
 ---
 

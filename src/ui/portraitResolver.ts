@@ -1,5 +1,5 @@
 import type { CoId, CoPortraitVariant } from '../core/types';
-import { AVAILABLE_CO_PORTRAITS } from '../generated/paperManifest';
+import { AVAILABLE_CO_PORTRAIT_VARIANTS, AVAILABLE_CO_PORTRAITS } from '../generated/paperManifest';
 
 const ORDERED_VARIANTS: readonly CoPortraitVariant[] = [
   'default',
@@ -15,7 +15,7 @@ const ORDERED_VARIANTS: readonly CoPortraitVariant[] = [
 export function resolveCoPortraitUrl(
   coId: CoId,
   variant: CoPortraitVariant,
-  manifestVariants: Readonly<Record<string, readonly CoPortraitVariant[]>> = {},
+  manifestVariants: Readonly<Record<string, readonly CoPortraitVariant[]>> = AVAILABLE_CO_PORTRAIT_VARIANTS,
   basePortraits: readonly string[] = AVAILABLE_CO_PORTRAITS
 ): string | null {
   const variants = manifestVariants[coId];
@@ -37,7 +37,7 @@ export function resolveCoPortraitUrl(
  */
 export function getAvailableVariantsForCo(
   coId: CoId,
-  manifestVariants: Readonly<Record<string, readonly CoPortraitVariant[]>> = {},
+  manifestVariants: Readonly<Record<string, readonly CoPortraitVariant[]>> = AVAILABLE_CO_PORTRAIT_VARIANTS,
   basePortraits: readonly string[] = AVAILABLE_CO_PORTRAITS
 ): readonly CoPortraitVariant[] {
   const variants = manifestVariants[coId] ?? [];
