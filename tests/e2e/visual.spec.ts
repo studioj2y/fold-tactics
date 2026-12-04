@@ -76,18 +76,36 @@ function trackPageErrors(page: Page): string[] {
   return errors;
 }
 
-async function waitForFrames(page: Page, minFrames = 10, timeout = 120_000): Promise<void> {
-  const effectiveTimeout = Math.max(timeout, 120_000);
+async function waitForFrames(page: Page, minFrames = 10, timeout = 45000): Promise<void> {
   await page.waitForFunction(
     (target) => (window.__IRONSTACK_FRAMES__ ?? 0) >= target,
     minFrames,
-    { timeout: effectiveTimeout }
+    { timeout }
   );
 }
 
-async function waitForMoreFrames(page: Page, deltaFrames = 12, timeout = 120_000): Promise<void> {
+async function waitForMoreFrames(page: Page, deltaFrames = 12, timeout = 45000): Promise<void> {
   const cur = await page.evaluate(() => window.__IRONSTACK_FRAMES__ ?? 0);
   await waitForFrames(page, cur + deltaFrames, timeout);
+}
+
+async function collectButtonOverflows(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const issues: string[] = [];
+    for (const el of document.querySelectorAll('button.touch-btn')) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (el.scrollWidth - el.clientWidth > 2) {
+        issues.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
+      }
+      if (el.scrollHeight - el.clientHeight > 2) {
+        issues.push(`V(${el.textContent?.trim()}:${el.scrollHeight}>${el.clientHeight})`);
+      }
+    }
+    return issues;
+  });
 }
 
 async function projectTile(page: Page, gx: number, gy: number, yLayers = 4): Promise<{ x: number; y: number }> {
@@ -173,9 +191,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     // 验证 [微距镜头] 开关实时切换无报错
     const macroBtn = page.getByTestId('macro-post-btn');
     await expect(macroBtn).toBeVisible();
-    await macroBtn.dispatchEvent('click');
+    await macroBtn.click();
     await page.waitForTimeout(120);
-    await macroBtn.dispatchEvent('click');
+    await macroBtn.click();
     await page.waitForTimeout(120);
 
     expect(errors).toEqual([]);
@@ -1056,22 +1074,6 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     test.setTimeout(360_000);
     const errors = trackPageErrors(page);
 
-    const collectButtonOverflows = async (): Promise<string[]> =>
-      page.evaluate(() => {
-        const out: string[] = [];
-        const buttons = Array.from(document.querySelectorAll('button.touch-btn')) as HTMLElement[];
-        for (const el of buttons) {
-          const style = window.getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          const rect = el.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) continue;
-          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
-            out.push(`${el.textContent?.trim() ?? ''}(${el.scrollWidth}>${el.clientWidth})`);
-          }
-        }
-        return out;
-      });
-
     // 1. 预置通关至 2-2（尚未通关 2-3）：遭遇战选将池隐藏爱芮尔（仅 11 枚 CO 卡、pick-co-ariel 数量为 0），避免提前剧透
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.addInitScript(() => {
@@ -1088,7 +1090,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('launcher-modal')).toBeVisible();
     await expect(page.getByTestId('pick-co-ariel')).toHaveCount(0);
     await expect(page.locator('[data-testid^="pick-co-"]')).toHaveCount(11);
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-ariel-locked-1280x720.png') });
 
     await page.getByTestId('launcher-tab-campaign').dispatchEvent('click');
@@ -1107,12 +1109,12 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await waitForFrames(page, 2, 60_000);
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
     await expect(page.getByTestId('story-dialogue-text')).toContainText('末日巨像');
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-2-3-1280x720.png') });
 
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(120);
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-mobile-844x390.png') });
 
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -1147,11 +1149,22 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     const arielUnlocked = page.getByTestId('pick-co-ariel');
     await expect(arielUnlocked).toBeVisible();
     await expect(arielUnlocked).toBeEnabled();
-    await arielUnlocked.dispatchEvent('click');
-    await page.getByTestId('pick-co-blaze').dispatchEvent('click');
+    await arielUnlocked.click();
+    await page.getByTestId('pick-co-blaze').click();
     await expect(page.getByTestId('launcher-synergy-line')).toContainText('白羽炽拳 +20%');
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-ariel-unlocked-1280x720.png') });
+
+    // 验证 2-3 通关后点击主将槽位人物志按钮，ArchiveModal 完整揭示「折页参谋」、「白羽传令号」与羁绊
+    await page.getByTestId('inspect-co-ariel').click();
+    const archiveModal = page.getByTestId('archive-modal');
+    await expect(archiveModal).toBeVisible();
+    await expect(page.getByTestId('archive-co-detail')).toContainText('折页参谋');
+    await expect(page.getByTestId('archive-vehicle-box')).toContainText('白羽传令号');
+    await page.getByTestId('archive-tab-bonds').click();
+    await expect(page.getByTestId('archive-bond-ariel-blaze')).toBeVisible();
+    await page.getByTestId('archive-close-btn').click();
+    await expect(archiveModal).toBeHidden();
 
     expect(errors).toEqual([]);
   });
@@ -1525,33 +1538,15 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    const collectButtonOverflows = async (): Promise<string[]> =>
-      page.evaluate(() => {
-        const issues: string[] = [];
-        for (const el of document.querySelectorAll('button.touch-btn')) {
-          const rect = el.getBoundingClientRect();
-          if (rect.width === 0 || rect.height === 0) continue;
-          const style = window.getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          if (el.scrollWidth - el.clientWidth > 2) {
-            issues.push(`H(${el.textContent?.trim()}:${el.scrollWidth}>${el.clientWidth})`);
-          }
-          if (el.scrollHeight - el.clientHeight > 2) {
-            issues.push(`V(${el.textContent?.trim()}:${el.scrollHeight}>${el.clientHeight})`);
-          }
-        }
-        return issues;
-      });
-
     // 1. 1280x720 战情档案馆：未过 2-3 前爱芮尔严格显示普通首席战情秘书，零专属座驾/封存/白羽传令号与 zero 羁绊剧透
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/?skip_welcome=1');
     await waitForFrames(page, 2, 60_000);
     await expect(page.getByTestId('title-archive-btn')).toBeVisible();
-    await page.getByTestId('title-archive-btn').dispatchEvent('click');
+    await page.getByTestId('title-archive-btn').click();
     await expect(page.getByTestId('archive-modal')).toBeVisible();
 
-    await page.getByTestId('archive-co-ariel').dispatchEvent('click');
+    await page.getByTestId('archive-co-ariel').click();
     const detail = page.getByTestId('archive-co-detail');
     await expect(detail).toContainText('首席战情秘书');
     await expect(detail).toContainText('联合司令部');
@@ -1564,36 +1559,36 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('archive-expr-serious')).toBeDisabled();
     await expect(page.getByTestId('archive-expr-shocked')).toBeDisabled();
     await expect(page.getByTestId('archive-expr-power')).toBeDisabled();
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'archive-1280x720.png') });
 
-    await page.getByTestId('archive-tab-world').dispatchEvent('click');
+    await page.getByTestId('archive-tab-world').click();
     await expect(page.getByTestId('archive-modal')).toContainText('千折大陆编年纪要');
     await expect(page.getByTestId('archive-modal')).toContainText('大陆势力志');
 
-    await page.getByTestId('archive-tab-bonds').dispatchEvent('click');
+    await page.getByTestId('archive-tab-bonds').click();
     await expect(page.locator('[data-testid^="archive-bond-ariel-"]')).toHaveCount(0);
     await expect(page.locator('[data-testid^="archive-bond-"][data-testid$="-ariel"]')).toHaveCount(0);
     await expect(page.getByTestId('archive-modal')).not.toContainText('爱芮尔');
-    await page.getByTestId('archive-close-btn').dispatchEvent('click');
+    await page.getByTestId('archive-close-btn').click();
     await expect(page.getByTestId('archive-modal')).toBeHidden();
 
     // 2. 1280x720 战役千折大陆战区图：0-1 解锁、2-4 锁定、[重温剧情] 有效
-    await page.getByTestId('title-campaign-btn').dispatchEvent('click');
+    await page.getByTestId('title-campaign-btn').click();
     await expect(page.getByTestId('launcher-modal')).toBeVisible();
     await expect(page.getByTestId('world-map-view')).toBeVisible();
     await expect(page.getByTestId('world-node-prologue_0_1')).toBeEnabled();
     await expect(page.getByTestId('world-node-campaign_2_4')).toBeDisabled();
     await expect(page.getByTestId('world-replay-btn')).toBeEnabled();
     await expect(page.getByTestId('world-deploy-btn')).toBeEnabled();
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'world-map-1280x720.png') });
 
-    await page.getByTestId('world-replay-btn').dispatchEvent('click');
+    await page.getByTestId('world-replay-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
     await expect(page.getByTestId('story-replay-badge')).toBeVisible();
     await expect(page.getByTestId('story-act-pill')).toContainText('序章 · 边界来信');
-    await page.getByTestId('story-skip-btn').dispatchEvent('click');
+    await page.getByTestId('story-skip-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
     await expect(page.getByTestId('world-map-view')).toBeVisible();
 
@@ -1613,12 +1608,12 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(390.5);
       expect(box!.y + box!.height).toBeLessThanOrEqual(844.5);
     }
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'world-map-portrait-390x844.png') });
 
     // 4. 切回 1280x720 出击 0-1 验证升级版 StoryTheaterModal 打字机（首击补全、次击翻页）
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.getByTestId('world-deploy-btn').dispatchEvent('click');
+    await page.getByTestId('world-deploy-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
     await waitForMoreFrames(page, 1, 60_000);
     // 先确保第 1 句完全显影，再单步切入第 2 句，消除多余 CDP 往返延迟
@@ -1642,18 +1637,18 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.getByTestId('story-next-btn').dispatchEvent('click');
     await expect(page.locator('.story-step-count')).toHaveText('2/6');
     await expect(page.getByTestId('story-dialogue-text')).toContainText('正面热个身');
-    expect(await collectButtonOverflows()).toEqual([]);
+    expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-1280x720.png') });
     // 第二次点击：推进到 3/6
     await page.getByTestId('story-next-btn').dispatchEvent('click');
     await expect(page.locator('.story-step-count')).toHaveText('3/6');
-    await page.getByTestId('story-skip-btn').dispatchEvent('click');
+    await page.getByTestId('story-skip-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
 
     // 5. 1280x720 全屏斜切必杀横幅（power-cutin-banner）全屏铺满与点击关闭验证
     await page.goto('/?map=rivet_outpost&autostart=1&co1=blaze&co2=noah&e2e_m2b=tag');
     await waitForFrames(page, 2, 60_000);
-    await page.getByTestId('activate-tag-btn').dispatchEvent('click');
+    await page.getByTestId('activate-tag-btn').click();
     const banner = page.getByTestId('power-cutin-banner');
     await expect(banner).toBeVisible();
     const bannerBox = await banner.boundingBox();
@@ -1664,7 +1659,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(bannerBox!.height).toBeGreaterThanOrEqual(718);
     await expect(page.locator('.cutin-stage.is-hero-stage')).toBeVisible();
     await expect(page.locator('.cutin-strip')).toBeVisible();
-    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="power-cutin-banner"]')?.click());
+    await banner.click();
     await expect(banner).toBeHidden();
 
     expect(errors).toEqual([]);
