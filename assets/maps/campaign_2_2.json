@@ -43,6 +43,7 @@
   ],
   "campaign": {
     "code": "2-2",
+    "regionId": "soot_rail",
     "objectiveSummary": "集结主副双座驾并发动「双重轰鸣」，12 天内击穿要塞夺取 HQ (14, 2)",
     "parDays": 8,
     "turnLimitDays": 12,
@@ -50,37 +51,112 @@
     "nextMapId": "campaign_2_3",
     "introScript": [
       {
+        "speakerCo": "cinder",
+        "side": "right",
+        "expression": "serious",
+        "mood": "smug",
+        "text": "前面可是三道交错铸造的要塞管墙，零号总裁亲自校准了所有火力交叉点——绯红的蛮勇今日怕是要折在这里啰。",
+        "focusCoord": [9, 2]
+      },
+      {
         "speakerCo": "blaze",
         "side": "left",
-        "text": "整整三道管线阀门堵在前面，零号总裁和灰烬男爵还缩在重甲后面！"
+        "expression": "serious",
+        "mood": "angry",
+        "text": "少在那边唱高调！三道铁壁算什么，当年工坊试车撞穿的钢板比这还厚！多莉，今天别拌嘴了，给大哥把钻头转速拉满！",
+        "focusCoord": [5, 5]
       },
       {
         "speakerCo": "dolly",
         "side": "left",
-        "text": "放心！我的天元螺旋号敲管线接缝双倍伤害，还能带大家翻山钻泥地！"
+        "expression": "happy",
+        "mood": "excited",
+        "text": "正合我意！今天焦糖布丁先放一边——大哥开路顶炮火，我负责把每一道管墙接缝全部钻成筛子！",
+        "focusCoord": [4, 6]
+      },
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "expression": "default",
+        "mood": "calm",
+        "text": "热忱在装甲厚度面前不具备计算价值。三道防线交叠处已形成必杀区间。",
+        "focusCoord": [11, 5]
       },
       {
         "speakerCo": "ariel",
-        "side": "right",
-        "text": "本关是「双重轰鸣」演练重点：等第 5 天主副两台座驾同时在场且能量攒满 6★，就能连打两轮破防！",
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "前线传回的三处薄弱接缝坐标已全部标在沙盘上。布雷兹队长、多莉小姐，本次后勤补给管够，请放手正面突入。",
         "focusCoord": [7, 5]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "哈哈，听见没？咱俩这对兄妹难得想法完全合拍——全军压上，给他们看看什么叫热血钻头！",
+        "focusCoord": [5, 5]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "dolly",
-        "side": "left",
-        "text": "轰穿啦！热血钻头合击一开，铜墙铁壁也像薄脆饼干一样！"
+        "side": "right",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "三道铁壁全穿啦！！大哥，刚才咱们履带同步压上去的那一下简直帅呆了！"
       },
       {
         "speakerCo": "blaze",
         "side": "left",
-        "text": "不对，零号总裁居然在总部前方部署了那台「末日巨像」……联合司令部有危险！"
+        "expression": "happy",
+        "mood": "excited",
+        "text": "痛快！我就说没有这把钻头挖不穿的门——咦？爱芮尔，你手里那份加急电报怎么响个不停？"
       },
       {
         "speakerCo": "ariel",
+        "side": "left",
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "不好……刚才强攻正门时，零号总裁趁夜把辛迪加真正的底牌调进了联合前线大道——是一台搭载纯正旧硅核的「末日巨像」！"
+      },
+      {
+        "speakerCo": "dolly",
         "side": "right",
-        "text": "没关系，这一战我也一起上阵！备好「白羽传令号」，我们直接迎战零号总裁！"
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "什么？！前敌枢纽正门几乎没有重防单位挡着，那岂不是要被直接推平？！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "（……还是走到这一步了吗，零号。）大家立刻向联合大道集结——无论算式怎么写，我都不会让前线防线就此折断。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "2_2_blaze_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "赤铁男爵就位！多莉跟紧我的背影，咱们一起砸穿这堵破墙！"
+      },
+      {
+        "id": "2_2_dolly_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "dolly",
+        "expression": "happy",
+        "text": "天元螺旋号全速开钻！什么管线接缝，两下就给它撬开！"
+      },
+      {
+        "id": "2_2_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "dolly",
+        "expression": "happy",
+        "text": "布雷兹大哥顶得好！钻头顺着缺口接着掘进去啦——"
       }
     ],
     "hints": [

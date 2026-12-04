@@ -8,6 +8,7 @@ import {
   getBossTelegraphCoords
 } from '../../src/core';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
+import { WORLD_ATLAS_NODES } from '../../src/data/worldAtlas';
 
 describe('M3-A prologue campaign missions & 300-point scoring', () => {
   it('initializes all prologue and Act-1/2 campaign maps and lets dionysus AI execute legal turns', { timeout: 20000 }, () => {
@@ -153,5 +154,109 @@ describe('M3-A prologue campaign missions & 300-point scoring', () => {
         .filter((u) => u.owner === 1 && !u.loadedInId)
         .every((u) => !telegraphSet.has(coordKey(u.pos)))
     ).toBe(true);
+  });
+
+  it('enforces narrative richness, mood tags, and Ariel anti-spoiler rules across all 11 campaign scripts', () => {
+    const validExpressions = new Set(['default', 'happy', 'serious', 'shocked']);
+    const validMoods = new Set(['calm', 'excited', 'angry', 'smug', 'shocked']);
+    const atlasById = new Map(WORLD_ATLAS_NODES.map((node) => [node.mapId, node]));
+    const preRevealIds = new Set([
+      'prologue_0_1',
+      'prologue_0_2',
+      'prologue_0_3',
+      'campaign_1_1',
+      'campaign_1_2',
+      'campaign_1_3',
+      'campaign_1_4',
+      'campaign_2_1',
+      'campaign_2_2'
+    ]);
+    const actStarterIds = new Map([
+      ['prologue_0_1', '序章 · 边界来信'],
+      ['campaign_1_1', '第一幕 · 四国巡访'],
+      ['campaign_2_1', '第二幕 · 煤烟与白羽']
+    ]);
+
+    for (const mapSpec of CAMPAIGN_MAPS) {
+      const campaign = mapSpec.campaign;
+      expect(campaign).toBeDefined();
+      const atlasNode = atlasById.get(mapSpec.id);
+      expect(atlasNode).toBeDefined();
+      expect(campaign?.regionId).toBe(atlasNode?.regionId);
+
+      const expectedActLabel = actStarterIds.get(mapSpec.id);
+      if (expectedActLabel) {
+        expect(campaign?.actLabel).toBe(expectedActLabel);
+      }
+
+      const intro = campaign?.introScript ?? [];
+      const outro = campaign?.outroScript ?? [];
+      expect(intro.length).toBeGreaterThanOrEqual(6);
+      expect(outro.length).toBeGreaterThanOrEqual(4);
+
+      const [width, height] = mapSpec.size;
+      for (const line of [...intro, ...outro]) {
+        expect(validExpressions.has(line.expression ?? '')).toBe(true);
+        expect(validMoods.has(line.mood ?? '')).toBe(true);
+        if (line.focusCoord) {
+          const [fx, fy] = line.focusCoord;
+          expect(fx).toBeGreaterThanOrEqual(0);
+          expect(fx).toBeLessThan(width);
+          expect(fy).toBeGreaterThanOrEqual(0);
+          expect(fy).toBeLessThan(height);
+        }
+      }
+
+      if (preRevealIds.has(mapSpec.id)) {
+        for (const line of [...intro, ...outro]) {
+          if (line.speakerCo === 'ariel') {
+            expect(line.text).not.toContain('白羽传令号');
+            expect(line.text).not.toContain('双重轰鸣');
+            expect(line.text).not.toContain('遭遇战');
+          }
+        }
+      }
+
+      const quips = campaign?.battleQuips ?? [];
+      expect(quips.length).toBeGreaterThanOrEqual(1);
+      for (const quip of quips) {
+        expect(quip.id.length).toBeGreaterThan(0);
+        expect(quip.text.length).toBeGreaterThan(0);
+        if (quip.expression !== undefined) {
+          expect(validExpressions.has(quip.expression)).toBe(true);
+        }
+      }
+
+      const playerCos = mapSpec.players[0]?.cos ?? [];
+      for (const coId of playerCos) {
+        expect(quips.some((q) => q.trigger === 'co_deploy' && q.speakerCo === coId)).toBe(true);
+      }
+      if (mapSpec.tagEnabled && playerCos.length >= 2) {
+        expect(quips.some((q) => q.trigger === 'tag_relay')).toBe(true);
+      }
+    }
+
+    const map23Quips = getBuiltinMap('campaign_2_3').campaign?.battleQuips ?? [];
+    expect(
+      map23Quips.some(
+        (q) => q.trigger === 'co_deploy' && q.speakerCo === 'ariel' && q.text.includes('白羽传令号')
+      )
+    ).toBe(true);
+
+    const map24 = getBuiltinMap('campaign_2_4');
+    const map24Quips = map24.campaign?.battleQuips ?? [];
+    expect(
+      map24Quips.some((q) => q.trigger === 'boss_part_down' && q.targetPartId === 'engine')
+    ).toBe(true);
+    expect(
+      map24Quips.some((q) => q.trigger === 'boss_part_down' && q.targetPartId === 'boiler')
+    ).toBe(true);
+
+    const outro24Text = (map24.campaign?.outroScript ?? []).map((l) => l.text).join('\n');
+    expect(outro24Text).toContain('雷鸣号');
+    expect(outro24Text).toContain('烟囱塔');
+    expect(outro24Text).not.toContain('模拟演习场');
+    expect(outro24Text).not.toContain('解锁');
+    expect(outro24Text).not.toContain('选将');
   });
 });

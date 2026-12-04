@@ -36,6 +36,7 @@
   ],
   "campaign": {
     "code": "1-4",
+    "regionId": "amber_marsh",
     "objectiveSummary": "驾驭气垫坦泥沼穿插与补给续航，12 天内夺取敌方 HQ (13, 2)",
     "parDays": 8,
     "turnLimitDays": 12,
@@ -43,37 +44,105 @@
     "nextMapId": "campaign_2_1",
     "introScript": [
       {
-        "speakerCo": "ariel",
-        "side": "left",
-        "text": "穿过管廊就是琥珀工业湿地了，这里遍布深泥沼，重履带很难展开。"
-      },
-      {
         "speakerCo": "seven",
-        "side": "right",
-        "text": "哈哈，正好让我的气垫艇在泥地里漂移一把！全压这局怎么看都是稳赚！"
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "哟呼——泥浆溅起来的感觉简直像撒开香槟！大小姐，听说你刚签了张不封顶的拆迁大单，今晚这片湿地归我「包场」啰！",
+        "focusCoord": [3, 4]
       },
       {
         "speakerCo": "claudia",
         "side": "left",
-        "text": "别把弹药全挥霍光了，赛文——补给车跟在后头，算清油耗再冲。"
+        "expression": "serious",
+        "mood": "angry",
+        "text": "包什么场！你上个月在运河赌场签的那摞白条还没兑现呢，这回再敢乱打空弹药，下月油料配额直接给你清零！",
+        "focusCoord": [2, 5]
+      },
+      {
+        "speakerCo": "seven",
+        "side": "left",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "安啦安啦，真断粮的时候哪次不是你偷偷把补给车塞到我手边？嘿，前面冒蒸汽的大婶看着面善，先打声招呼！",
+        "focusCoord": [3, 5]
       },
       {
         "speakerCo": "cog",
         "side": "right",
-        "text": "真可惜呢，辛迪加的工坊可不欢迎赌徒，乖乖交出泥沼水道吧。",
-        "focusCoord": [6, 4]
+        "expression": "happy",
+        "mood": "calm",
+        "text": "哎呀，这就是琥珀的小东家和小小姐吧？来得真巧，老婆子刚给小伙子们织好紫毛线围巾，还热乎着呢——不过水道可不能平白让给你们哟。",
+        "focusCoord": [9, 4]
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "对方工坊调度节奏极其稳健，受损机械几乎随打随修。建议由气垫编队绕过桥梁泥沼直插侧翼，补给车紧随续航。",
+        "focusCoord": [2, 5]
+      },
+      {
+        "speakerCo": "cog",
+        "side": "right",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "真是群精神十足的小家伙！来吧，让老婆子考校考校你们的手脚有多利落！",
+        "focusCoord": [10, 2]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "seven",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "头奖 777！气垫贴着水洼滑过去直接端了老巢，大小姐，这赔率够写进你明年的招股书了吧？"
+      },
+      {
+        "speakerCo": "claudia",
+        "side": "left",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "勉强抵掉你两张旧欠条吧。不过……那位齿轮老太太走得倒真体面，完全不像冷冰冰的野心家。"
+      },
+      {
+        "speakerCo": "cog",
         "side": "right",
-        "text": "头奖 777！绕过桥梁直接端掉对岸指挥所，这波赔率太香了！"
+        "expression": "happy",
+        "mood": "calm",
+        "text": "呵呵，手脚真利落呀这群小家伙！下回再见，阿姨的工坊可就要动真格咯——红头发那位掘进机小姑娘记得也来玩呀。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "干得漂亮！前方山脊有三座辛迪加增幅电塔，四国主力准备汇合强攻。"
+        "expression": "default",
+        "mood": "calm",
+        "text": "琥珀湿地通道已全面打通。前方千折中线河谷立着三座辛迪加增幅电塔，四国主力终于可以汇合强攻。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "1_4_seven_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "seven",
+        "expression": "happy",
+        "text": "豪赌号进场！All in 这片烂泥滩——筹码推上去，今晚开大！"
+      },
+      {
+        "id": "1_4_claudia_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "claudia",
+        "expression": "serious",
+        "text": "金融号已贴近补给线，赛文你要是敢省着打或者乱挥霍，我就把你油箱锁了！"
+      },
+      {
+        "id": "1_4_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "claudia",
+        "expression": "happy",
+        "text": "既然赌局滚起来了，那就由本小姐亲自把最后这笔账结清吧！"
       }
     ],
     "hints": [

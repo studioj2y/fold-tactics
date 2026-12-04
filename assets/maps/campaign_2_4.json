@@ -52,6 +52,7 @@
   ],
   "campaign": {
     "code": "2-4",
+    "regionId": "soot_rail",
     "objectiveSummary": "摧毁铁道巨炮「雷鸣号」炮塔车，阻止列车撞入西侧终点站 (2, 5)",
     "parDays": 8,
     "lockLoadout": false,
@@ -59,44 +60,135 @@
       {
         "speakerCo": "cinder",
         "side": "right",
-        "text": "欢迎来到铁轨终点站！我与齿轮夫人亲自押运「雷鸣号」，第 2 天起它就会全速碾碎西侧防线！",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "各位，请起立致意！这便是煤烟辛迪加献给第一卷终幕的压轴演员——三节联动铁道巨炮「雷鸣号」！",
         "focusCoord": [18, 5]
       },
       {
         "speakerCo": "cog",
         "side": "right",
-        "text": "蒸汽锅炉满压运转中，孩子们尽管放心冲锋，坏了阿姨马上帮你们修好哦！",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "蒸汽锅炉加足煤啦！孩子们，今天连同后面那门巨炮炮塔，咱们一起开足马力轰隆隆驶进终点站哟！",
         "focusCoord": [20, 5]
-      },
-      {
-        "speakerCo": "ariel",
-        "side": "left",
-        "text": "整列车分为「装甲车头」「锅炉车」与「巨炮炮塔车」三节，每节均按重甲巨像标准承伤；注意地面红圈会提前一回合预告轰炸落点！",
-        "focusCoord": [22, 5]
       },
       {
         "speakerCo": "blaze",
         "side": "left",
-        "text": "想赢有两种打法：派空军气垫先敲烂车头让它停轨，或者蓄满双重轰鸣直接掀翻后面的炮塔车——全军，拆铁路去咯！",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "好家伙，整整三节铁轨巨兽朝车站开过来！要是让它撞进终点站，后方四国营地全得遭殃！",
         "focusCoord": [2, 5]
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "left",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "苍翠炮阵已抵近侧翼山坡。只要前线报出车厢节点，我的听音齐射随时可以压住它的火力。",
+        "focusCoord": [4, 4]
+      },
+      {
+        "speakerCo": "celine",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "北方空港一拿下，苍隼中队就贴着铁轨顶棚往下俯冲拆车头！",
+        "focusCoord": [5, 3]
+      },
+      {
+        "speakerCo": "claudia",
+        "side": "left",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "赛文的赌注和全联合军的弹药账单我今天全签单——不用省钱，往死里轰就对了！",
+        "focusCoord": [4, 7]
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "serious",
+        "mood": "excited",
+        "text": "四国已无隔阂，千折大陆此刻站在同一条铁道线前！诸位，目标「雷鸣号」三节核心——全力总攻！",
+        "focusCoord": [1, 6]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "cog",
         "side": "right",
-        "text": "哎呀，主炮塔真被炸哑火了……辛迪加撤退，不过这份战意倒是挺合我胃口的。",
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "哎呀呀，主炮塔跟锅炉真给这帮小家伙拆得干干净净了！男爵，咱们先乘备用机车顺铁轨退回东边吧。",
         "focusCoord": [22, 5]
+      },
+      {
+        "speakerCo": "cinder",
+        "side": "right",
+        "expression": "happy",
+        "mood": "calm",
+        "text": "虽然「雷鸣号」在此折戟，但诸位并肩演出的这一幕真是扣人心弦。下次在烟囱塔下，容我再备新茶相迎。"
       },
       {
         "speakerCo": "zero",
         "side": "right",
-        "text": "「雷鸣号」损毁已记录。既然你们通过了铁道测试，那么我们在自定义模拟演习场正式奉陪。"
+        "expression": "default",
+        "mood": "calm",
+        "text": "「雷鸣号」受损数据归档完成。既然第一波攻势被你们生生拦停……那么下一次，我在烟囱塔等你们真正登门。"
       },
       {
         "speakerCo": "blaze",
         "side": "left",
-        "text": "哈哈！不仅守住了终点站，连煤烟辛迪加的三位头领资料也都归入我方战情手册啦！"
+        "expression": "happy",
+        "mood": "excited",
+        "text": "哈哈！铁道上的大家伙总算熄火哑巴啦！多莉、罗宾、赛文、赛琳——今晚的庆功麦饼和柑橘苏打管够！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "happy",
+        "mood": "calm",
+        "text": "四国联军举杯同庆，第一场危机已经解除。……不过东境天际线那座「烟囱塔」仍在不断冒出黑烟，真正的幕后棋局才刚翻开下一页呢。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "2_4_blaze_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "赤铁男爵冲出车库！铁轨再粗，今天也要拿铁拳给它掰弯！"
+      },
+      {
+        "id": "2_4_ariel_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "ariel",
+        "expression": "serious",
+        "text": "白羽传令号领航！四国补给线全数接通，一举拦停雷鸣号！"
+      },
+      {
+        "id": "2_4_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "ariel",
+        "expression": "serious",
+        "text": "前排突破完美！现在由白羽接管节奏，全军集火铁道巨炮！"
+      },
+      {
+        "id": "2_4_engine_down",
+        "trigger": "boss_part_down",
+        "targetPartId": "engine",
+        "speakerCo": "cinder",
+        "expression": "shocked",
+        "text": "什么——「雷鸣号」装甲车头居然被生生打停在铁轨上了？！"
+      },
+      {
+        "id": "2_4_boiler_down",
+        "trigger": "boss_part_down",
+        "targetPartId": "boiler",
+        "speakerCo": "cog",
+        "expression": "shocked",
+        "text": "哎哟喂，我的大蒸汽锅炉漏气啦！这下主炮装填也得慢半拍了呀！"
       }
     ],
     "hints": [

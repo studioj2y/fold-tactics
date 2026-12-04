@@ -43,6 +43,7 @@
   ],
   "campaign": {
     "code": "2-3",
+    "regionId": "soot_rail",
     "objectiveSummary": "反制末日巨像并击破零号总裁防线，15 天内夺取敌方 HQ (17, 2)",
     "parDays": 10,
     "turnLimitDays": 15,
@@ -52,41 +53,118 @@
       {
         "speakerCo": "zero",
         "side": "right",
-        "text": "这台「末日巨像」汇集了最纯正的旧硅算力，你们任何战术都将归零。",
+        "expression": "default",
+        "mood": "calm",
+        "text": "联合前线大道已纳入「末日巨像」射界。在主帅缺席、补给链断裂的前提下，你们的胜率不足百分之一。请放弃无意义损耗。",
         "focusCoord": [12, 5]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "啧！这大块头比十辆重坦加起来还硬！其他部队都在东边回援路上……爱芮尔，后勤车还能调出援军吗？",
+        "focusCoord": [5, 5]
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "合上战情夹板吧，今天由我亲自驾驶「白羽传令号」出战！",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "……不必调别人了，布雷兹队长。纸面算力差，有时得由站在沙盘前的人亲手去补。",
+        "focusCoord": [1, 1]
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "啪——这本活页夹暂时合上。机库深处那台封存三年的「白羽传令号」，可以揭开防尘布了。",
         "focusCoord": [1, 1]
       },
       {
         "speakerCo": "blaze",
         "side": "left",
-        "text": "好家伙，平时躲在沙盘后面的折页参谋真披挂上阵了！全军听令，白羽炽拳出击！"
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "啥？！你……你藏着一台专属指挥坦？！难怪老爷子老拿奇怪眼神瞅你——原来你就是当年那位「折页参谋 · 白羽」？！",
+        "focusCoord": [1, 1]
+      },
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "……白羽？三年前你亲手锁死甲板退入文职，如今竟又要凭那些不可控的侥幸变量与我为敌么。",
+        "focusCoord": [12, 5]
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "巨像虽硬却怕炮艇与远火削血；等我启动加急公文或最高动员令，就能彻底击穿他的冷酷演算！"
+        "expression": "serious",
+        "mood": "excited",
+        "text": "零号，你至今没弄懂一件事——士兵从来不是只按均值活着的数字。前线空艇与火箭炮听令，今天由我亲自领队破阵！",
+        "focusCoord": [4, 3]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "zero",
         "side": "right",
-        "text": "……竟能用超出模型的幸运变量撕碎完美演算？有趣，那便启动「铁道巨兽协议」吧。"
-      },
-      {
-        "speakerCo": "blaze",
-        "side": "left",
-        "text": "慢着！地面在震……东边的铁轨上似乎有庞然大物正在苏醒！"
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "……「末日巨像」竟被一举击穿？额前芯片溢出异常峰值……你们的勇气与幸运，竟然真的算不进模型吗。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "在巨炮彻底抵近前，我已经向联军总部递交了前线兼任令——今后遭遇战也能随时并肩作战了！"
+        "expression": "serious",
+        "mood": "calm",
+        "text": "认清现实吧，零号。把每个人的信赖拧成一股绳时，再精密的算式也锁不住人类的明天。"
+      },
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "……有趣的反驳。既如此，便启动最终「铁道巨兽协议」。让我看看，你们在绝对钢铁面前还能走多远。"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "哇哈哈！看着他那张万年不变的冰块脸头一次裂开，可真叫人解气！不过等等……东边铁轨怎么在整片震动？！"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "happy",
+        "mood": "calm",
+        "text": "「白羽炽拳」已正式列入前线战序。布雷兹队长，通知四国全体伙伴向东境铁道终点站总集结——最后一役，一个都不能少。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "2_3_ariel_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "ariel",
+        "expression": "serious",
+        "text": "白羽传令号出库！沙盘推演到此为止，全体随我正面突破！"
+      },
+      {
+        "id": "2_3_blaze_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "哈哈！折页参谋亲自上阵，我这赤铁男爵更得把前排扛死啦！"
+      },
+      {
+        "id": "2_3_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "白羽指哪我打哪！这波「白羽炽拳」接棒接得稳如老狗！"
       }
     ],
     "hints": [

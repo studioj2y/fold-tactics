@@ -34,6 +34,7 @@
   ],
   "campaign": {
     "code": "0-3",
+    "regionId": "crimson_basin",
     "objectiveSummary": "10 天内穿插摧毁敌炮阵并夺取 HQ (10, 2)",
     "parDays": 7,
     "turnLimitDays": 10,
@@ -43,25 +44,103 @@
       {
         "speakerCo": "robin",
         "side": "right",
-        "text": "情报送到！辛迪加把步兵顶在前面、榴弹炮缩在后排，还以为能挡住我们呢。"
+        "expression": "happy",
+        "mood": "smug",
+        "text": "啧啧，瞧你们绯红的行军队列，动静大得三里外松鼠都能提前搬家！前哨桥镇的对面摆满重炮，硬扛过去可是要吃大亏的啰。",
+        "focusCoord": [4, 4]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "小狐狸嘴还挺毒！那你倒是说说，桥对面一排步兵挡在重炮前面，不撞开他们怎么打？",
+        "focusCoord": [4, 7]
+      },
+      {
+        "speakerCo": "robin",
+        "side": "right",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "嘻嘻，这就叫隔行如隔山嘛！步兵腿短眼睛又盯着正面，轮式轻骑贴着身侧一溜烟就钻过去了——大铁罐头学着点！",
+        "focusCoord": [8, 2]
+      },
+      {
+        "speakerCo": "cinder",
+        "side": "right",
+        "expression": "default",
+        "mood": "smug",
+        "text": "哦？苍翠的游击官居然也来客串绯红的前锋？那我只好加高炮台，敬候各位的穿插表演了。",
+        "focusCoord": [10, 2]
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "正好利用他们步兵「无控制区」的漏洞：用侦察车直接擦身切入后排贴脸静音敌炮！",
-        "focusCoord": [8, 2]
+        "expression": "default",
+        "mood": "calm",
+        "text": "运兵车与渡桥通道已在简报图上标明。提示一句，十日后东境寒潮将切断桥镇补给，请务必在此之前拿下对面司令部。",
+        "focusCoord": [2, 6]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "好哇！小狐狸负责在林子影子里穿针引线，正面这口大铁锅我来给你端稳——让那位礼帽先生见识下红林合璧！",
+        "focusCoord": [4, 7]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "哈哈哈！看着你从敌军步兵眼皮底下拐个弯就把对面炮阵端了，老子算是服气了！"
+      },
+      {
+        "speakerCo": "robin",
         "side": "right",
-        "text": "前哨桥梁全线光复！看来四国的联合行动终于可以正式展开了。"
+        "expression": "happy",
+        "mood": "smug",
+        "text": "怎么样，不用硬碰硬也很爽吧？作为回礼，下次教你用松枝伪装战车——只要别被炊事班拿去生火就行。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "苍翠议会正被浓雾与暗哨困扰，希尔达和罗宾已经在迷雾河谷等我们了。"
+        "expression": "default",
+        "mood": "calm",
+        "text": "前哨桥镇已顺利光复。苍翠议会刚发来正式邀请函，希尔达总长正在北境雾林外围等候诸位。"
+      },
+      {
+        "speakerCo": "robin",
+        "side": "right",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "说起来……希尔达姐姐很少主动发急函呢。东境辛迪加在雾林边上的小动作，恐怕比我们想象的还要麻烦，快动身吧！"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "0_3_blaze_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "赤铁男爵压阵！小狐狸尽管绕后去闹，正面没人敢动弹！"
+      },
+      {
+        "id": "0_3_robin_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "robin",
+        "expression": "happy",
+        "text": "疾风狐进林子啰——刚才还看见我的人，眨眼就找不着啦！"
+      },
+      {
+        "id": "0_3_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "robin",
+        "expression": "happy",
+        "text": "交棒给小狐狸啦！趁热再穿插一波，把后排兜个底朝天！"
       }
     ],
     "hints": [

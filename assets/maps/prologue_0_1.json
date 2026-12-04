@@ -28,6 +28,8 @@
   ],
   "campaign": {
     "code": "0-1",
+    "actLabel": "序章 · 边界来信",
+    "regionId": "crimson_basin",
     "objectiveSummary": "全歼辛迪加前哨部队或夺取敌方 HQ",
     "parDays": 5,
     "lockLoadout": true,
@@ -36,31 +38,96 @@
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "指挥官，欢迎来到联合沙盘室！我是首席秘书官爱芮尔，请先熟悉这片河谷前哨。",
-        "focusCoord": [2, 1]
+        "expression": "default",
+        "mood": "calm",
+        "text": "新任参谋，欢迎入列联合沙盘室。我是首席战情秘书爱芮尔——热红茶刚沏好，但签收表恐怕得等这仗打完再递给你。",
+        "focusCoord": [0, 1]
       },
       {
         "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "哈！哪有新兵报到第一天就喝茶的道理！黑烟崽子都踩到东岸铁桥上了，全队跟我把铆钉拧紧，正面热个身！",
+        "focusCoord": [2, 1]
+      },
+      {
+        "speakerCo": "cinder",
         "side": "right",
-        "text": "辛迪加先锋已越过东岸铁桥！全军沿公路抢占森林掩护，打穿他们的装甲前锋！"
+        "expression": "happy",
+        "mood": "smug",
+        "text": "容我摘帽致意，绯红的勇士们。这出边疆序幕的礼炮，可还合各位胃口？",
+        "focusCoord": [6, 1]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "戴礼帽的家伙讲话真够酸的！别跟这群冒黑烟的客气，先把桥头那几辆先锋坦掀翻再说！",
+        "focusCoord": [6, 1]
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "留意敌方坦克周围的红虚线控制区——踩入即停。稳扎稳打拿下一血吧！",
-        "focusCoord": [6, 1]
+        "expression": "default",
+        "mood": "calm",
+        "text": "补给油箱已满，桥头西侧林地正好适合作为前锋立足点。顺带一提，布雷兹队长，请别再把五页简报卷成筒当指挥棒了。",
+        "focusCoord": [4, 1]
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "听见没新参谋，咱们秘书官连我把纸卷成筒都管！走，把桥对岸的铁皮敲响，让这帮人长长记性！",
+        "focusCoord": [2, 4]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "blaze",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "痛快！义肢液压刚好活动开，对面那位礼帽先生跑得倒是比蒸汽机还快。"
+      },
+      {
+        "speakerCo": "cinder",
         "side": "right",
-        "text": "痛快！不过这批辛迪加残部居然带着奇怪的加密调度码。"
+        "expression": "default",
+        "mood": "calm",
+        "text": "精彩的开场礼。不过戏台才刚刚搭起，诸位很快就会明白东境的雾为何这么浓。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "密文显示他们正往峡谷口包抄——多莉工兵队已经在前方迎敌，我们立刻增援！"
+        "expression": "serious",
+        "mood": "calm",
+        "text": "布雷兹队长，从敌军遗落的调度匣里抢出了几片没烧尽的加密晶条——上面竟嵌着三十年前「静电浩劫」前标准的旧硅纹路。"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "shocked",
+        "mood": "shocked",
+        "text": "旧硅碎片？那玩意儿不是早烧干净了吗！等等……这么说刚才那波只是试探，他们真家伙还在后头？"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "密文指向赤岩窄谷。多莉工兵队已经在谷口构筑防线，我们立刻收拾沙盘赶去支援。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "0_1_blaze_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "赤铁男爵发动！新来的参谋看好了，什么叫正面碾过去的浪漫！"
       }
     ],
     "hints": [

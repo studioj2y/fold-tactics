@@ -35,6 +35,8 @@
   ],
   "campaign": {
     "code": "1-1",
+    "actLabel": "第一幕 · 四国巡访",
+    "regionId": "verdant_woods",
     "objectiveSummary": "拨开迷雾探明林中伏兵，12 天内夺取敌方 HQ (10, 2)",
     "parDays": 8,
     "turnLimitDays": 12,
@@ -42,32 +44,105 @@
     "nextMapId": "campaign_1_2",
     "introScript": [
       {
-        "speakerCo": "ariel",
-        "side": "left",
-        "text": "第一幕正式打响！灰烬男爵把河谷封进了战争迷雾，林地地面部队在紧邻前都不会显形。",
-        "focusCoord": [3, 5]
+        "speakerCo": "cinder",
+        "side": "right",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "各位远道而来的贵客，欢迎光临苍翠雾林的茶会。谨以此片浓雾与黑灰作为伴手礼——请小心脚下潜藏的锋芒。",
+        "focusCoord": [10, 2]
       },
       {
         "speakerCo": "robin",
-        "side": "right",
-        "text": "哈哈，玩树林伏击可没人比苍翠更懂！侦察车探路、步兵登高占电塔，一口气照亮对岸！"
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "哼，把自家林子熏得乌烟瘴气还自称办茶会！希尔达姐，对岸的炮位全藏进雾里了。",
+        "focusCoord": [3, 4]
       },
       {
         "speakerCo": "hilda",
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "不必急，罗宾。雾遮得住眼睛，遮不住松枝折断的响动和履带压过湿泥的回声。",
+        "focusCoord": [3, 7]
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "联合参谋部已将此战列为跨邦协作第一站。北侧与南岸的两座信号电塔若能抢先占领，对整片雾林的视野压制会缓解许多。",
+        "focusCoord": [1, 1]
+      },
+      {
+        "speakerCo": "cinder",
         "side": "right",
-        "text": "只要报出坐标，剩下的交给我和天穹之耳。"
+        "expression": "happy",
+        "mood": "calm",
+        "text": "听风辨位的「静默」小姐也在阵中么？那今日这幕戏可真是蓬荜生辉了。",
+        "focusCoord": [7, 2]
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "left",
+        "expression": "happy",
+        "mood": "calm",
+        "text": "风偏微弱，回声清亮。罗宾去帮我借一缕林梢的眼睛，剩下的，交给天穹之耳就好。",
+        "focusCoord": [3, 7]
       }
     ],
     "outroScript": [
       {
-        "speakerCo": "hilda",
+        "speakerCo": "cinder",
         "side": "right",
-        "text": "林间暗哨全部清除。但南侧天空传来了螺旋桨噪音与刺鼻酸雨。"
+        "expression": "happy",
+        "mood": "calm",
+        "text": "漂亮的三段协同，果然名不虚传。今日这场试演便到此为止——希尔达总长，期待下一幕再会。"
+      },
+      {
+        "speakerCo": "robin",
+        "side": "left",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "切，跑得还真有仪式感！不过话说回来，把这片怪雾吹散之后空气好多了。"
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "left",
+        "expression": "happy",
+        "mood": "calm",
+        "text": "他只是在试探我们的协防深度。苍翠议会正式加入联合行军——不过刚才听见南面天空传来极刺耳的酸雨雷声。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "那是蔚蓝同盟的空港防线！赛琳与诺亚上将正在迎击辛迪加炮艇群，立刻驰援！"
+        "expression": "serious",
+        "mood": "calm",
+        "text": "蔚蓝同盟急电刚到：沿海空港正遭遇辛迪加炮艇群强袭，赛琳王牌与诺亚老宗师请求立刻驰援。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "1_1_robin_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "robin",
+        "expression": "happy",
+        "text": "林中狐入场！这片雾林是我看着长大的，想藏在我眼皮底下可没门！"
+      },
+      {
+        "id": "1_1_hilda_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "hilda",
+        "expression": "serious",
+        "text": "天穹之耳校准完毕。只要风还吹着，就没有够不着的目标。"
+      },
+      {
+        "id": "1_1_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "hilda",
+        "expression": "serious",
+        "text": "罗宾已标定全部噪点——现在由炮兵接管这片沉默。"
       }
     ],
     "hints": [

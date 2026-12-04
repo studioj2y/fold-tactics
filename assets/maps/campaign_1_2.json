@@ -36,6 +36,7 @@
   ],
   "campaign": {
     "code": "1-2",
+    "regionId": "azure_skies",
     "objectiveSummary": "酸雨迷雾下抢占空港，防空反制敌炮艇并夺取 HQ (12, 2)",
     "parDays": 9,
     "turnLimitDays": 14,
@@ -44,31 +45,111 @@
     "introScript": [
       {
         "speakerCo": "celine",
-        "side": "right",
-        "text": "空中全是腐蚀酸雨，空港也被辛迪加抢占了！赶紧夺回停机坪拉起制空权！"
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "可恶！辛迪加那帮铁疙瘩趁着酸雨偷袭沿海空港，低空限速牌全被吹歪了——老爷子，我先驾着苍隼升空抢航线！",
+        "focusCoord": [3, 2]
       },
       {
         "speakerCo": "noah",
         "side": "right",
-        "text": "呵呵，论天气可没人能压过我。风势紧张时记得把老夫换上主席席。"
+        "expression": "serious",
+        "mood": "angry",
+        "text": "胡闹！这么浓的腐蚀酸雨，燃料耗得比喝水还快，你那蓝围巾飞上去三圈就得掉下来！",
+        "focusCoord": [2, 6]
+      },
+      {
+        "speakerCo": "celine",
+        "side": "left",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "嘿嘿，掉下来不还有您老撑着油纸伞在云下头兜着嘛！况且空港要是被对面占死，咱们蔚蓝的翅膀就全折了！",
+        "focusCoord": [2, 6]
+      },
+      {
+        "speakerCo": "noah",
+        "side": "right",
+        "expression": "happy",
+        "mood": "calm",
+        "text": "哼……现在的年轻人说话真不中听！行吧，老朽先去煮壶茶观观云色，真顶不住了记得喊老头子换班！",
+        "focusCoord": [4, 5]
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "酸雨会加倍消耗空军燃料，同时别忘了在桥头森林埋伏高射炮防空反制！",
+        "expression": "default",
+        "mood": "calm",
+        "text": "港口西侧桥头树林正适合部署防空火力，请先夺回主空港再稳步推进。顺带一提，赛琳小姐，柠檬苏打已经替你冰在机库冰桶里了。",
+        "focusCoord": [3, 7]
+      },
+      {
+        "speakerCo": "celine",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "还是爱芮尔秘书贴心！走咯老爷子，比比看谁先穿过这片酸雨云！",
         "focusCoord": [3, 2]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "celine",
+        "side": "left",
+        "expression": "happy",
+        "mood": "excited",
+        "text": "云层之上的风向抢回来啦！果然还是在高空全速巡航最痛快！"
+      },
+      {
+        "speakerCo": "noah",
         "side": "right",
-        "text": "云端航线安全了！侦察机发现辛迪加在边境砌了一整堵黄铜管线城墙。"
+        "expression": "happy",
+        "mood": "smug",
+        "text": "切，若不是老朽刚才趁乱调低了高射云压，你那尾翼早被蹭掉两块漆啰——记住，天气可是永远站在老头子这边的。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "琥珀财团的克劳迪娅小姐决定赞助军费，准备联手布雷兹队长炸开那道管廊！"
+        "expression": "default",
+        "mood": "calm",
+        "text": "酸雨锋面正在东移。按照旧式海岸气压比和零点三七风偏系数折算，东南管廊方向大概还有一堵未登记的封锁墙……"
+      },
+      {
+        "speakerCo": "noah",
+        "side": "right",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "……嗯？小丫头，零点三七的海岸风偏换算，不是十年前老联合炮兵校才用过的密算口诀吗？"
+      },
+      {
+        "speakerCo": "ariel",
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "您记性真好，诺亚宗师。我只是整理司令部旧归档年鉴时顺手背下来罢了——琥珀的克劳迪娅小姐发来加急照会，请大家即刻南下。"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "1_2_celine_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "celine",
+        "expression": "happy",
+        "text": "蓝色流星升空！酸雨再大也挡不住苍隼的尾流！"
+      },
+      {
+        "id": "1_2_noah_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "noah",
+        "expression": "serious",
+        "text": "云顶王座开伞！想打老夫这群小辈，先问问天上的乌云同不同意！"
+      },
+      {
+        "id": "1_2_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "noah",
+        "expression": "happy",
+        "text": "小丫头冲累了就歇歇，接下来这阵风雨交给老头子收尾！"
       }
     ],
     "hints": [

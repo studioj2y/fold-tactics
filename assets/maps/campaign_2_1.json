@@ -39,6 +39,8 @@
   ],
   "campaign": {
     "code": "2-1",
+    "actLabel": "第二幕 · 煤烟与白羽",
+    "regionId": "azure_skies",
     "objectiveSummary": "争夺中线 3 座增幅电塔并灵活换席，14 天内夺取敌方 HQ (15, 2)",
     "parDays": 9,
     "turnLimitDays": 14,
@@ -48,35 +50,117 @@
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "中线河谷立着三座无线电增幅电塔！每夺下一座，全军攻击力都会额外提升 +10%。",
+        "expression": "default",
+        "mood": "calm",
+        "text": "千折中线河谷汇聚了三座高功率旧硅增幅电塔。四国前锋已在两侧就位，夺下中线信号权便是第二阶段破局的关键。",
         "focusCoord": [7, 5]
       },
       {
         "speakerCo": "hilda",
-        "side": "right",
-        "text": "炮群已校准河对岸坐标。但如果需要空中抢点，我可以随时让赛琳接手指挥。"
+        "side": "left",
+        "expression": "default",
+        "mood": "calm",
+        "text": "河面风声很清晰，辛迪加把重火力和步行机甲都铺在了对岸。只要赛琳从高空报出视野坐标，我的炮群不会落空。",
+        "focusCoord": [4, 2]
       },
       {
         "speakerCo": "celine",
         "side": "left",
-        "text": "苍隼与气垫编队随时待命——电塔和空港交给我，你安心洗地吧！"
+        "expression": "happy",
+        "mood": "excited",
+        "text": "收到！刚才在蔚蓝喝完冰柑橘苏打，正愁没地方撒野呢——电塔和空港归我抢，炮幕就拜托你啦！",
+        "focusCoord": [3, 1]
+      },
+      {
+        "speakerCo": "cinder",
+        "side": "right",
+        "expression": "serious",
+        "mood": "smug",
+        "text": "中线舞台已经搭好。两位女士，今日电塔上头可不只我一位观众在注视这场演出。",
+        "focusCoord": [10, 4]
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "left",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "……嗯？电塔底下有很低的电流嗡鸣声，像是一台极其庞大的算力塔在远处同步开机。",
+        "focusCoord": [7, 2]
+      },
+      {
+        "speakerCo": "celine",
+        "side": "left",
+        "expression": "serious",
+        "mood": "angry",
+        "text": "管他谁在后头偷看，先把中线三座塔尖夺回手里再让他看个够！",
+        "focusCoord": [5, 5]
       }
     ],
     "outroScript": [
       {
         "speakerCo": "hilda",
-        "side": "right",
-        "text": "电塔频道截获了陌生的冰冷信号……对方的演算中心正在接管防线。"
+        "side": "left",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "三座电塔全部稳住，但频道深处突然切进了一股极其冰冷的合成音……不是灰烬男爵。"
       },
       {
         "speakerCo": "zero",
         "side": "right",
-        "text": "四国联军的推进速度仍在误差之内。下一道防线，你们的胜率只有 0.03%。"
+        "expression": "default",
+        "mood": "calm",
+        "text": "三国联军的推进速度、弹药消耗与地形穿插曲线，均已采集为有效样本。……嗯？这组后方补给与调度韵律，很眼熟。"
+      },
+      {
+        "speakerCo": "blaze",
+        "side": "left",
+        "expression": "shocked",
+        "mood": "angry",
+        "text": "啥玩意儿？！嗓子跟冰块似的吓唬谁呢！把我们的拼命当什么实验样本了？！"
+      },
+      {
+        "speakerCo": "zero",
+        "side": "right",
+        "expression": "happy",
+        "mood": "smug",
+        "text": "我是煤烟辛迪加最高执行总裁「零号」。前方三道要塞铁壁后，你们的预测胜率是 0.03%。"
       },
       {
         "speakerCo": "ariel",
         "side": "left",
-        "text": "那是辛迪加的「零号总裁」！大家稳住，绯红前锋队准备用双重轰鸣强行破阵。"
+        "expression": "serious",
+        "mood": "calm",
+        "text": "……杂音频道已屏蔽。全军不必理会挑衅，由绯红重工组正面接替下一段强攻。"
+      },
+      {
+        "speakerCo": "hilda",
+        "side": "left",
+        "expression": "serious",
+        "mood": "calm",
+        "text": "（爱芮尔小姐刚才压低声线的那一瞬……好像和从前档案里的谁很像。）"
+      }
+    ],
+    "battleQuips": [
+      {
+        "id": "2_1_hilda_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "hilda",
+        "expression": "serious",
+        "text": "天穹之耳进入中线阵位。风向很稳，报出坐标吧。"
+      },
+      {
+        "id": "2_1_celine_deploy",
+        "trigger": "co_deploy",
+        "speakerCo": "celine",
+        "expression": "happy",
+        "text": "蓝色流星夺取制空！敢抢中线电塔的，先尝尝我的机炮！"
+      },
+      {
+        "id": "2_1_tag_relay",
+        "trigger": "tag_relay",
+        "speakerCo": "celine",
+        "expression": "happy",
+        "text": "地空换手完成！希尔达锁定坐标，我从云上直扑后排！"
       }
     ],
     "hints": [
