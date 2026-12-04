@@ -45,6 +45,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
   const [activeTab, setActiveTab] = useState<ArchiveTab>('cos');
   const [selectedCoId, setSelectedCoId] = useState<CoId>('blaze');
   const [selectedVariant, setSelectedVariant] = useState<CoPortraitVariant>('default');
+  const [brokenImgUrls, setBrokenImgUrls] = useState<Record<string, true>>({});
+
+  const markBrokenImg = (url: string): void => {
+    setBrokenImgUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   const visibleDossiers = useMemo(
     () => getVisibleCoDossiers(props.campaignProgress, props.forceUnlockAllCos),
@@ -66,15 +71,19 @@ export function ArchiveModal(props: ArchiveModalProps) {
       return;
     }
     setActiveTab('cos');
+    setSelectedVariant('default');
     if (
       props.initialCoId &&
       visibleDossiers.some((d) => d.coId === props.initialCoId)
     ) {
       setSelectedCoId(props.initialCoId);
-    } else if (!visibleDossiers.some((d) => d.coId === selectedCoId)) {
-      setSelectedCoId(visibleDossiers[0]?.coId ?? 'blaze');
+    } else {
+      setSelectedCoId((prev) =>
+        visibleDossiers.some((d) => d.coId === prev)
+          ? prev
+          : (visibleDossiers[0]?.coId ?? 'blaze')
+      );
     }
-    setSelectedVariant('default');
   }, [props.open, props.initialCoId, visibleDossiers]);
 
   useEffect(() => {
@@ -85,11 +94,12 @@ export function ArchiveModal(props: ArchiveModalProps) {
       if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
+        ev.stopImmediatePropagation();
         props.onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [props.open, props.onClose]);
 
   if (!props.open) {
@@ -210,9 +220,14 @@ export function ArchiveModal(props: ArchiveModalProps) {
                           setSelectedVariant('default');
                         }}
                       >
-                        {thumb && (
+                        {thumb && !brokenImgUrls[thumb] && (
                           <span class="archive-co-thumb-frame">
-                            <img src={thumb} alt="" class="archive-co-thumb" />
+                            <img
+                              src={thumb}
+                              alt=""
+                              class="archive-co-thumb"
+                              onError={() => markBrokenImg(thumb)}
+                            />
                           </span>
                         )}
                         <span class="archive-co-item-copy">
@@ -231,11 +246,12 @@ export function ArchiveModal(props: ArchiveModalProps) {
                     <div
                       class={`archive-portrait-stage faction-border-${activeDossier.faction} ${effectiveVariant === 'power' ? 'is-power-variant' : ''}`}
                     >
-                      {activePortraitUrl ? (
+                      {activePortraitUrl && !brokenImgUrls[activePortraitUrl] ? (
                         <img
                           src={activePortraitUrl}
                           alt={`${activeDossier.name}（${effectiveVariant}）`}
                           class={`archive-portrait-img ${effectiveVariant === 'power' ? 'is-power' : ''}`}
+                          onError={() => markBrokenImg(activePortraitUrl)}
                         />
                       ) : (
                         <span class="archive-portrait-fallback">{activeDossier.name}</span>
@@ -398,14 +414,24 @@ export function ArchiveModal(props: ArchiveModalProps) {
                       >
                         <div class="archive-bond-head">
                           <div class="archive-bond-avatars">
-                            {urlA && (
+                            {urlA && !brokenImgUrls[urlA] && (
                               <span class="archive-bond-avatar-frame">
-                                <img src={urlA} alt={CO_DEFS[coA].name} class="archive-co-thumb" />
+                                <img
+                                  src={urlA}
+                                  alt={CO_DEFS[coA].name}
+                                  class="archive-co-thumb"
+                                  onError={() => markBrokenImg(urlA)}
+                                />
                               </span>
                             )}
-                            {urlB && (
+                            {urlB && !brokenImgUrls[urlB] && (
                               <span class="archive-bond-avatar-frame">
-                                <img src={urlB} alt={CO_DEFS[coB].name} class="archive-co-thumb" />
+                                <img
+                                  src={urlB}
+                                  alt={CO_DEFS[coB].name}
+                                  class="archive-co-thumb"
+                                  onError={() => markBrokenImg(urlB)}
+                                />
                               </span>
                             )}
                           </div>

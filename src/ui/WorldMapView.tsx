@@ -99,6 +99,11 @@ export function WorldMapView(props: WorldMapViewProps) {
   );
 
   const [selectedMapId, setSelectedMapId] = useState<string>(frontierId);
+  const [brokenImgUrls, setBrokenImgUrls] = useState<Record<string, true>>({});
+
+  const markBrokenImg = (url: string): void => {
+    setBrokenImgUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   useEffect(() => {
     const current = nodeModels.find((vm) => vm.node.mapId === selectedMapId);
@@ -143,9 +148,14 @@ export function WorldMapView(props: WorldMapViewProps) {
         class={`world-drawer-co faction-border-${co.faction}`}
         title={`${co.name} · ${displayTitle}`}
       >
-        {url && (
+        {url && !brokenImgUrls[url] && (
           <span class="world-drawer-co-frame">
-            <img src={url} alt={co.name} class="world-drawer-co-img" />
+            <img
+              src={url}
+              alt={co.name}
+              class="world-drawer-co-img"
+              onError={() => markBrokenImg(url)}
+            />
           </span>
         )}
         <span class="world-drawer-co-name">{co.name}</span>
@@ -423,7 +433,9 @@ export function WorldMapView(props: WorldMapViewProps) {
                   {selectedVm.bestRecord.bestRank} 级 · {selectedVm.bestRecord.bestScore}
                 </span>
               ) : (
-                <span class="campaign-rank-pill">当前前线</span>
+                <span class="campaign-rank-pill">
+                  {selectedVm.isFrontier ? '当前前线' : '待出击'}
+                </span>
               )}
             </div>
 

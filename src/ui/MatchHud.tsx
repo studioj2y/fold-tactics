@@ -1534,54 +1534,56 @@ export function MatchHud(props: MatchHudProps) {
                       {getTagSynergyInfo(props.selectedCos[0], props.selectedCos[1]).bonusPct}%
                     </div>
                     <div class="launcher-co-summary">
-                      <button
-                        type="button"
-                        class={`touch-btn launcher-slot-btn ${props.coPickSlot === 'primary' ? 'is-active' : ''}`}
-                        data-testid="co-slot-primary-btn"
-                        onClick={() => props.onSetCoPickSlot('primary')}
-                      >
-                        {AVAILABLE_CO_PORTRAITS.includes(props.selectedCos[0]) && (
-                          <span class="launcher-slot-avatar-frame">
-                            <img
-                              src={`/assets/portraits/${props.selectedCos[0]}.webp`}
-                              alt=""
-                              class="launcher-slot-avatar"
-                            />
-                          </span>
-                        )}
-                        <span class="launcher-slot-copy">
-                          <span class="launcher-slot-role">
-                            主将：{CO_DEFS[props.selectedCos[0]].name}
-                          </span>
-                          <small class="launcher-slot-sub">
-                            {CO_DEFS[props.selectedCos[0]].title}
-                          </small>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class={`touch-btn launcher-slot-btn ${props.coPickSlot === 'secondary' ? 'is-active' : ''}`}
-                        data-testid="co-slot-secondary-btn"
-                        onClick={() => props.onSetCoPickSlot('secondary')}
-                      >
-                        {AVAILABLE_CO_PORTRAITS.includes(props.selectedCos[1]) && (
-                          <span class="launcher-slot-avatar-frame">
-                            <img
-                              src={`/assets/portraits/${props.selectedCos[1]}.webp`}
-                              alt=""
-                              class="launcher-slot-avatar"
-                            />
-                          </span>
-                        )}
-                        <span class="launcher-slot-copy">
-                          <span class="launcher-slot-role">
-                            副将：{CO_DEFS[props.selectedCos[1]].name}
-                          </span>
-                          <small class="launcher-slot-sub">
-                            {CO_DEFS[props.selectedCos[1]].title}
-                          </small>
-                        </span>
-                      </button>
+                      {(
+                        [
+                          { slot: 'primary', idx: 0, label: '主将' },
+                          { slot: 'secondary', idx: 1, label: '副将' }
+                        ] as const
+                      ).map(({ slot, idx, label }) => {
+                        const slotCoId = props.selectedCos[idx];
+                        const slotCo = CO_DEFS[slotCoId];
+                        return (
+                          <div key={slot} class="launcher-slot-cell">
+                            <button
+                              type="button"
+                              class={`touch-btn launcher-slot-btn ${props.coPickSlot === slot ? 'is-active' : ''}`}
+                              data-testid={`co-slot-${slot}-btn`}
+                              onClick={() => props.onSetCoPickSlot(slot)}
+                            >
+                              {AVAILABLE_CO_PORTRAITS.includes(slotCoId) && (
+                                <span class="launcher-slot-avatar-frame">
+                                  <img
+                                    src={`/assets/portraits/${slotCoId}.webp`}
+                                    alt=""
+                                    class="launcher-slot-avatar"
+                                  />
+                                </span>
+                              )}
+                              <span class="launcher-slot-copy">
+                                <span class="launcher-slot-role">
+                                  {label}：{slotCo.name}
+                                </span>
+                                <small class="launcher-slot-sub">{slotCo.title}</small>
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              class="touch-btn launcher-slot-archive-btn"
+                              data-testid={`inspect-co-${slotCoId}`}
+                              title={`查看${slotCo.name}人物志`}
+                              aria-label={`查看${slotCo.name}人物志`}
+                              onClick={() => props.onOpenArchive(slotCoId)}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                                <path
+                                  d="M4 2.5h8v11l-4-2.8-4 2.8z"
+                                  fill="currentColor"
+                                />
+                              </svg>
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                     <div class="launcher-co-grid">
                       {getSelectableSkirmishCos(props.campaignProgress, props.forceUnlockAllCos).map((coId) => {
@@ -1607,43 +1609,27 @@ export function MatchHud(props: MatchHudProps) {
                           );
                         }
                         return (
-                          <div key={coId} class="launcher-co-cell">
-                            <button
-                              type="button"
-                              class={`touch-btn launcher-co-pill faction-border-${co.faction} ${isPri || isSec ? 'is-active' : ''}`}
-                              data-testid={`pick-co-${coId}`}
-                              onClick={() => props.onSelectLauncherCo(coId)}
-                            >
-                              {AVAILABLE_CO_PORTRAITS.includes(coId) && (
-                                <span class="launcher-co-avatar-frame">
-                                  <img
-                                    src={`/assets/portraits/${coId}.webp`}
-                                    alt=""
-                                    class="launcher-co-avatar"
-                                  />
-                                </span>
-                              )}
-                              <span>{co.name}</span>
-                              {(isPri || isSec) && (
-                                <span class="co-role-badge">{isPri ? '主' : '副'}</span>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              class="touch-btn launcher-co-archive-btn"
-                              data-testid={`inspect-co-${coId}`}
-                              title={`查看${co.name}人物志`}
-                              aria-label={`查看${co.name}人物志`}
-                              onClick={() => props.onOpenArchive(coId)}
-                            >
-                              <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-                                <path
-                                  d="M4 2.5h8v11l-4-2.8-4 2.8z"
-                                  fill="currentColor"
+                          <button
+                            key={coId}
+                            type="button"
+                            class={`touch-btn launcher-co-pill faction-border-${co.faction} ${isPri || isSec ? 'is-active' : ''}`}
+                            data-testid={`pick-co-${coId}`}
+                            onClick={() => props.onSelectLauncherCo(coId)}
+                          >
+                            {AVAILABLE_CO_PORTRAITS.includes(coId) && (
+                              <span class="launcher-co-avatar-frame">
+                                <img
+                                  src={`/assets/portraits/${coId}.webp`}
+                                  alt=""
+                                  class="launcher-co-avatar"
                                 />
-                              </svg>
-                            </button>
-                          </div>
+                              </span>
+                            )}
+                            <span>{co.name}</span>
+                            {(isPri || isSec) && (
+                              <span class="co-role-badge">{isPri ? '主' : '副'}</span>
+                            )}
+                          </button>
                         );
                       })}
                     </div>

@@ -2249,19 +2249,45 @@ body,
   gap: calc(8px * var(--ui-scale));
 }
 
+.launcher-slot-cell {
+  display: flex;
+  align-items: stretch;
+  gap: calc(4px * var(--ui-scale));
+  min-width: 0;
+}
+
+.launcher-slot-cell .launcher-slot-btn {
+  flex: 1;
+}
+
 .launcher-slot-btn {
   min-width: 0;
   height: auto;
   min-height: calc(64px * var(--ui-scale));
-  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale));
   justify-content: flex-start;
-  gap: calc(9px * var(--ui-scale));
+  gap: calc(7px * var(--ui-scale));
   text-align: left;
 }
 
+.launcher-slot-archive-btn {
+  min-width: calc(40px * var(--ui-scale));
+  width: calc(40px * var(--ui-scale));
+  min-height: calc(44px * var(--ui-scale));
+  padding: 0;
+  background: var(--paper-cream);
+  color: var(--paper-ink-soft);
+  flex-shrink: 0;
+}
+
+.launcher-slot-archive-btn:hover {
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-stamp-red);
+}
+
 .launcher-slot-avatar-frame {
-  width: calc(48px * var(--ui-scale));
-  height: calc(48px * var(--ui-scale));
+  width: calc(44px * var(--ui-scale));
+  height: calc(44px * var(--ui-scale));
   border-radius: calc(6px * var(--ui-scale));
   border: 1.8px solid var(--paper-ink);
   background: var(--paper-desk);
@@ -2310,40 +2336,15 @@ body,
   gap: calc(6px * var(--ui-scale));
 }
 
-.launcher-co-cell {
-  display: flex;
-  align-items: stretch;
-  gap: calc(3px * var(--ui-scale));
-  min-width: 0;
-}
-
-.launcher-co-cell .launcher-co-pill {
-  flex: 1;
-}
-
-.launcher-co-archive-btn {
-  min-width: calc(28px * var(--ui-scale));
-  width: calc(28px * var(--ui-scale));
-  min-height: calc(48px * var(--ui-scale));
-  padding: 0;
-  background: var(--paper-cream);
-  color: var(--paper-ink-soft);
-  flex-shrink: 0;
-}
-
-.launcher-co-archive-btn:hover {
-  background: var(--paper-sticky-lemon);
-  color: var(--paper-stamp-red);
-}
-
 .launcher-co-pill {
+  width: 100%;
   min-width: 0;
   height: auto;
   min-height: calc(48px * var(--ui-scale));
-  padding: calc(4px * var(--ui-scale)) calc(7px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(5px * var(--ui-scale));
   font-size: calc(13px * var(--ui-scale));
   border-left-width: 4px;
-  gap: calc(6px * var(--ui-scale));
+  gap: calc(5px * var(--ui-scale));
 }
 
 .launcher-co-pill.is-locked {
@@ -2366,8 +2367,8 @@ body,
 }
 
 .launcher-co-avatar-frame {
-  width: calc(36px * var(--ui-scale));
-  height: calc(36px * var(--ui-scale));
+  width: calc(34px * var(--ui-scale));
+  height: calc(34px * var(--ui-scale));
   border-radius: calc(5px * var(--ui-scale));
   border: 1.5px solid var(--paper-ink);
   background: var(--paper-desk);
@@ -3796,6 +3797,12 @@ body,
   object-fit: contain;
 }
 
+.archive-portrait-fallback {
+  font-size: calc(15px * var(--ui-scale));
+  font-weight: 800;
+  color: var(--paper-ink-soft);
+}
+
 .archive-expr-bar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4298,6 +4305,15 @@ body,
     gap: 6px;
   }
 
+  .modal-card.launcher-card.is-world-map {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+
+  .modal-card.launcher-card.is-world-map .modal-header {
+    font-size: 13.5px;
+  }
+
   .launcher-skirmish-spread {
     grid-template-columns: 1.32fr 0.78fr;
     gap: 8px;
@@ -4308,15 +4324,30 @@ body,
     gap: 4px;
   }
 
+  .launcher-co-summary {
+    gap: 6px;
+  }
+
   .launcher-co-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
+  }
+
+  .launcher-slot-cell {
+    gap: 3px;
   }
 
   .launcher-slot-btn {
     min-height: 46px;
     padding: 4px 6px;
     gap: 6px;
+  }
+
+  .launcher-slot-archive-btn {
+    width: 40px;
+    min-width: 40px;
+    min-height: 44px;
+    padding: 0;
   }
 
   .launcher-slot-avatar-frame {
@@ -4342,13 +4373,6 @@ body,
   .launcher-co-avatar-frame {
     width: 18px;
     height: 18px;
-  }
-
-  .launcher-co-archive-btn {
-    width: 24px;
-    min-width: 24px;
-    min-height: 44px;
-    padding: 0;
   }
 
   .launcher-mode-bar .touch-btn,
@@ -4491,9 +4515,35 @@ body,
     font-size: 16px;
   }
 
+  .world-map-view {
+    gap: 4px;
+  }
+
+  .world-map-topbar {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .world-map-heading {
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .world-map-progress-pill {
+    padding: 1px 5px;
+    font-size: 10.5px;
+  }
+
+  .world-view-toggle-btn {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
   .world-map-layout {
     display: grid;
-    grid-template-columns: 1.36fr 0.84fr;
+    grid-template-columns: 1.12fr 1fr;
     gap: 8px;
     align-items: stretch;
   }
@@ -4502,16 +4552,17 @@ body,
     padding: 4px;
     display: flex;
     align-items: center;
+    justify-content: center;
   }
 
   .world-map-stage {
-    width: min(100%, 408px);
+    width: min(100%, 300px);
   }
 
   .world-node-pin {
-    min-height: 22px;
-    padding: 1px 5px;
-    font-size: 10px;
+    min-height: 20px;
+    padding: 1px 4px;
+    font-size: 9.5px;
     gap: 2px;
   }
 
@@ -4519,17 +4570,68 @@ body,
     flex-direction: column;
     align-items: stretch;
     justify-content: space-between;
-    padding: 7px 9px;
-    gap: 6px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .world-drawer-info {
+    gap: 3px;
+  }
+
+  .world-drawer-badges {
+    gap: 4px;
+  }
+
+  .world-act-chip {
+    padding: 1px 5px;
+    font-size: 10px;
+  }
+
+  .world-drawer-title-row {
+    gap: 4px 6px;
+  }
+
+  .world-drawer-title {
+    font-size: 13.5px;
+    line-height: 1.2;
+  }
+
+  .world-drawer-obj {
+    font-size: 10.5px;
+    line-height: 1.2;
   }
 
   .world-drawer-blurb {
     font-size: 11px;
-    line-height: 1.3;
+    line-height: 1.28;
+  }
+
+  .world-drawer-cos {
+    gap: 4px;
+  }
+
+  .world-drawer-cos-label {
+    font-size: 10.5px;
+  }
+
+  .world-drawer-co-list {
+    gap: 4px;
+  }
+
+  .world-drawer-co {
+    padding: 1px 5px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+
+  .world-drawer-co-frame {
+    width: 16px;
+    height: 16px;
   }
 
   .world-drawer-actions {
     flex-direction: row;
+    gap: 6px;
   }
 
   .world-replay-btn,
