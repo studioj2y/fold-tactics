@@ -17,11 +17,69 @@ export interface StoryTheaterModalProps {
   readonly missionName: string;
   readonly actLabel?: string | null;
   readonly replayMode?: boolean;
+  readonly hasNextStage?: boolean;
   readonly instantText?: boolean;
   readonly lines: readonly StoryDialogueLine[];
   readonly lineIndex: number;
   readonly onNext: () => void;
   readonly onSkip: () => void;
+}
+
+export interface TypewriterTimerController {
+  readonly start: (
+    targetLength: number,
+    onUpdate: (count: number) => void,
+    intervalMs?: number
+  ) => void;
+  readonly completeReveal: (targetLength: number, onUpdate: (count: number) => void) => void;
+  readonly stop: () => void;
+  readonly isActive: () => boolean;
+}
+
+/**
+ * 剧场打字机定时器控制器：保存活动定时器句柄，确保点击补全或切换行时立即终止旧定时器，防止后续 tick 回写字符数。
+ */
+export function createTypewriterController(
+  timerApi: {
+    readonly setInterval: (cb: () => void, ms: number) => number;
+    readonly clearInterval: (id: number) => void;
+  } = window
+): TypewriterTimerController {
+  let timerId: number | null = null;
+  let count = 0;
+
+  const stop = (): void => {
+    if (timerId !== null) {
+      timerApi.clearInterval(timerId);
+      timerId = null;
+    }
+  };
+
+  return {
+    start(targetLength, onUpdate, intervalMs = TYPEWRITER_CHAR_MS) {
+      stop();
+      count = 0;
+      if (targetLength <= 0) {
+        onUpdate(0);
+        return;
+      }
+      onUpdate(0);
+      timerId = timerApi.setInterval(() => {
+        count += 1;
+        onUpdate(count);
+        if (count >= targetLength) {
+          stop();
+        }
+      }, intervalMs);
+    },
+    completeReveal(targetLength, onUpdate) {
+      stop();
+      count = targetLength;
+      onUpdate(targetLength);
+    },
+    stop,
+    isActive: () => timerId !== null
+  };
 }
 
 /**
@@ -109,26 +167,28 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
   const [revealedChars, setRevealedChars] = useState<number>(() =>
     instant ? fullText.length : 0
   );
+  const typewriterRef = useRef<TypewriterTimerController | null>(null);
+  if (typewriterRef.current === null && typeof window !== 'undefined') {
+    typewriterRef.current = createTypewriterController({
+      setInterval: (cb, ms) => window.setInterval(cb, ms),
+      clearInterval: (id) => window.clearInterval(id)
+    });
+  }
 
   useEffect(() => {
-    if (!current) {
+    const ctrl = typewriterRef.current;
+    if (!current || !ctrl) {
       return;
     }
     if (instant || fullText.length === 0) {
-      setRevealedChars(fullText.length);
-      return;
+      ctrl.completeReveal(fullText.length, setRevealedChars);
+      return () => {
+        ctrl.stop();
+      };
     }
-    setRevealedChars(0);
-    let count = 0;
-    const timer = window.setInterval(() => {
-      count += 1;
-      setRevealedChars(count);
-      if (count >= fullText.length) {
-        window.clearInterval(timer);
-      }
-    }, TYPEWRITER_CHAR_MS);
+    ctrl.start(fullText.length, setRevealedChars, TYPEWRITER_CHAR_MS);
     return () => {
-      window.clearInterval(timer);
+      ctrl.stop();
     };
   }, [props.stage, props.lineIndex, fullText, instant, Boolean(current)]);
 
@@ -152,7 +212,11 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
   const handleAdvance = (): void => {
     const step = stepTheaterAdvance(isRevealed, props.lineIndex, props.lines.length);
     if (step === 'reveal') {
-      setRevealedChars(fullText.length);
+      if (typewriterRef.current) {
+        typewriterRef.current.completeReveal(fullText.length, setRevealedChars);
+      } else {
+        setRevealedChars(fullText.length);
+      }
       return;
     }
     props.onNext();
@@ -216,9 +280,9 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
   const nextLabel = !isLast
     ? '继续'
     : props.replayMode
-      ? props.stage === 'outro'
-        ? '结束重温'
-        : '继续'
+      ? props.hasNextStage
+        ? '继续'
+        : '结束重温'
       : props.stage === 'intro'
         ? '开始作战'
         : '查看战绩';

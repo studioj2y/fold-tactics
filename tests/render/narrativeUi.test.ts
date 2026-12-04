@@ -3,7 +3,10 @@ import type { BattleRadioQuip, CoPortraitVariant } from '../../src/core/types';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { pickBattleRadioQuip } from '../../src/ui/BattleRadioToast';
 import { resolveCoPortraitUrl } from '../../src/ui/portraitResolver';
-import { stepTheaterAdvance } from '../../src/ui/StoryTheaterModal';
+import {
+  createTypewriterController,
+  stepTheaterAdvance
+} from '../../src/ui/StoryTheaterModal';
 
 describe('Task 5: StoryTheater & BattleRadioToast helpers', () => {
   describe('stepTheaterAdvance', () => {
@@ -14,6 +17,80 @@ describe('Task 5: StoryTheater & BattleRadioToast helpers', () => {
       expect(stepTheaterAdvance(true, 2, 4)).toBe('next');
       expect(stepTheaterAdvance(true, 3, 4)).toBe('close');
       expect(stepTheaterAdvance(true, 0, 1)).toBe('close');
+    });
+  });
+
+  describe('createTypewriterController', () => {
+    it('stops the active interval on completeReveal so late ticks cannot regress revealedChars', () => {
+      let nextId = 1;
+      const activeTimers = new Map<number, () => void>();
+      const ctrl = createTypewriterController({
+        setInterval: (cb) => {
+          const id = nextId++;
+          activeTimers.set(id, cb);
+          return id;
+        },
+        clearInterval: (id) => {
+          activeTimers.delete(id);
+        }
+      });
+
+      let revealed = -1;
+      const update = (count: number): void => {
+        revealed = count;
+      };
+
+      ctrl.start(10, update, 20);
+      expect(revealed).toBe(0);
+      expect(ctrl.isActive()).toBe(true);
+
+      const tick = Array.from(activeTimers.values())[0]!;
+      tick();
+      tick();
+      expect(revealed).toBe(2);
+
+      // Click-to-reveal immediately stops the timer and locks revealedChars to targetLength
+      ctrl.completeReveal(10, update);
+      expect(revealed).toBe(10);
+      expect(ctrl.isActive()).toBe(false);
+      expect(activeTimers.size).toBe(0);
+
+      // Calling stop again is a safe no-op and does not regress revealed
+      ctrl.stop();
+      expect(revealed).toBe(10);
+    });
+
+    it('clears the previous interval when start is called again for a new line', () => {
+      let nextId = 1;
+      const activeTimers = new Map<number, () => void>();
+      const ctrl = createTypewriterController({
+        setInterval: (cb) => {
+          const id = nextId++;
+          activeTimers.set(id, cb);
+          return id;
+        },
+        clearInterval: (id) => {
+          activeTimers.delete(id);
+        }
+      });
+
+      let revealed = -1;
+      ctrl.start(8, (c) => {
+        revealed = c;
+      });
+      expect(activeTimers.size).toBe(1);
+      const firstId = Array.from(activeTimers.keys())[0]!;
+
+      ctrl.start(5, (c) => {
+        revealed = c;
+      });
+      expect(activeTimers.has(firstId)).toBe(false);
+      expect(activeTimers.size).toBe(1);
+      expect(revealed).toBe(0);
+
+      ctrl.stop();
+      expect(activeTimers.size).toBe(0);
+      expect(ctrl.isActive()).toBe(false);
     });
   });
 

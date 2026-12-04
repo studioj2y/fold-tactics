@@ -1639,6 +1639,7 @@ export function App() {
     return () => {
       clearPostActionFocusTimer();
       dismissTurnBanner();
+      dismissRadioToast();
       detachInput();
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
@@ -2841,6 +2842,10 @@ export function App() {
             missionName={activeStoryMissionName}
             actLabel={activeStoryCampaign.actLabel ?? null}
             replayMode={storyReplayQueue !== null}
+            hasNextStage={
+              storyReplayQueue !== null &&
+              storyReplayQueue.stageIndex + 1 < storyReplayQueue.stages.length
+            }
             instantText={instantStoryText}
             lines={activeStoryLines}
             lineIndex={storyLineIndex}
