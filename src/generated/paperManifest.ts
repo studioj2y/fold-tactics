@@ -11,7 +11,7 @@ export type CoPortraitVariant = 'default' | 'happy' | 'serious' | 'shocked' | 'p
 
 export const AVAILABLE_CO_PORTRAITS: readonly string[] = ["ariel", "blaze", "celine", "cinder", "claudia", "cog", "dolly", "hilda", "noah", "robin", "seven", "zero"];
 
-export const AVAILABLE_CO_PORTRAIT_VARIANTS: Readonly<Record<string, readonly CoPortraitVariant[]>> = {"ariel": ["default"], "blaze": ["default"], "celine": ["default"], "cinder": ["default"], "claudia": ["default"], "cog": ["default"], "dolly": ["default"], "hilda": ["default"], "noah": ["default"], "robin": ["default"], "seven": ["default"], "zero": ["default"]};
+export const AVAILABLE_CO_PORTRAIT_VARIANTS: Readonly<Record<string, readonly CoPortraitVariant[]>> = {"ariel": ["default", "happy", "serious", "shocked"], "blaze": ["default", "happy", "serious", "shocked"], "celine": ["default", "happy", "serious", "shocked"], "cinder": ["default", "happy", "serious", "shocked"], "claudia": ["default", "happy", "serious", "shocked"], "cog": ["default", "happy", "serious", "shocked"], "dolly": ["default", "happy", "serious", "shocked"], "hilda": ["default", "happy", "serious", "shocked"], "noah": ["default", "happy", "serious", "shocked"], "robin": ["default", "happy", "serious", "shocked"], "seven": ["default", "happy", "serious", "shocked"], "zero": ["default", "happy", "serious", "shocked"]};
 
 export const PAPER_MANIFEST: Readonly<Record<string, PaperSpriteMeta>> = 
 {
