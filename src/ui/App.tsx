@@ -33,6 +33,7 @@ import {
   unitExertsZoc
 } from '../core';
 import type {
+  BattleRadioQuip,
   CampaignHintSpec,
   CoId,
   Command,
@@ -88,6 +89,7 @@ import {
   type UiMenuAction,
   type UiSelectionState
 } from './interaction';
+import { BattleRadioToast, pickBattleRadioQuip } from './BattleRadioToast';
 import { MatchHud, type CombatFloatPopup, type OpponentMode } from './MatchHud';
 import type { CutInBannerPayload } from './PowerCutInBanner';
 import type { TurnBannerPayload } from './TurnTransitionBanner';
@@ -109,6 +111,17 @@ const FACTION_LABELS: Record<'crimson' | 'azure' | 'amber' | 'verdant' | 'soot',
   verdant: '苍翠议会',
   soot: '煤烟辛迪加'
 };
+
+function readInstantStoryText(): boolean {
+  try {
+    if (new URLSearchParams(window.location.search).has('e2e_m2b')) {
+      return true;
+    }
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  } catch {
+    return false;
+  }
+}
 
 function readInitialViewMode(): SceneViewMode {
   const view = new URLSearchParams(window.location.search).get('view');
@@ -569,9 +582,16 @@ export function App() {
   const [fogEnabled, setFogEnabled] = useState<boolean>(readInitialFogEnabled);
   const [hotseatHandoffOpen, setHotseatHandoffOpen] = useState<boolean>(false);
   const [ambushToastText, setAmbushToastText] = useState<string | null>(null);
+  const [radioToastQuip, setRadioToastQuip] = useState<BattleRadioQuip | null>(null);
   const [cutInBanner, setCutInBanner] = useState<CutInBannerPayload | null>(null);
   const [storyStage, setStoryStage] = useState<'intro' | 'outro' | null>(null);
   const [storyLineIndex, setStoryLineIndex] = useState<number>(0);
+  const [storyReplayQueue, setStoryReplayQueue] = useState<{
+    readonly mapId: string;
+    readonly stages: readonly ('intro' | 'outro')[];
+    readonly stageIndex: number;
+  } | null>(null);
+  const [instantStoryText] = useState<boolean>(readInstantStoryText);
   const [justUnlockedAriel, setJustUnlockedAriel] = useState<boolean>(false);
   const [justUnlockedVillains, setJustUnlockedVillains] = useState<boolean>(false);
   const [launcherTab, setLauncherTab] = useState<'skirmish' | 'campaign'>(() =>
@@ -629,6 +649,8 @@ export function App() {
   const cutInSeqRef = useRef(1);
   const cutInTimerRef = useRef<number | null>(null);
   const ambushTimerRef = useRef<number | null>(null);
+  const radioTimerRef = useRef<number | null>(null);
+  const seenRadioKeysRef = useRef<Set<string>>(new Set());
   const postActionFocusTimerRef = useRef<number | null>(null);
   const lastActionAnimUntilRef = useRef(0);
   const lastFogPeelAudioAtRef = useRef(0);
@@ -924,11 +946,35 @@ export function App() {
     setCutInBanner(null);
   };
 
+  const dismissRadioToast = (): void => {
+    if (radioTimerRef.current !== null) {
+      window.clearTimeout(radioTimerRef.current);
+      radioTimerRef.current = null;
+    }
+    setRadioToastQuip(null);
+  };
+
+  const showRadioToast = (quip: BattleRadioQuip, dedupeKey: string): void => {
+    if (seenRadioKeysRef.current.has(dedupeKey)) {
+      return;
+    }
+    seenRadioKeysRef.current.add(dedupeKey);
+    if (radioTimerRef.current !== null) {
+      window.clearTimeout(radioTimerRef.current);
+    }
+    setRadioToastQuip(quip);
+    radioTimerRef.current = window.setTimeout(() => {
+      radioTimerRef.current = null;
+      setRadioToastQuip(null);
+    }, 2400);
+  };
+
   const triggerPresentationEvents = (
     events: readonly DomainEvent[],
     isFastAi = false
   ): void => {
     const bank = soundBankRef.current;
+    const battleQuips = latestRef.current.matchState.campaign?.battleQuips;
     const cutInHoldMs = isFastAi
       ? 1200
       : new URLSearchParams(window.location.search).has('e2e_m2b')
@@ -985,8 +1031,24 @@ export function App() {
           cutInTimerRef.current = null;
           setCutInBanner(null);
         }, cutInHoldMs);
+        if (ev.playerIndex === 0) {
+          const quip = pickBattleRadioQuip(
+            battleQuips,
+            'tag_relay',
+            ev.partnerCo ?? undefined
+          );
+          if (quip) {
+            showRadioToast(quip, `tag_relay:${quip.id}`);
+          }
+        }
       } else if (ev.type === 'CoDeployed') {
         bank?.play('paper_flap');
+        if (ev.owner === 0) {
+          const quip = pickBattleRadioQuip(battleQuips, 'co_deploy', ev.coId);
+          if (quip) {
+            showRadioToast(quip, `co_deploy:${ev.coId}`);
+          }
+        }
       } else if (ev.type === 'UnitTrapped') {
         if (ev.owner === 0 || opponentMode === 'hotseat') {
           bank?.play('ui_cancel');
@@ -1019,6 +1081,15 @@ export function App() {
         bank?.play('explode');
         for (const bc of ev.coords) {
           rendererRef.current?.triggerCombatFx(null, bc, bc, { coord: bc, faction: 'soot' }, null);
+        }
+        const quip = pickBattleRadioQuip(
+          battleQuips,
+          'boss_part_down',
+          undefined,
+          ev.partId
+        );
+        if (quip) {
+          showRadioToast(quip, `boss_part_down:${ev.partId}`);
         }
       }
     }
@@ -2047,7 +2118,13 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (viewMode !== 'match' || titleOpen || launcherOpen || storyStage === null) {
+    if (
+      viewMode !== 'match' ||
+      titleOpen ||
+      launcherOpen ||
+      storyStage === null ||
+      storyReplayQueue !== null
+    ) {
       return;
     }
     const lines =
@@ -2065,6 +2142,7 @@ export function App() {
     launcherOpen,
     storyStage,
     storyLineIndex,
+    storyReplayQueue,
     matchState.campaign,
     matchState.width,
     matchState.height
@@ -2142,7 +2220,10 @@ export function App() {
     clearPostActionFocusTimer();
     dismissTurnBanner();
     dismissCutIn();
+    dismissRadioToast();
+    seenRadioKeysRef.current.clear();
     setCombatPopups([]);
+    setStoryReplayQueue(null);
     setStoryStage(null);
     setDrawerOpen(false);
     setLauncherOpen(false);
@@ -2252,9 +2333,12 @@ export function App() {
     setJustUnlockedVillains(false);
     setHotseatHandoffOpen(false);
     setAmbushToastText(null);
+    dismissRadioToast();
+    seenRadioKeysRef.current.clear();
     seenHintIdsRef.current.clear();
     setActiveHint(null);
     const hasIntro = (fresh.campaign?.introScript?.length ?? 0) > 0;
+    setStoryReplayQueue(null);
     setStoryStage(hasIntro ? 'intro' : null);
     setStoryLineIndex(0);
     setMapId(targetMapId);
@@ -2407,24 +2491,64 @@ export function App() {
     }
   };
 
+  const activeStorySpec = storyReplayQueue ? getBuiltinMap(storyReplayQueue.mapId) : null;
+  const activeStoryCampaign = activeStorySpec?.campaign ?? matchState.campaign;
+  const activeStoryMissionName = activeStorySpec
+    ? activeStorySpec.name
+    : getBuiltinMap(matchState.mapId).name;
   const activeStoryLines =
     storyStage === 'intro'
-      ? matchState.campaign?.introScript ?? []
+      ? activeStoryCampaign?.introScript ?? []
       : storyStage === 'outro'
-        ? matchState.campaign?.outroScript ?? []
+        ? activeStoryCampaign?.outroScript ?? []
         : [];
+
+  const replayCampaignStory = (targetMapId: string, hasClearedOutro: boolean): void => {
+    const spec = getBuiltinMap(targetMapId);
+    const stages: Array<'intro' | 'outro'> = [];
+    if ((spec.campaign?.introScript?.length ?? 0) > 0) {
+      stages.push('intro');
+    }
+    if (hasClearedOutro && (spec.campaign?.outroScript?.length ?? 0) > 0) {
+      stages.push('outro');
+    }
+    if (stages.length === 0) {
+      return;
+    }
+    soundBankRef.current?.play('paper_flap');
+    setStoryReplayQueue({ mapId: targetMapId, stages, stageIndex: 0 });
+    setStoryStage(stages[0]!);
+    setStoryLineIndex(0);
+  };
+  // Task 7 WorldMapView [重温剧情] hook
+  void replayCampaignStory;
 
   const closeStoryTheater = (): void => {
     const finishedStage = storyStage;
+    const wasReplay = storyReplayQueue !== null;
     soundBankRef.current?.play('ui_tap');
+    setStoryReplayQueue(null);
     setStoryStage(null);
-    if (finishedStage === 'intro') {
+    setStoryLineIndex(0);
+    if (!wasReplay && finishedStage === 'intro') {
       focusNextPlayerTarget(matchState, null, false);
     }
   };
 
   const advanceStoryTheater = (): void => {
     if (storyLineIndex + 1 >= activeStoryLines.length) {
+      if (
+        storyReplayQueue !== null &&
+        storyReplayQueue.stageIndex + 1 < storyReplayQueue.stages.length
+      ) {
+        const nextStageIndex = storyReplayQueue.stageIndex + 1;
+        const nextStage = storyReplayQueue.stages[nextStageIndex]!;
+        soundBankRef.current?.play('paper_flap');
+        setStoryReplayQueue({ ...storyReplayQueue, stageIndex: nextStageIndex });
+        setStoryStage(nextStage);
+        setStoryLineIndex(0);
+        return;
+      }
       closeStoryTheater();
       return;
     }
@@ -2680,6 +2804,7 @@ export function App() {
           onOpenLauncher={() => {
             setDrawerOpen(false);
             setTitleOpen(false);
+            setStoryReplayQueue(null);
             setStoryStage(null);
             setLauncherOpen(true);
           }}
@@ -2698,13 +2823,25 @@ export function App() {
       {viewMode === 'match' &&
         !titleOpen &&
         !launcherOpen &&
+        !storyModalOpen &&
+        !hotseatHandoffOpen &&
+        !cutInBanner && (
+          <BattleRadioToast quip={radioToastQuip} onDismiss={dismissRadioToast} />
+        )}
+
+      {viewMode === 'match' &&
+        !titleOpen &&
+        (!launcherOpen || storyReplayQueue !== null) &&
         storyStage !== null &&
         activeStoryLines.length > 0 &&
-        matchState.campaign && (
+        activeStoryCampaign && (
           <StoryTheaterModal
             stage={storyStage}
-            missionCode={matchState.campaign.code}
-            missionName={getBuiltinMap(matchState.mapId).name}
+            missionCode={activeStoryCampaign.code}
+            missionName={activeStoryMissionName}
+            actLabel={activeStoryCampaign.actLabel ?? null}
+            replayMode={storyReplayQueue !== null}
+            instantText={instantStoryText}
             lines={activeStoryLines}
             lineIndex={storyLineIndex}
             onNext={advanceStoryTheater}

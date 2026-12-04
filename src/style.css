@@ -2677,13 +2677,17 @@ body,
 .story-theater-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 36;
+  z-index: 43;
   pointer-events: auto;
   background: linear-gradient(180deg, rgba(58, 42, 30, 0.06) 0%, rgba(58, 42, 30, 0.34) 100%);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: calc(20px * var(--ui-scale)) calc(20px * var(--ui-scale)) calc(26px * var(--ui-scale));
+}
+
+.story-theater-backdrop.is-replay {
+  z-index: 45;
 }
 
 .story-theater-card {
@@ -2735,6 +2739,95 @@ body,
   transform: translateY(-4px) scale(1.03);
 }
 
+.story-portrait-slot.is-speaking.is-mood-excited {
+  animation: story-mood-excited 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.story-portrait-slot.is-speaking.is-mood-angry,
+.story-portrait-slot.is-speaking.is-mood-shocked {
+  animation: story-mood-shake 280ms ease-out;
+}
+
+.story-portrait-slot.is-speaking.is-mood-smug {
+  animation: story-mood-smug 280ms ease-out;
+}
+
+@keyframes story-mood-excited {
+  0% {
+    transform: translateY(2px) scale(0.98);
+  }
+  55% {
+    transform: translateY(-10px) scale(1.06);
+  }
+  100% {
+    transform: translateY(-4px) scale(1.03);
+  }
+}
+
+@keyframes story-mood-shake {
+  0% {
+    transform: translate(-4px, -4px) scale(1.03);
+  }
+  25% {
+    transform: translate(5px, -5px) scale(1.05);
+  }
+  50% {
+    transform: translate(-4px, -3px) scale(1.04);
+  }
+  75% {
+    transform: translate(3px, -4px) scale(1.03);
+  }
+  100% {
+    transform: translateY(-4px) scale(1.03);
+  }
+}
+
+@keyframes story-mood-smug {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  55% {
+    transform: translateY(-7px) rotate(-2deg) scale(1.04);
+  }
+  100% {
+    transform: translateY(-4px) rotate(0deg) scale(1.03);
+  }
+}
+
+@keyframes story-act-unfurl {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.story-act-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(12px * var(--ui-scale));
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-ink);
+  border: 2px solid var(--paper-ink);
+  border-left: 5px solid var(--paper-stamp-red);
+  border-radius: 4px;
+  box-shadow: 2px 3px 0 var(--paper-shadow);
+  font-size: calc(12.5px * var(--ui-scale));
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  animation: story-act-unfurl 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.story-act-seal {
+  color: var(--paper-stamp-red);
+  font-size: calc(13px * var(--ui-scale));
+}
+
 .story-portrait-slot.is-listening {
   opacity: 0.68;
   transform: translateY(2px) scale(0.94);
@@ -2784,6 +2877,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: calc(5px * var(--ui-scale));
+  cursor: pointer;
 }
 
 .story-speaker-line {
@@ -2810,12 +2904,122 @@ body,
 .story-theater-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale));
+}
+
+.story-theater-footer.is-replay {
+  justify-content: space-between;
+}
+
+.story-replay-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(3px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border-radius: 4px;
+  border: 1.5px dashed var(--paper-kraft-deep);
+  background: var(--paper-cream-alt);
+  color: var(--paper-ink-soft);
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 800;
 }
 
 .story-skip-btn,
 .story-next-btn {
   min-height: calc(44px * var(--ui-scale));
   padding: 0 calc(16px * var(--ui-scale));
+}
+
+/* 战地电台短气泡（非阻塞右上角纸艺电台卡片） */
+.battle-radio-toast {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(112px * var(--ui-scale));
+  right: calc(12px * var(--ui-scale));
+  z-index: 29;
+  width: min(calc(372px * var(--ui-scale)), calc(44 * var(--app-vw)));
+  padding: calc(8px * var(--ui-scale)) calc(11px * var(--ui-scale));
+  background: linear-gradient(180deg, var(--paper-ivory) 0%, var(--paper-cream) 100%);
+  border: 2px solid var(--paper-ink);
+  border-left-width: 5px;
+  border-radius: 5px;
+  box-shadow: 3px 4px 0 var(--paper-shadow);
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale));
+  cursor: pointer;
+  animation: radio-toast-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes radio-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateX(18px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.battle-radio-portrait {
+  width: calc(46px * var(--ui-scale));
+  height: calc(46px * var(--ui-scale));
+  border-radius: calc(6px * var(--ui-scale));
+  border: 2px solid var(--paper-ink);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 1px 2px 0 var(--paper-shadow);
+}
+
+.battle-radio-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  transform: scale(1.12);
+  transform-origin: center 20%;
+  display: block;
+}
+
+.battle-radio-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale));
+}
+
+.battle-radio-meta {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.battle-radio-speaker {
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 800;
+}
+
+.battle-radio-text {
+  font-size: calc(12.5px * var(--ui-scale));
+  line-height: 1.4;
+  color: var(--paper-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-portrait-slot.is-speaking.is-mood-excited,
+  .story-portrait-slot.is-speaking.is-mood-angry,
+  .story-portrait-slot.is-speaking.is-mood-shocked,
+  .story-portrait-slot.is-speaking.is-mood-smug,
+  .story-act-pill,
+  .battle-radio-toast {
+    animation: none;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 500px) {
@@ -3096,6 +3300,29 @@ body,
     font-size: 12px;
     line-height: 1.4;
     min-height: 30px;
+  }
+
+  .story-act-pill {
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  .battle-radio-toast {
+    top: 92px;
+    right: 8px;
+    width: min(300px, calc(48 * var(--app-vw)));
+    padding: 6px 8px;
+    gap: 7px;
+  }
+
+  .battle-radio-portrait {
+    width: 36px;
+    height: 36px;
+  }
+
+  .battle-radio-text {
+    font-size: 11.5px;
+    line-height: 1.35;
   }
 
   .welcome-stage {
