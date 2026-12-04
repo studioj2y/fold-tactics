@@ -983,7 +983,7 @@ export function App() {
     const cutInHoldMs = isFastAi
       ? 1200
       : new URLSearchParams(window.location.search).has('e2e_m2b')
-        ? 16000
+        ? 45000
         : 4200;
     for (const ev of events) {
       if (ev.type === 'PowerActivated') {

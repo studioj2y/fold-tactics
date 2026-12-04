@@ -687,11 +687,11 @@ body,
 }
 
 .cutin-portrait-stage.is-side-left {
-  animation: cutin-hero-enter-left 260ms cubic-bezier(0.2, 1.28, 0.35, 1) 1 both;
+  animation: cutin-hero-enter-left 190ms cubic-bezier(0.2, 1.28, 0.35, 1) 1 both;
 }
 
 .cutin-portrait-stage.is-side-right {
-  animation: cutin-hero-enter-right 260ms cubic-bezier(0.2, 1.28, 0.35, 1) 1 both;
+  animation: cutin-hero-enter-right 190ms cubic-bezier(0.2, 1.28, 0.35, 1) 1 both;
 }
 
 .cutin-portrait-stage.is-framed-portrait {
@@ -764,7 +764,7 @@ body,
   flex-direction: column;
   justify-content: center;
   gap: calc(7px * var(--ui-scale));
-  animation: cutin-copy-in 240ms ease-out 1 both;
+  animation: cutin-copy-in 180ms ease-out 1 both;
 }
 
 .cutin-copy.is-dual-center {
@@ -876,7 +876,7 @@ body,
 
 @keyframes cutin-stage-fade {
   from {
-    opacity: 0;
+    opacity: 0.92;
   }
   to {
     opacity: 1;
@@ -885,8 +885,8 @@ body,
 
 @keyframes cutin-slam {
   from {
-    opacity: 0.5;
-    transform: translateY(8px) scaleY(0.86);
+    opacity: 1;
+    transform: translateY(6px) scaleY(0.94);
   }
   to {
     opacity: 1;
@@ -896,8 +896,8 @@ body,
 
 @keyframes cutin-hero-enter-left {
   from {
-    opacity: 0;
-    transform: translateX(-54px) scale(0.94);
+    opacity: 1;
+    transform: translateX(-36px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -907,8 +907,8 @@ body,
 
 @keyframes cutin-hero-enter-right {
   from {
-    opacity: 0;
-    transform: translateX(54px) scale(0.94);
+    opacity: 1;
+    transform: translateX(36px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -918,8 +918,8 @@ body,
 
 @keyframes cutin-copy-in {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: 1;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;

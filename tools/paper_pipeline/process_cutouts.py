@@ -101,7 +101,13 @@ def _find_raw_image(directory: Path, stem: str) -> Path | None:
     return None
 
 
-def chroma_key_cyan(rgb_img: Image.Image, max_work_dim: int = 420) -> Image.Image:
+def chroma_key_cyan(
+    rgb_img: Image.Image,
+    max_work_dim: int = 420,
+    *,
+    strict_inner_cyan: bool = False,
+    choke_ivory_fringe: bool = False,
+) -> Image.Image:
     """Flood-fill remove flat #00A8E8 cyan background + inner holes + despill fringes."""
     if rgb_img.mode in ("RGBA", "LA") or "transparency" in rgb_img.info:
         rgba_in = rgb_img.convert("RGBA")
@@ -142,6 +148,8 @@ def chroma_key_cyan(rgb_img: Image.Image, max_work_dim: int = 420) -> Image.Imag
     def is_pure_inner_cyan(idx: int) -> bool:
         p = idx * 3
         r, g, b = px[p], px[p + 1], px[p + 2]
+        if strict_inner_cyan:
+            return r < 54 and b > 180 and (b - g) > 26 and (b - r) > 125
         return r < 68 and b > 132 and (b - r) > 70 and (g - r) > 38
 
     ext = bytearray(total)
@@ -201,13 +209,17 @@ def chroma_key_cyan(rgb_img: Image.Image, max_work_dim: int = 420) -> Image.Imag
                 if not ext[n]:
                     np_ = n * 3
                     r, g, b = px[np_], px[np_ + 1], px[np_ + 2]
-                    if (b - r) > 36 and (g - r) > 18 and r < 82:
+                    if strict_inner_cyan:
+                        if r < 95 and b > 165 and (b - g) > 22 and (b - r) > 95:
+                            ext[n] = 1
+                            hq.append(n)
+                    elif (b - r) > 36 and (g - r) > 18 and r < 82:
                         ext[n] = 1
                         hq.append(n)
 
     alpha = bytearray(0 if ext[i] else 255 for i in range(total))
     ext_img = Image.frombytes("L", (w, h), bytes(255 if ext[i] else 0 for i in range(total)))
-    dil = ext_img.filter(ImageFilter.MaxFilter(5)).tobytes()
+    dil = ext_img.filter(ImageFilter.MaxFilter(9 if choke_ivory_fringe else 5)).tobytes()
 
     rgba_bytes = bytearray(total * 4)
     for i in range(total):
@@ -216,20 +228,61 @@ def chroma_key_cyan(rgb_img: Image.Image, max_work_dim: int = 420) -> Image.Imag
         r, g, b = px[sp], px[sp + 1], px[sp + 2]
         av = alpha[i]
         if av > 0 and dil[i] > 127 and not ext[i]:
-            cyan_excess = b - max(r, int(g * 0.85))
-            if cyan_excess > 18 and r < 96:
+            if choke_ivory_fringe and (b - r) > 24 and (g - r) > 12 and (b - g) > 10:
                 av = 0
-            elif (b - r) > 16 and (g - r) > 14:
-                cap = int(max(r, g) * 0.92 + 8)
-                b = min(b, cap)
+            elif choke_ivory_fringe and (b - r) > 8 and (g - r) > 6 and (b - g) > 4:
+                b = min(b, r)
+                g = min(g, r + 4)
+            else:
+                cyan_excess = b - max(r, int(g * 0.85))
+                if cyan_excess > 18 and r < 96:
+                    av = 0
+                elif (b - r) > 16 and (g - r) > 14:
+                    cap = int(max(r, g) * 0.92 + 8)
+                    b = min(b, cap)
         rgba_bytes[dp] = r
         rgba_bytes[dp + 1] = g
         rgba_bytes[dp + 2] = b
         rgba_bytes[dp + 3] = av
+        if choke_ivory_fringe and av == 0:
+            rgba_bytes[dp], rgba_bytes[dp + 1], rgba_bytes[dp + 2] = IVORY_RGB
+
+    if choke_ivory_fringe:
+        seen = bytearray(total)
+        for seed in range(total):
+            if rgba_bytes[seed * 4 + 3] == 0 or seen[seed]:
+                continue
+            comp: list[int] = [seed]
+            seen[seed] = 1
+            pos = 0
+            while pos < len(comp):
+                cur = comp[pos]
+                pos += 1
+                cx = cur % w
+                cy = cur // w
+                if cx > 0 and rgba_bytes[(cur - 1) * 4 + 3] > 0 and not seen[cur - 1]:
+                    seen[cur - 1] = 1
+                    comp.append(cur - 1)
+                if cx + 1 < w and rgba_bytes[(cur + 1) * 4 + 3] > 0 and not seen[cur + 1]:
+                    seen[cur + 1] = 1
+                    comp.append(cur + 1)
+                if cy > 0 and rgba_bytes[(cur - w) * 4 + 3] > 0 and not seen[cur - w]:
+                    seen[cur - w] = 1
+                    comp.append(cur - w)
+                if cy + 1 < h and rgba_bytes[(cur + w) * 4 + 3] > 0 and not seen[cur + w]:
+                    seen[cur + w] = 1
+                    comp.append(cur + w)
+            if len(comp) < 64:
+                for p_idx in comp:
+                    rgba_bytes[p_idx * 4 + 3] = 0
+                    rgba_bytes[p_idx * 4 : p_idx * 4 + 3] = bytes(IVORY_RGB)
 
     out = Image.frombytes("RGBA", (w, h), bytes(rgba_bytes))
-    # Smooth 1px edge alpha fade
-    sm_a = out.getchannel("A").filter(ImageFilter.GaussianBlur(0.55))
+    # Smooth 1px edge alpha fade (never bleed alpha back out onto stripped cyan pixels when defringing)
+    raw_a = out.getchannel("A")
+    sm_a = raw_a.filter(ImageFilter.GaussianBlur(0.55))
+    if choke_ivory_fringe:
+        sm_a = ImageChops.darker(raw_a, sm_a)
     out.putalpha(sm_a)
     return out
 
@@ -601,7 +654,12 @@ def _process_power_portrait(raw_path: Path, out_path: Path) -> None:
     import numpy as np
 
     with Image.open(raw_path) as im:
-        keyed = chroma_key_cyan(im, max_work_dim=POWER_PORTRAIT_SIZE[0])
+        keyed = chroma_key_cyan(
+            im,
+            max_work_dim=POWER_PORTRAIT_SIZE[0],
+            strict_inner_cyan=True,
+            choke_ivory_fringe=True,
+        )
 
     padded = ImageOps.pad(
         keyed,
@@ -790,14 +848,17 @@ def run_self_test() -> None:
         tmp_manifest = tmp_root / "paperManifest.ts"
         tmp_raw.mkdir(parents=True, exist_ok=True)
 
-        # Synthetic default + happy JPEGs and synthetic #00A8E8 _power PNG with pure #000000 core
+        # Synthetic default + happy JPEGs and synthetic #00A8E8 _power PNG with pure #000000 core,
+        # an enclosed emerald-mint crystal (#48B87E), and a cyan-ivory fringe edge strip.
         Image.new("RGB", (512, 512), (200, 86, 82)).save(tmp_raw / "blaze.jpg", "JPEG", quality=92)
         Image.new("RGB", (512, 512), (224, 126, 120)).save(tmp_raw / "blaze_happy.jpg", "JPEG", quality=92)
 
         power_raw = Image.new("RGB", POWER_PORTRAIT_SIZE, (0, 168, 232))
         pd = ImageDraw.Draw(power_raw)
+        pd.rectangle([139, 71, 629, 521], fill=(125, 207, 236))  # anti-aliased cyan/ivory fringe rim
         pd.rectangle([140, 72, 628, 520], fill=IVORY_RGB)
         pd.rectangle([158, 90, 610, 502], fill=(200, 86, 82))
+        pd.rectangle([190, 120, 260, 190], fill=(72, 184, 126))  # emerald-mint prism (must stay opaque)
         pd.rectangle([280, 200, 488, 376], fill=(0, 0, 0))  # pure black test region to clamp
         power_raw.save(tmp_raw / "blaze_power.png", "PNG")
 
@@ -820,6 +881,9 @@ def run_self_test() -> None:
                 pw_rgba.getpixel((power_w - 1, power_h - 1))[3],
             ]
             center_alpha = pw_rgba.getpixel((power_w // 2, power_h // 2))[3]
+            emerald_alpha = pw_rgba.getpixel((225, 155))[3]
+            fringe_pixel = pw_rgba.getpixel((139, 100))
+            fringe_stripped = fringe_pixel[3] < 32 or (fringe_pixel[2] - fringe_pixel[0]) <= 12
             pw_arr = np.asarray(pw_rgba, dtype=np.uint8)
             opaque_pixels = pw_arr[..., 3] > 0
             pure_black_opaque_count = int(
@@ -844,6 +908,8 @@ def run_self_test() -> None:
             and (power_w, power_h) == POWER_PORTRAIT_SIZE
             and corner_alphas == [0, 0, 0, 0]
             and center_alpha == 255
+            and emerald_alpha >= 200
+            and fringe_stripped
             and pure_black_opaque_count == 0
         )
 

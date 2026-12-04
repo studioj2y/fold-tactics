@@ -1256,10 +1256,29 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await waitForFrames(page, 6, 30000);
     await page.getByTestId('activate-tag-btn').click();
     await expect(page.getByTestId('power-cutin-banner')).toBeVisible();
+    await expect(page.locator('.cutin-portrait-img.is-power-cutout')).toHaveCount(2);
+    await expect(page.locator('.cutin-power-name')).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const imgs = Array.from(document.querySelectorAll('.cutin-portrait-img')) as HTMLImageElement[];
+        return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+      },
+      null,
+      { polling: 30, timeout: 8000 }
+    );
     const cutinStripBox = await page.locator('.cutin-strip').boundingBox();
     expect(cutinStripBox).not.toBeNull();
     expect(cutinStripBox!.height).toBeGreaterThanOrEqual(250);
-    await page.waitForTimeout(220);
+    await page.evaluate(() => {
+      for (const anim of document.getAnimations()) {
+        try {
+          anim.finish();
+        } catch {
+          // ignore finite/infinite animation errors
+        }
+      }
+    });
+    await waitForFrames(page, 2, 30000);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-cutin.png') });
 
     expect(errors).toEqual([]);
@@ -1659,6 +1678,26 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(bannerBox!.height).toBeGreaterThanOrEqual(718);
     await expect(page.locator('.cutin-stage.is-hero-stage')).toBeVisible();
     await expect(page.locator('.cutin-strip')).toBeVisible();
+    await expect(page.locator('.cutin-portrait-img.is-power-cutout')).toHaveCount(2);
+    await expect(page.locator('.cutin-power-name')).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const imgs = Array.from(document.querySelectorAll('.cutin-portrait-img')) as HTMLImageElement[];
+        return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+      },
+      null,
+      { polling: 30, timeout: 8000 }
+    );
+    await page.evaluate(() => {
+      for (const anim of document.getAnimations()) {
+        try {
+          anim.finish();
+        } catch {
+          // ignore infinite background animations
+        }
+      }
+    });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'power-cutin-1280x720.png') });
     await banner.click();
     await expect(banner).toBeHidden();
 

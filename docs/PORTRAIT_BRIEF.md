@@ -7,7 +7,7 @@
 ## 1. 风格定型：为什么切换为方案 C（模切水彩剪纸风）
 
 * **世界观无缝统一**：游戏本体是微距手工纸艺立体书沙盘（`#E8DAC3` 暖橡木桌面、`#F4EBDD` 冷压棉纸、`#3A2A1E` 暖墨棕钢笔线、全局禁用 `#000000` 纯黑）。方案 C 让指挥官与棋盘上的 `3mm` 模切纸偶共用同一种桌游配件语言，放入拍立得相框或斜切必杀横幅时毫无割裂感。
-* **单母版全端复用**：每位 CO 仅维护 **1 张 `1024 × 1024` 方形立牌母版**（存放于 `assets/portraits_raw/<coId>.jpg`），同时供开局选将头像（`24×24`）、左下角拍立得相框与 `3:1` 必杀斜切横幅（裁切聚焦人脸 `object-position: center 22%`）复用，砍掉重复产图量并确保五官/色彩绝对一致。
+* **全端 5 态立绘矩阵（12 × 5 = 60 张）**：每位 CO 除基础 `default`（`512×512` RGB）外，增设剧场三表情 **`happy` / `serious` / `shocked`**（`512×512` RGB，保持五官/服饰/4mm 模切白边锁定）以及全屏必杀破框半身像 **`power`**（`4:3` `768×576` RGBA 透明通道，经 `#00A8E8` 纯蓝 Chroma-Key 抠像、严格绿菱晶保护与 3px 象牙白边缘去溢色），共同挂载于 `AVAILABLE_CO_PORTRAIT_VARIANTS`，并由 [portraitResolver.ts](../src/ui/portraitResolver.ts) 安全回退解析。
 * **历史反面档案**：早期 v1 试作（交叉排线过多、证件照站姿、希尔达画老）归档于 `assets/portraits/rejected/` 留作反面对照。
 
 ---
@@ -18,7 +18,9 @@
 2. **着彩**：通透的日式淡水彩 / 轻水粉叠涂，保留纸白高光、轻水痕晕染与冷压纤维肌理，阵营色彩对齐 `PAPER_PALETTE.factions`（绯红 `#C85652`、蔚蓝 `#5882A6`、琥珀 `#D9A441`、苍翠 `#4C8258`、煤烟 `#7A6892`）。
 3. **模切立牌装帧**：角色半身像与随身道具外圈统一包裹约 **`4mm` 象牙白冷压卡纸模切白边（`#FBF7F0`）**，向 `#E8DAC3` 暖橡木牛皮棉纸底板投下柔和暖棕纸片投影，外缘辅以 `1~2` 片同工艺层叠剪纸小配饰（流云、火花、齿轮、烟云、晶棱等）。
 4. **零文字红线**：画面内（含扑克牌、金币、怀表、晶片）严禁出现任何英文字母、阿拉伯数字、日文汉字、签名、Logo 或 UI 边框。
-5. **管线后处理**：运行 `npm.cmd run paper:build`（[process_cutouts.py](../tools/paper_pipeline/process_cutouts.py)）会自动将 `assets/portraits_raw/<coId>.jpg` 统一缩放为 `512 × 512 PNG`、叠加确定性冷压棉纸纤维与微弱阵营角落水彩洗痕，并将暗部钳位至暖墨下限，输出到 `public/assets/portraits/<coId>.png` 且自动更新 `AVAILABLE_CO_PORTRAITS`。
+5. **管线后处理（5 态 `process_portraits()`）**：运行 `npm.cmd run paper:build`（[process_cutouts.py](../tools/paper_pipeline/process_cutouts.py)）会自动扫描 `assets/portraits_raw/<coId>[_{happy,serious,shocked,power}].*`：
+   - **对话 4 态（`default` / `happy` / `serious` / `shocked`）**：统一缩放为 `512 × 512 WebP`（`quality=85, method=6` RGB）、叠加确定性冷压棉纸纤维与阵营角落水彩洗痕，钳位暗部暖墨下限（零 `#000000`）输出至 `public/assets/portraits/<coId>[_{happy,serious,shocked}].webp`。
+   - **全屏必杀破框态（`power`）**：`4:3` 动态半身像与纸切特效统一裹以 `4mm` `#FBF7F0` 象牙白模切外边并绘制于无阴影平涂 `#00A8E8` 纯蓝背景上，经 `_process_power_portrait()`（调用启用 `strict_inner_cyan=True` + `choke_ivory_fringe=True` 的 `chroma_key_cyan`，去除 `#00A8E8` 蓝边残留与 `<64px` 孤立噪点，同时保护内嵌绿宝石晶棱不被误抠）输出 `768 × 576 WebP` RGBA 透明通道文件，并自动刷新 `AVAILABLE_CO_PORTRAITS` 与 `AVAILABLE_CO_PORTRAIT_VARIANTS`。
 
 ---
 
@@ -36,7 +38,7 @@ Strictly NO text, NO letters, NO numbers, NO digits, NO kanji, NO logos, NO sign
 
 ---
 
-## 4. 11 位指挥官单母版定稿摘要
+## 4. 12 位指挥官定稿摘要
 
 | `coId` | 指挥官 | 阵营 | 核心识别要素与模切纸片配饰 |
 | :--- | :--- | :--- | :--- |
@@ -57,6 +59,6 @@ Strictly NO text, NO letters, NO numbers, NO digits, NO kanji, NO logos, NO sign
 
 ## 5. 交付与构建验收清单
 
-* [x] **零文字 / 零纯黑**：全部 11 张图均无字母/数字/水印，`process_cutouts.py` 强制暗部暖墨下限，无 `#000000`。
-* [x] **工艺统一**：11 张均具 `4mm` 象牙白模切边、暖棕纸影与统一冷压棉纸颗粒。
-* [x] **全端挂载**：`npm.cmd run paper:build` 后 `AVAILABLE_CO_PORTRAITS` 自动导出完整 11 项，选将卡、拍立得槽与 Cut-in 横幅全部自动启用。
+* [x] **零文字 / 零纯黑**：全部 `12 × 5 = 60` 张图（含扑克牌纯花色与金币光面）均无字母/数字/水印，`process_cutouts.py` 强制暗部暖墨下限，无 `#000000`。
+* [x] **工艺统一**：4 态方牌均具 `4mm` 象牙白模切边、暖棕纸影与统一冷压棉纸颗粒；12 张 `_power.webp` 均为无蓝边 `768×576` RGBA 透明半身破框立绘。
+* [x] **全端挂载**：`npm.cmd run paper:build` 后 `AVAILABLE_CO_PORTRAITS` 与 `AVAILABLE_CO_PORTRAIT_VARIANTS` 自动导出完整 12 CO × 5 态清单，战区图、档案馆、多表情战情剧场与全屏必杀 Cut-in 全部自动启用。
