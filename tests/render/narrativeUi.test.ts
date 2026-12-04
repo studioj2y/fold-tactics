@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { BattleRadioQuip, CoPortraitVariant } from '../../src/core/types';
+import type { BattleRadioQuip, CoDef, CoId, CoPortraitVariant } from '../../src/core/types';
+import { ALL_SELECTABLE_CO_IDS, CO_DEFS } from '../../src/data/cos';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { pickBattleRadioQuip } from '../../src/ui/BattleRadioToast';
 import { resolveCoPortraitUrl } from '../../src/ui/portraitResolver';
+import { hasPowerPortraitCutout, resolveCutInShout } from '../../src/ui/PowerCutInBanner';
 import {
   createTypewriterController,
   stepTheaterAdvance
@@ -174,6 +176,65 @@ describe('Task 5: StoryTheater & BattleRadioToast helpers', () => {
       ];
       expect(pickBattleRadioQuip(custom, 'tag_relay', 'dolly')?.id).toBe('q2');
       expect(pickBattleRadioQuip(custom, 'tag_relay', 'ariel')?.id).toBe('q1');
+    });
+  });
+});
+
+describe('Task 6: PowerCutInBanner helpers', () => {
+  describe('resolveCutInShout', () => {
+    it('maps cop to powerCry.cop and scop/tag/tag_relay to powerCry.scop for all 12 COs', () => {
+      for (const coId of ALL_SELECTABLE_CO_IDS) {
+        const def = CO_DEFS[coId];
+        expect(resolveCutInShout(coId, 'cop')).toBe(def.powerCry?.cop);
+        expect(resolveCutInShout(coId, 'scop')).toBe(def.powerCry?.scop);
+        expect(resolveCutInShout(coId, 'tag')).toBe(def.powerCry?.scop);
+        expect(resolveCutInShout(coId, 'tag_relay')).toBe(def.powerCry?.scop);
+        expect(resolveCutInShout(coId, 'cop').length).toBeGreaterThan(0);
+        expect(resolveCutInShout(coId, 'scop').length).toBeGreaterThan(0);
+      }
+    });
+
+    it('falls back cleanly to tagline when powerCry is absent on a CO definition', () => {
+      const mockDefs = {
+        ...CO_DEFS,
+        blaze: {
+          ...CO_DEFS.blaze,
+          powerCry: undefined
+        }
+      } satisfies Record<CoId, CoDef>;
+
+      expect(resolveCutInShout('blaze', 'cop', mockDefs)).toBe(CO_DEFS.blaze.tagline);
+      expect(resolveCutInShout('blaze', 'scop', mockDefs)).toBe(CO_DEFS.blaze.tagline);
+      expect(resolveCutInShout('blaze', 'tag', mockDefs)).toBe(CO_DEFS.blaze.tagline);
+      expect(resolveCutInShout('blaze', 'tag_relay', mockDefs)).toBe(CO_DEFS.blaze.tagline);
+    });
+  });
+
+  describe('resolveCoPortraitUrl & hasPowerPortraitCutout for power cut-ins', () => {
+    it('returns _power.webp and true cutout flag when power variant is registered, and falls back to default otherwise', () => {
+      const manifestVariants: Readonly<Record<string, readonly CoPortraitVariant[]>> = {
+        blaze: ['default', 'power'],
+        noah: ['default', 'serious']
+      };
+      const basePortraits = ['blaze', 'noah', 'ariel'];
+
+      expect(hasPowerPortraitCutout('blaze', manifestVariants)).toBe(true);
+      expect(resolveCoPortraitUrl('blaze', 'power', manifestVariants, basePortraits)).toBe(
+        '/assets/portraits/blaze_power.webp'
+      );
+
+      expect(hasPowerPortraitCutout('noah', manifestVariants)).toBe(false);
+      expect(resolveCoPortraitUrl('noah', 'power', manifestVariants, basePortraits)).toBe(
+        '/assets/portraits/noah.webp'
+      );
+
+      expect(hasPowerPortraitCutout('ariel', manifestVariants)).toBe(false);
+      expect(resolveCoPortraitUrl('ariel', 'power', manifestVariants, basePortraits)).toBe(
+        '/assets/portraits/ariel.webp'
+      );
+
+      expect(hasPowerPortraitCutout('zero', manifestVariants)).toBe(false);
+      expect(resolveCoPortraitUrl('zero', 'power', manifestVariants, basePortraits)).toBeNull();
     });
   });
 });
