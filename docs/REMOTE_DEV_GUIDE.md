@@ -9,7 +9,7 @@
 ### 1.1 必装工具（所有设备）
 
 * **Git**：建议安装最新版 Git（Windows 自带 Credential Manager；macOS 可用 `xcode-select --install` 或 Homebrew）。
-* **Node.js**：要求 **`>= 20.0.0`**（推荐 **Node 22 LTS**，与本机 `v22.22.2` 及 CI 环境一致）。
+* **Node.js**：`package.json` 声明 `"engines": { "node": "22.x" }`，推荐安装 **Node 22 LTS**（与本机 `v22.22.2` 及 CI 环境一致）。
 
 首次拉取并启动：
 

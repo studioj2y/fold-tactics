@@ -5,6 +5,7 @@ import {
   getAttackableTargets,
   getAvailableUnitActions,
   getEffectiveTileBuildMoveTypes,
+  getPowerAvailability,
   getReachableTiles,
   getUnitAt,
   previewCombatForecast,
@@ -13,7 +14,7 @@ import {
   type CombatForecast,
   type ReachableTile
 } from '../core';
-import type { CoId, Command, Coord, GameState, UnitTypeId } from '../core/types';
+import type { CoId, Command, Coord, GameState, UnitState, UnitTypeId } from '../core/types';
 import { TERRAIN_DEFS } from '../data/terrain';
 
 export type ControlScheme = 'classic' | 'quick';
@@ -25,6 +26,9 @@ export type UiMenuAction =
   | 'load'
   | 'drop'
   | 'supply'
+  | 'power_cop'
+  | 'power_scop'
+  | 'power_tag'
   | 'wait'
   | 'cancel';
 
@@ -202,13 +206,49 @@ export function findBestQuickAttack(
     : null;
 }
 
+/**
+ * 判断指定单位是否为当前行动方主将座驾且已积满至少一档可用必杀。
+ */
+export function isUnitReadyToTriggerCoPower(state: GameState, unit: UnitState): boolean {
+  const activePlayer = state.players[state.activePlayer];
+  if (!activePlayer || unit.owner !== state.activePlayer || unit.isCoVehicle !== activePlayer.primaryCo) {
+    return false;
+  }
+  const avail = getPowerAvailability(state, state.activePlayer);
+  return avail.copReady || avail.scopReady || avail.tagReady;
+}
+
 function openFromIdle(state: GameState, coord: Coord): InteractionResult {
   const unit = getUnitAt(state, coord);
-  if (unit && unit.owner === state.activePlayer && !unit.acted) {
-    return {
-      uiState: selectUnit(state, unit.id),
-      commandToDispatch: null
-    };
+  if (unit && unit.owner === state.activePlayer) {
+    if (!unit.acted) {
+      return {
+        uiState: selectUnit(state, unit.id),
+        commandToDispatch: null
+      };
+    }
+    if (isUnitReadyToTriggerCoPower(state, unit)) {
+      return {
+        uiState: {
+          mode: 'action_menu',
+          unitId: unit.id,
+          path: [unit.pos],
+          dest: unit.pos,
+          reachable: new Map(),
+          actions: {
+            stopKind: 'self',
+            attackTargets: [],
+            canCapture: false,
+            joinTargetId: null,
+            loadTransportId: null,
+            dropTargets: [],
+            canSupply: false,
+            canWait: false
+          }
+        },
+        commandToDispatch: null
+      };
+    }
   }
   if (!unit) {
     const tile = state.tiles[coord.y]?.[coord.x];
@@ -292,6 +332,18 @@ function executeActionFromMenu(
         },
         commandToDispatch: null
       };
+    case 'power_cop':
+    case 'power_scop':
+    case 'power_tag': {
+      const kind = action === 'power_tag' ? 'tag' : action === 'power_scop' ? 'scop' : 'cop';
+      if (!canActivatePowerNow(state, kind)) {
+        return { uiState: menu, commandToDispatch: null };
+      }
+      return {
+        uiState: initialUiSelectionState(),
+        commandToDispatch: { type: 'ActivatePower', kind }
+      };
+    }
     case 'drop':
       if (menu.actions.dropTargets.length === 0) return { uiState: menu, commandToDispatch: null };
       return {
@@ -333,6 +385,9 @@ export function handleInteraction(
       };
     }
     if (uiState.mode === 'action_menu' || uiState.mode === 'quick_aim_confirm') {
+      if (uiState.mode === 'action_menu' && !uiState.actions.canWait && uiState.reachable.size === 0) {
+        return { uiState: initialUiSelectionState(), commandToDispatch: null };
+      }
       return { uiState: selectUnit(state, uiState.unitId), commandToDispatch: null };
     }
     return { uiState: initialUiSelectionState(), commandToDispatch: null };
@@ -480,11 +535,16 @@ export function handleInteraction(
             }
           };
         }
+        const selectedUnit = state.units.find((u) => u.id === uiState.unitId && !u.loadedInId);
+        const canTriggerPowerInPlace =
+          reach.steps === 0 &&
+          Boolean(selectedUnit && isUnitReadyToTriggerCoPower(state, selectedUnit));
         const hasExtraActions =
           actions.attackTargets.length > 0 ||
           actions.canCapture ||
           actions.canSupply ||
-          actions.dropTargets.length > 0;
+          actions.dropTargets.length > 0 ||
+          canTriggerPowerInPlace;
         if (!hasExtraActions) {
           return {
             uiState: initialUiSelectionState(),
@@ -548,7 +608,10 @@ export function handleInteraction(
       if (uiState.actions.loadTransportId) {
         return executeActionFromMenu(state, uiState, 'load');
       }
-      return executeActionFromMenu(state, uiState, 'wait');
+      if (uiState.actions.canWait) {
+        return executeActionFromMenu(state, uiState, 'wait');
+      }
+      return { uiState: initialUiSelectionState(), commandToDispatch: null };
     }
 
     if (uiState.actions.attackTargets.some((t) => sameCoord(t, coord))) {

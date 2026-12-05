@@ -10,6 +10,7 @@ export interface InputCallbacks {
   readonly onZoomDelta?: (dir: -1 | 1) => void;
   readonly onTap?: (clientX: number, clientY: number, pointerType: 'mouse' | 'touch') => void;
   readonly onHover?: (clientX: number, clientY: number) => void;
+  readonly onHoverLeave?: () => void;
   readonly onCancel?: () => void;
 }
 
@@ -168,12 +169,19 @@ export function attachInputListeners(
     }
   };
 
+  const onPointerLeave = (): void => {
+    lastHoverX = -9999;
+    lastHoverY = -9999;
+    callbacks.onHoverLeave?.();
+  };
+
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('resize', invalidateRect);
   target.addEventListener('scroll', invalidateRect, { passive: true });
   canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -185,6 +193,7 @@ export function attachInputListeners(
     canvas.removeEventListener('contextmenu', onContextMenu);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);
+    canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.removeEventListener('pointerup', endPointer);
     canvas.removeEventListener('pointercancel', endPointer);
     canvas.removeEventListener('wheel', onWheel);

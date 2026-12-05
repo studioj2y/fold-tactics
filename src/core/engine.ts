@@ -514,7 +514,7 @@ function runRailBossTurnStart(state: GameState, events: DomainEvent[]): GameStat
             owner: blocker.owner,
             from: frontCoord,
             to: escapePos ?? null,
-            damage: escapePos ? blocker.hp : blocker.hp,
+            damage: blocker.hp,
             destroyed: true
           });
           events.push({

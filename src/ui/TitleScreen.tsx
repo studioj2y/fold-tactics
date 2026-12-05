@@ -13,6 +13,7 @@ export interface TitleScreenProps {
   readonly onOpenDiorama: () => void;
   readonly onOpenCatalog: () => void;
   readonly onOpenArchive: () => void;
+  readonly onOpenPrologue: () => void;
   readonly onToggleAudioMute: () => void;
 }
 
@@ -56,6 +57,20 @@ export function TitleScreen(props: TitleScreenProps) {
           class={`welcome-edge-bokeh ${!props.welcomeOpen ? 'is-exiting' : ''}`}
           aria-hidden="true"
         />
+      )}
+
+      {props.welcomeOpen && (
+        <button
+          type="button"
+          class="touch-btn welcome-prologue-btn"
+          data-testid="welcome-prologue-btn"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            props.onOpenPrologue();
+          }}
+        >
+          前情提要
+        </button>
       )}
 
       <button
@@ -164,6 +179,14 @@ export function TitleScreen(props: TitleScreenProps) {
                   onClick={props.onOpenArchive}
                 >
                   <span>战情档案馆</span>
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn title-sub-btn"
+                  data-testid="title-prologue-btn"
+                  onClick={props.onOpenPrologue}
+                >
+                  <span>前情提要</span>
                 </button>
               </div>
             </nav>

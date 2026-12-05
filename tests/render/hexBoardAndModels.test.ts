@@ -614,5 +614,42 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
     expect(turretBuilt.turretPivot).not.toBeNull();
     expect(turretWreck.turretPivot).toBeNull();
     expect(engineBuilt.contactDecal.userData.skipGtao).toBe(true);
+
+    // Path arrows never cast shadows so hover arrows cannot leave ghost shadows; move overlays include crisp rim/borders
+    const navOverlay = buildHexTacticalOverlay({
+      cols: 10,
+      rows: 6,
+      tiles,
+      overlay: {
+        reachableCoords: [
+          { x: 1, y: 1 },
+          { x: 2, y: 1 }
+        ],
+        attackableCoords: [],
+        zocCoords: [],
+        pathCoords: [
+          { x: 1, y: 1 },
+          { x: 2, y: 1 }
+        ]
+      },
+      mats,
+      bucket
+    });
+    const pathMeshes: THREE.Mesh[] = [];
+    const moveBorderMeshes: THREE.Mesh[] = [];
+    navOverlay.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        if (o.userData.overlayKind === 'path') {
+          pathMeshes.push(o as THREE.Mesh);
+        } else if (o.userData.overlayKind === 'move_border') {
+          moveBorderMeshes.push(o as THREE.Mesh);
+        }
+      }
+    });
+    expect(pathMeshes.length).toBeGreaterThanOrEqual(2);
+    for (const pm of pathMeshes) {
+      expect(pm.castShadow).toBe(false);
+    }
+    expect(moveBorderMeshes.length).toBeGreaterThan(4);
   });
 });

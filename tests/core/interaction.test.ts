@@ -220,4 +220,62 @@ describe('dual-scheme UI interaction controller', () => {
     expect(moveOff.commandToDispatch).toBeNull();
     expect(moveOff.uiState.mode).toBe('action_menu');
   });
+
+  it('allows activating CO power directly from CO unit action_menu in both classic/quick modes and even after acting', () => {
+    let state = createInitialStateFromMap(makeInteractionMap(), 1);
+    state = {
+      ...state,
+      players: state.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              primaryCo: 'blaze',
+              secondaryCo: 'noah',
+              energy: { ...p.energy, blaze: 6, noah: 6 }
+            }
+          : p
+      ),
+      units: state.units.map((u) => (u.id === 'u_1' ? { ...u, isCoVehicle: 'blaze' } : u))
+    };
+
+    // Quick mode clicking CO unit in place opens action_menu when power is ready
+    const sel = handleInteraction(state, initialUiSelectionState(), 'quick', {
+      type: 'TileClick',
+      coord: { x: 2, y: 0 }
+    }).uiState;
+    const inPlace = handleInteraction(state, sel, 'quick', {
+      type: 'TileClick',
+      coord: { x: 2, y: 0 }
+    });
+    expect(inPlace.commandToDispatch).toBeNull();
+    expect(inPlace.uiState.mode).toBe('action_menu');
+
+    // Selecting power_scop from action_menu dispatches ActivatePower SCOP
+    const powerRes = handleInteraction(state, inPlace.uiState, 'quick', {
+      type: 'MenuAction',
+      action: 'power_scop'
+    });
+    expect(powerRes.uiState.mode).toBe('idle');
+    expect(powerRes.commandToDispatch).toEqual({ type: 'ActivatePower', kind: 'scop' });
+
+    // Even if CO unit already acted this turn, clicking it still opens power action_menu
+    const actedState = {
+      ...state,
+      units: state.units.map((u) => (u.id === 'u_1' ? { ...u, acted: true } : u))
+    };
+    const actedOpen = handleInteraction(actedState, initialUiSelectionState(), 'classic', {
+      type: 'TileClick',
+      coord: { x: 2, y: 0 }
+    });
+    expect(actedOpen.commandToDispatch).toBeNull();
+    expect(actedOpen.uiState.mode).toBe('action_menu');
+    if (actedOpen.uiState.mode === 'action_menu') {
+      expect(actedOpen.uiState.actions.canWait).toBe(false);
+    }
+
+    const cancelActed = handleInteraction(actedState, actedOpen.uiState, 'classic', {
+      type: 'Cancel'
+    });
+    expect(cancelActed.uiState.mode).toBe('idle');
+  });
 });

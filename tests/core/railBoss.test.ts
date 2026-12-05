@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pickNextAiCommand } from '../../src/ai';
 import {
   applyCommand,
   coordKey,
@@ -481,6 +482,21 @@ describe('M4 Rail Boss (雷鸣号) & Villain CO Unlocks', () => {
         })
       ).toBe(true);
       expect(isCoUnlocked(villain, {}, true)).toBe(true);
+    }
+  });
+
+  it('keeps Boss-owner AI escorts off the 2-hex ram zone ahead of the locomotive', () => {
+    let state = createInitialStateFromMap(
+      makeBossTestMap({
+        units: [{ type: 'LT', owner: 1, pos: [9, 3], hp: 100 }]
+      }),
+      7
+    );
+    state = applyCommand(state, { type: 'EndTurn' }).state;
+    const cmd = pickNextAiCommand(state, 1);
+    if ('path' in cmd && cmd.path.length > 0) {
+      const dest = cmd.path[cmd.path.length - 1]!;
+      expect(dest.y === 3 && (dest.x === 9 || dest.x === 8)).toBe(false);
     }
   });
 });

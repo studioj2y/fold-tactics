@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { visualHp } from '../core/combat';
+import { getPowerAvailability } from '../core/coRules';
 import { getActionableBuildingCoords } from '../core/engine';
 import { getBossPartCoords } from '../core/pathfinding';
 import type {
@@ -281,6 +282,7 @@ export class SceneRenderer {
   private readonly overlayGroup = new THREE.Group();
   private readonly staticOverlayGroup = new THREE.Group();
   private readonly dynamicOverlayGroup = new THREE.Group();
+  private readonly showcaseOverlayGroup = new THREE.Group();
   private readonly cursorGroup = new THREE.Group();
   private readonly unitsGroup = new THREE.Group();
   private readonly dyingUnitsGroup = new THREE.Group();
@@ -338,6 +340,7 @@ export class SceneRenderer {
   private lastWasFullBoardCurtain = false;
   private readyBeaconMeshes: THREE.Mesh[] = [];
   private readyUnitRingMeshes: THREE.Mesh[] = [];
+  private powerReadyRingMeshes: THREE.Mesh[] = [];
   private unitAnimBindings: UnitAnimBinding[] = [];
   private dioramaAnimItems: readonly CardstockAnimatedItem[] = [];
   private terrainAnimItems: CardstockAnimatedItem[] = [];
@@ -390,6 +393,7 @@ export class SceneRenderer {
   private lastPeekKey = '';
   private lastOccupiedKey = '';
   private lastPendingKey = '';
+  private lastPowerReadyKey = '';
   private lastFogMaskKey = '';
   private lastStaticOverlayKey = '';
   private lastDynamicOverlayKey = '';
@@ -463,11 +467,13 @@ export class SceneRenderer {
     this.overlayGroup.userData.skipGtao = true;
     this.staticOverlayGroup.userData.skipGtao = true;
     this.dynamicOverlayGroup.userData.skipGtao = true;
+    this.showcaseOverlayGroup.userData.skipGtao = true;
     this.cursorGroup.userData.skipGtao = true;
     this.fogPeelGroup.userData.skipGtao = true;
     this.fxPool.group.userData.skipGtao = true;
     this.overlayGroup.add(this.staticOverlayGroup);
     this.overlayGroup.add(this.dynamicOverlayGroup);
+    this.overlayGroup.add(this.showcaseOverlayGroup);
 
     this.scene.add(this.stageGroup);
     this.scene.add(this.terrainGroup);
@@ -619,6 +625,7 @@ export class SceneRenderer {
     this.clearTileTerrainRecords();
     this.clearGroup(this.staticOverlayGroup);
     this.clearGroup(this.dynamicOverlayGroup);
+    this.clearGroup(this.showcaseOverlayGroup);
     this.clearGroup(this.cursorGroup);
     this.cursorMesh = null;
     this.clearGroup(this.unitsGroup);
@@ -639,6 +646,7 @@ export class SceneRenderer {
     this.terrainFlapSprings.clear();
     this.readyBeaconMeshes = [];
     this.readyUnitRingMeshes = [];
+    this.powerReadyRingMeshes = [];
     this.focalOverrideCoord = null;
     this.currentFocalDist = 0;
     this.lastFogTrackOwner = null;
@@ -659,6 +667,7 @@ export class SceneRenderer {
     this.lastPeekKey = '';
     this.lastOccupiedKey = '';
     this.lastPendingKey = '';
+    this.lastPowerReadyKey = '';
     this.lastFogMaskKey = '';
     this.lastStaticOverlayKey = '';
     this.lastDynamicOverlayKey = '';
@@ -1011,6 +1020,7 @@ export class SceneRenderer {
       readonly turretYawOverride?: number;
       readonly isPreview?: boolean;
       readonly isPrimaryCo?: boolean;
+      readonly isPowerChargedCo?: boolean;
     }
   ): void {
     const pos = opts?.posOverride ?? unit.pos;
@@ -1077,6 +1087,43 @@ export class SceneRenderer {
       built.root.add(backMesh, ringMesh);
       readyRings.push(backMesh, ringMesh);
       this.readyUnitRingMeshes.push(ringMesh);
+    }
+
+    if (opts?.isPowerChargedCo) {
+      const goldBackGeo = this.buildHexRingBufferGeometry(0.67 * HEX_RADIUS, 0.84 * HEX_RADIUS);
+      const goldBackMat = new THREE.MeshBasicMaterial({
+        color: PAPER_PALETTE.washiPath,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3
+      });
+      const goldInnerGeo = this.buildHexRingBufferGeometry(0.71 * HEX_RADIUS, 0.80 * HEX_RADIUS);
+      const goldInnerMat = new THREE.MeshBasicMaterial({
+        color: PAPER_PALETTE.thunderPaper,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3
+      });
+      this.unitDisposables.geometries.push(goldBackGeo, goldInnerGeo);
+      this.unitDisposables.materials.push(goldBackMat, goldInnerMat);
+      const goldBackMesh = new THREE.Mesh(goldBackGeo, goldBackMat);
+      goldBackMesh.position.set(0, 0.009, 0);
+      goldBackMesh.renderOrder = 20;
+      goldBackMesh.userData.skipGtao = true;
+      const goldInnerMesh = new THREE.Mesh(goldInnerGeo, goldInnerMat);
+      goldInnerMesh.position.set(0, 0.011, 0);
+      goldInnerMesh.renderOrder = 21;
+      goldInnerMesh.userData.skipGtao = true;
+      built.root.add(goldBackMesh, goldInnerMesh);
+      this.powerReadyRingMeshes.push(goldBackMesh, goldInnerMesh);
     }
 
     const orient = this.getOrInitUnitOrientation(unit.id, unit.owner);
@@ -1148,8 +1195,13 @@ export class SceneRenderer {
     this.pickTargets3D = [];
     this.unitAnimBindings = [];
     this.readyUnitRingMeshes = [];
+    this.powerReadyRingMeshes = [];
     this.builtUnitRecords.clear();
     this.lastPreviewUnitId = override?.unitId ?? null;
+
+    const powerAvail = getPowerAvailability(state, state.activePlayer);
+    const activePlayer = state.players[state.activePlayer];
+    const priReadyPower = powerAvail.copReady || powerAvail.scopReady || powerAvail.tagReady;
 
     for (const unit of state.units) {
       if (unit.loadedInId) continue;
@@ -1157,12 +1209,21 @@ export class SceneRenderer {
       const activeOverride = override && override.unitId === unit.id ? override : null;
       const isReadyActive = unit.owner === state.activePlayer && !unit.acted;
       const isPrimaryCo = Boolean(unit.isCoVehicle && state.players[unit.owner]?.primaryCo === unit.isCoVehicle);
+      const isPowerChargedCo = Boolean(
+        !activeOverride &&
+          unit.owner === state.activePlayer &&
+          unit.isCoVehicle &&
+          activePlayer &&
+          ((unit.isCoVehicle === activePlayer.primaryCo && priReadyPower) ||
+            (unit.isCoVehicle === activePlayer.secondaryCo && powerAvail.tagReady))
+      );
       this.addUnit3DModel(unit, faction, state.width, state.height, isReadyActive, {
         posOverride: activeOverride?.pos,
         hullYawOverride: activeOverride?.hullYaw,
         turretYawOverride: activeOverride?.turretYaw,
         isPreview: Boolean(activeOverride),
-        isPrimaryCo
+        isPrimaryCo,
+        isPowerChargedCo
       });
     }
     this.markShadowDirty();
@@ -1556,7 +1617,7 @@ export class SceneRenderer {
     const res = buildCardstockDioramaShowcase(
       this.stageGroup,
       this.terrainGroup,
-      this.overlayGroup,
+      this.showcaseOverlayGroup,
       this.unitsGroup,
       mats,
       this.stageDisposables
@@ -1575,7 +1636,7 @@ export class SceneRenderer {
     const res = buildWelcomeBookShowcase(
       this.stageGroup,
       this.terrainGroup,
-      this.overlayGroup,
+      this.showcaseOverlayGroup,
       this.unitsGroup,
       mats,
       this.stageDisposables
@@ -1752,6 +1813,9 @@ export class SceneRenderer {
     const pendingKey = pending
       ? `${pending.unitId}:${pending.pos.x},${pending.pos.y}:${pending.hullYaw ?? ''}:${pending.turretYaw ?? ''}`
       : '';
+    const powerAvail = getPowerAvailability(state, state.activePlayer);
+    const activeP = state.players[state.activePlayer];
+    const powerReadyKey = `${state.activePlayer}:${powerAvail.copReady ? 1 : 0}${powerAvail.scopReady ? 1 : 0}${powerAvail.tagReady ? 1 : 0}:${activeP?.primaryCo ?? ''}:${activeP?.secondaryCo ?? ''}`;
 
     const sizeChanged =
       !prevState || prevState.width !== state.width || prevState.height !== state.height;
@@ -1781,6 +1845,7 @@ export class SceneRenderer {
       this.lastPeekKey = peekKey;
       this.lastOccupiedKey = occupiedKey;
       this.lastPendingKey = pendingKey;
+      this.lastPowerReadyKey = powerReadyKey;
       this.updateCameraTransform();
       return;
     }
@@ -1825,7 +1890,8 @@ export class SceneRenderer {
 
     const unitsChanged = this.lastMatchUnits !== state.units;
     const pendingChanged = this.lastPendingKey !== pendingKey;
-    if (tilesChanged || unitsChanged) {
+    const powerReadyChanged = this.lastPowerReadyKey !== powerReadyKey;
+    if (tilesChanged || unitsChanged || powerReadyChanged) {
       if (prevState && prevState.units !== state.units && !pending) {
         const prevUnitIds = new Set(prevState.units.map((u) => u.id));
         let spawnIdx = 0;
@@ -1856,6 +1922,7 @@ export class SceneRenderer {
       this.populateMatchUnits(state, pending);
       this.lastMatchUnits = state.units;
       this.lastPendingKey = pendingKey;
+      this.lastPowerReadyKey = powerReadyKey;
     } else if (pendingChanged) {
       if (!this.applyPendingUnitOverrideInPlace(state, pending)) {
         this.populateMatchUnits(state, pending);
@@ -2978,6 +3045,18 @@ export class SceneRenderer {
       for (const m of this.readyUnitRingMeshes) {
         (m.material as THREE.MeshBasicMaterial).opacity = beaconOpacity;
         m.scale.set(beaconScale, 1, beaconScale);
+      }
+      if (this.powerReadyRingMeshes.length > 0) {
+        const goldWave = 0.5 + 0.5 * Math.sin(now * 0.0062);
+        const goldOpacity = this.turnPaused ? 0.92 : 0.62 + 0.36 * goldWave;
+        const goldScale = this.turnPaused ? 1.02 : 0.97 + 0.11 * goldWave;
+        for (const m of this.powerReadyRingMeshes) {
+          (m.material as THREE.MeshBasicMaterial).opacity = goldOpacity;
+          m.scale.set(goldScale, 1, goldScale);
+          if (!this.turnPaused) {
+            m.rotation.y = (now * 0.0005) % (Math.PI * 2);
+          }
+        }
       }
 
       const desiredFocal = this.computeDesiredFocalDistance();

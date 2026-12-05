@@ -1821,7 +1821,8 @@ export function buildHexTacticalOverlay(opts: {
   };
 
   if (overlay.reachableCoords.length > 0) {
-    const reachCellRimVerts = getPointyHexVertices2D(0.895 * HEX_RADIUS);
+    const reachWaferGeo = buildFlatHexGeometry(0.93 * HEX_RADIUS);
+    const reachCellRimVerts = getPointyHexVertices2D(0.905 * HEX_RADIUS);
     const cellRimPos: number[] = [];
     const cellRimIdx: number[] = [];
     for (let edge = 0; edge < 6; edge++) {
@@ -1830,7 +1831,7 @@ export function buildHexTacticalOverlay(opts: {
       const dx = b[0] - a[0];
       const dz = b[1] - a[1];
       const len = Math.hypot(dx, dz);
-      appendQuadSegmentXZ(cellRimPos, cellRimIdx, a[0], a[1], b[0], b[1], -dz / len, dx / len, 0.009);
+      appendQuadSegmentXZ(cellRimPos, cellRimIdx, a[0], a[1], b[0], b[1], -dz / len, dx / len, 0.015);
     }
     const cellRimGeo = new THREE.BufferGeometry();
     cellRimGeo.setAttribute('position', new THREE.Float32BufferAttribute(cellRimPos, 3));
@@ -1840,7 +1841,7 @@ export function buildHexTacticalOverlay(opts: {
     const moveMatA = new THREE.MeshBasicMaterial({
       color: PAPER_PALETTE.washiMove,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.62,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -1849,7 +1850,7 @@ export function buildHexTacticalOverlay(opts: {
     const moveMatB = new THREE.MeshBasicMaterial({
       color: PAPER_PALETTE.washiMoveAlt,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.54,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -1858,7 +1859,7 @@ export function buildHexTacticalOverlay(opts: {
     const cellRimMat = new THREE.MeshBasicMaterial({
       color: PAPER_PALETTE.washiMoveBorder,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.64,
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -1868,7 +1869,7 @@ export function buildHexTacticalOverlay(opts: {
     const moveBorderBackMat = new THREE.MeshBasicMaterial({
       color: PAPER_PALETTE.ivory,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.96,
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -1878,7 +1879,7 @@ export function buildHexTacticalOverlay(opts: {
     const moveBorderInkMat = new THREE.MeshBasicMaterial({
       color: PAPER_PALETTE.washiMoveBorder,
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.98,
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -1886,7 +1887,7 @@ export function buildHexTacticalOverlay(opts: {
       polygonOffsetUnits: -3
     });
 
-    bucket.geometries.push(cellRimGeo);
+    bucket.geometries.push(reachWaferGeo, cellRimGeo);
     bucket.materials.push(moveMatA, moveMatB, cellRimMat, moveBorderBackMat, moveBorderInkMat);
 
     const reachSet = new Set<string>();
@@ -1895,7 +1896,7 @@ export function buildHexTacticalOverlay(opts: {
       const { wx, wz } = hexToWorld(c.x, c.y, cols, rows);
       const topY = getOverlaySurfaceY(c);
 
-      const mesh = new THREE.Mesh(washiGeo, i % 2 === 0 ? moveMatA : moveMatB);
+      const mesh = new THREE.Mesh(reachWaferGeo, i % 2 === 0 ? moveMatA : moveMatB);
       mesh.position.set(wx, topY, wz);
       mesh.renderOrder = 20;
       mesh.castShadow = false;
@@ -1905,14 +1906,14 @@ export function buildHexTacticalOverlay(opts: {
       overlayGroup.add(mesh);
 
       const rim = new THREE.Mesh(cellRimGeo, cellRimMat);
-      rim.position.set(wx, topY + 0.001, wz);
+      rim.position.set(wx, topY + 0.0012, wz);
       rim.renderOrder = 20;
       rim.userData.overlayKind = 'washi';
       rim.userData.skipGtao = true;
       overlayGroup.add(rim);
     });
 
-    const borderVerts = getPointyHexVertices2D(0.945 * HEX_RADIUS);
+    const borderVerts = getPointyHexVertices2D(0.955 * HEX_RADIUS);
     const buildMoveEdgeGeos = (halfThick: number, ext: number): THREE.BufferGeometry[] => {
       const geos: THREE.BufferGeometry[] = [];
       for (let edge = 0; edge < 6; edge++) {
@@ -1943,8 +1944,8 @@ export function buildHexTacticalOverlay(opts: {
       }
       return geos;
     };
-    const moveBackGeos = buildMoveEdgeGeos(0.024, 0.03);
-    const moveInkGeos = buildMoveEdgeGeos(0.012, 0.02);
+    const moveBackGeos = buildMoveEdgeGeos(0.032, 0.035);
+    const moveInkGeos = buildMoveEdgeGeos(0.020, 0.024);
 
     for (const c of overlay.reachableCoords) {
       const { wx, wz } = hexToWorld(c.x, c.y, cols, rows);
@@ -2248,7 +2249,7 @@ export function buildHexTacticalOverlay(opts: {
         new THREE.BoxGeometry(0.145, ribbonThick, shaftLen),
         arrowMat,
         bucket,
-        true,
+        false,
         true
       );
       shaft.position.set(
@@ -2278,7 +2279,7 @@ export function buildHexTacticalOverlay(opts: {
           { minAo: 0.86 }
         );
         headGeo.rotateX(Math.PI * 0.5);
-        const head = addPaperMesh(overlayGroup, headGeo, arrowMat, bucket, true, true);
+        const head = addPaperMesh(overlayGroup, headGeo, arrowMat, bucket, false, true);
         head.position.set(
           p1.wx - Math.sin(angle) * 0.04,
           yMid + ribbonThick * 0.52,

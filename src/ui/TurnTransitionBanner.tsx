@@ -20,17 +20,12 @@ export interface TurnTransitionBannerProps {
 }
 
 /**
- * 回合切换纸艺折页条幅（暂停游戏交接期间可点击任意处或按 Enter/Space 跳过）：
- * 展示第 X 回合（Day X）与当前行动势力 + 主将立绘徽章 + 暂停读秒条。
+ * 精炼回合切换纸艺折页横幅（短暂暂停游戏，点击任意处或按 Enter/Space 可提前恢复）：
+ * 展示第 X 回合、当前行动势力、主将名与立绘徽章。
  */
 export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
   const { banner } = props;
   const hasPortrait = AVAILABLE_CO_PORTRAITS.includes(banner.primaryCo);
-  const phaseLabel = banner.isTagExtraTurn
-    ? '双重轰鸣 · 额外回合'
-    : banner.isAi
-      ? '敌方行动阶段'
-      : '我方行动阶段';
 
   return (
     <div
@@ -62,27 +57,16 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
           </div>
           <div class="turn-copy">
             <div class="turn-eyebrow">
-              <span class={`badge faction-bg-${banner.faction}`}>
-                DAY {banner.day} · 第 {banner.day} 回合
-              </span>
-              <span class={`turn-phase-tag ${banner.isTagExtraTurn ? 'is-tag' : ''}`}>
-                {phaseLabel}
-              </span>
+              <span class={`badge faction-bg-${banner.faction}`}>第 {banner.day} 回合</span>
+              {banner.isTagExtraTurn && (
+                <span class="turn-phase-tag is-tag">双重轰鸣</span>
+              )}
             </div>
             <div class="turn-headline-row">
               <strong class="turn-headline">{banner.factionName} 行动</strong>
-              <span class="turn-subline">主将：{banner.coName}</span>
+              <span class="turn-subline">{banner.coName}</span>
             </div>
           </div>
-          <span class={`turn-seal faction-border-${banner.faction}`} aria-hidden="true">
-            作战
-          </span>
-        </div>
-        <div class="turn-pause-footer">
-          <span class="turn-pause-hint">回合交接暂停 · 点击任意处继续</span>
-          <span class="turn-pause-bar" aria-hidden="true">
-            <i class={`turn-pause-bar-fill faction-bg-${banner.faction}`} />
-          </span>
         </div>
         <span class={`turn-wing is-right faction-bg-${banner.faction}`} aria-hidden="true" />
       </div>

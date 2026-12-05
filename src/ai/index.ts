@@ -199,7 +199,7 @@ function evaluateUnitBestCommand(
   enemyUnits: readonly UnitState[],
   friendlyZocHolders: readonly UnitState[],
   claimedCaptureKeys: ReadonlySet<string>,
-  telegraphKeys: ReadonlySet<string>
+  hazardKeys: ReadonlySet<string>
 ): ScoredCommand | null {
   const def = UNIT_DEFS[unit.type];
   const reachable = getReachableTiles(state, unit.id);
@@ -233,7 +233,7 @@ function evaluateUnitBestCommand(
     }
   };
 
-  const startInHazard = telegraphKeys.has(coordKey(unit.pos));
+  const startInHazard = hazardKeys.has(coordKey(unit.pos));
 
   for (const reach of reachable.values()) {
     const dest = reach.pos;
@@ -241,7 +241,7 @@ function evaluateUnitBestCommand(
     const destTile = state.tiles[dest.y]?.[dest.x];
     const stars = def.moveType === 'AIR' ? 0 : TERRAIN_DEFS[destTile?.terrain ?? 'plain'].stars;
     const prodPenalty = scoreProductionPenalty(state, playerIndex, dest, unit.hp);
-    const hazardPenalty = telegraphKeys.has(coordKey(dest))
+    const hazardPenalty = hazardKeys.has(coordKey(dest))
       ? -25000
       : startInHazard
         ? 5000
@@ -608,7 +608,19 @@ export function pickNextAiCommand(
     }
   }
 
-  const telegraphKeys = new Set(getBossTelegraphCoords(state).map(coordKey));
+  const hazardKeys = new Set(getBossTelegraphCoords(state).map(coordKey));
+  if (state.boss && state.boss.parts[0].hp > 0) {
+    const headX = state.boss.parts[0].headX;
+    const rRow = state.boss.railRow;
+    if (rRow >= 0 && rRow < state.height) {
+      for (const step of [1, 2] as const) {
+        const rx = headX - step;
+        if (rx >= state.boss.targetStationX && rx >= 0 && rx < state.width) {
+          hazardKeys.add(coordKey({ x: rx, y: rRow }));
+        }
+      }
+    }
+  }
   const bossGoals: Coord[] = [];
   if (state.boss && state.boss.owner !== playerIndex) {
     for (const part of state.boss.parts) {
@@ -627,7 +639,7 @@ export function pickNextAiCommand(
     for (const p of escortTargets) {
       for (const pc of getBossPartCoords(state.boss.railRow, p)) {
         for (const nb of getHexNeighbors(pc, state.width, state.height)) {
-          if (!getBossOccupiedKeys(state.boss).has(coordKey(nb)) && !telegraphKeys.has(coordKey(nb))) {
+          if (!getBossOccupiedKeys(state.boss).has(coordKey(nb)) && !hazardKeys.has(coordKey(nb))) {
             bossGoals.push(nb);
           }
         }
@@ -702,7 +714,7 @@ export function pickNextAiCommand(
       enemyUnits,
       friendlyZocHolders,
       claimedCaptureKeys,
-      telegraphKeys
+      hazardKeys
     );
     if (candidate && (!bestUnitCmd || candidate.score > bestUnitCmd.score)) {
       bestUnitCmd = candidate;

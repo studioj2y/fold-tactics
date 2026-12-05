@@ -19,7 +19,7 @@
 
 ## 本地环境与常用命令
 
-* **Node.js / npm**：要求 Node.js `>= 20.0.0`（本机实装 `%LOCALAPPDATA%\Programs\nodejs` v22.22.2）；Windows PowerShell 下因执行策略限制请调用 `npm.cmd` / `npx.cmd`（串联命令用 `; if ($LASTEXITCODE -eq 0) { ... }`，禁止 `&&`）；macOS / Linux 直接使用 `npm` / `npx`。
+* **Node.js / npm**：`package.json` 声明 `engines.node` 为 `"22.x"`（推荐 **Node 22 LTS**，本机实装 `%LOCALAPPDATA%\Programs\nodejs` v22.22.2）；Windows PowerShell 下因执行策略限制请调用 `npm.cmd` / `npx.cmd`（串联命令用 `; if ($LASTEXITCODE -eq 0) { ... }`，禁止 `&&`）；macOS / Linux 直接使用 `npm` / `npx`。
 * **Python 环境**：Python 3.10 + `Pillow`（`PIL`）+ `numpy`（可用于纸艺抠像、去溢色与视觉量化体检脚本）。
 * **纸艺立牌管线**：`npm.cmd run paper:build`（从 `assets/paper_raw/{terrain,units}/` 执行 `#00A8E8` 抠像、先镜像后重光、预烘 6 态建筑与 5 阵营单位，输出 `public/assets/paper/**` 与 `src/generated/paperManifest.ts`）。
 * **体素切片兼容脚本**：`npm.cmd run voxgen`（保留 `tools/voxgen/` 历史测试回归：`tests/core/voxgen.test.ts`）。
@@ -52,8 +52,8 @@
 
 ## 立绘决策记录
 
-* **风格定型（v3 方案 C）**：全面切换为**模切白边 · 日式绘本水彩剪纸立牌（Style C）**，每名指挥官采用 `1024×1024` 单母版复用（拍立得槽、选将头像、折页战情剧场与 `3:1` 必杀斜切框共用）。
-* **管线实装**：12 位 CO 母版均已存放于 `assets/portraits_raw/<coId>.jpg`（含隐藏 CO `ariel`），由 `tools/paper_pipeline/process_cutouts.py`（`npm.cmd run paper:build`）统一缩放为 `512×512 WebP`（`quality=85, method=6`）、叠加冷压棉纸纤维与阵营水彩洗痕并钳位零纯黑后输出至 `public/assets/portraits/<coId>.webp`，自动注册于 `AVAILABLE_CO_PORTRAITS`（可用 `npm.cmd run optimize:assets` 一键瘦身 BGM 与立绘/纸片素材）。
+* **风格定型（v3 方案 C）**：全面切换为**模切白边 · 日式绘本水彩剪纸立牌（Style C）**，每名指挥官扩充为 **`12 × 5 = 60` 张 5 态立绘矩阵**（`default` / `happy` / `serious` / `shocked` 四表情 `512×512` 方牌 + `#00A8E8` RGBA `768×576` `_power` 破框必杀半身像）。
+* **管线实装**：12 位 CO 母版与三表情/破框变体存放于 `assets/portraits_raw/<coId>[_{happy,serious,shocked,power}].*`（含隐藏 CO `ariel`），由 `tools/paper_pipeline/process_cutouts.py`（`npm.cmd run paper:build`）统一缩放与冷压棉纸处理并钳位零纯黑后输出至 `public/assets/portraits/*.webp`，自动注册于 `AVAILABLE_CO_PORTRAITS` 与 `AVAILABLE_CO_PORTRAIT_VARIANTS`（可用 `npm.cmd run optimize:assets` 一键瘦身 BGM 与立绘/纸片素材）。
 * **v1 样张留档**：早期试作的 `blaze` / `seven` / `hilda` v1 样张保留在 `assets/portraits/rejected/` 作为历史反面参考。
 
 ---

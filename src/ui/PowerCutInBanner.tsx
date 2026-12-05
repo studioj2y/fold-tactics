@@ -113,7 +113,10 @@ function CutInVisualPortrait({
   );
 }
 
-function renderSevenOutcomeText(kind: CutInBannerPayload['kind'], roll: number): string {
+export function formatSevenPowerOutcome(
+  kind: CutInBannerPayload['kind'],
+  roll: number
+): string {
   if (kind === 'scop' || kind === 'tag' || kind === 'tag_relay') {
     if (roll === 1) return '轮盘：黄金雨 (+6,000G & +2 HP)';
     if (roll === 2) return '轮盘：全押冲锋 (+2 移 & +30% 攻)';
@@ -202,7 +205,7 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
             <circle cx="10.5" cy="10.5" r="1.2" fill={PAPER_PALETTE.stampRed} />
             <circle cx="8" cy="8" r="1.2" fill={PAPER_PALETTE.stampRed} />
           </svg>
-          <span>{renderSevenOutcomeText(banner.kind, banner.sevenRoll)}</span>
+          <span>{formatSevenPowerOutcome(banner.kind, banner.sevenRoll)}</span>
         </div>
       )}
     </div>

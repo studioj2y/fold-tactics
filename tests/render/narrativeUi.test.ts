@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { applyCommand, createInitialStateFromMap } from '../../src/core';
 import type { BattleRadioQuip, CoDef, CoId, CoPortraitVariant } from '../../src/core/types';
 import { ALL_SELECTABLE_CO_IDS, CO_DEFS } from '../../src/data/cos';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { pickBattleRadioQuip } from '../../src/ui/BattleRadioToast';
 import type { CampaignProgressMap } from '../../src/ui/campaignProgress';
-import { getSelectableSkirmishCos } from '../../src/ui/MatchHud';
+import { collectActivePowerEffects, getSelectableSkirmishCos } from '../../src/ui/MatchHud';
 import { resolveCoPortraitUrl } from '../../src/ui/portraitResolver';
 import { hasPowerPortraitCutout, resolveCutInShout } from '../../src/ui/PowerCutInBanner';
 import {
@@ -331,6 +332,52 @@ describe('Task 7: WorldMapView & Ariel skirmish anti-spoiler helpers', () => {
         expect(vm.unlocked).toBe(true);
       }
       expect(models[0]?.isFrontier).toBe(true);
+    });
+  });
+
+  describe('collectActivePowerEffects', () => {
+    it('returns active power descriptions for both player and enemy forces during effect duration', () => {
+      let state = createInitialStateFromMap(getBuiltinMap('rivet_outpost'), 2026);
+      state = {
+        ...state,
+        players: state.players.map((p, idx) =>
+          idx === 0
+            ? {
+                ...p,
+                primaryCo: 'blaze',
+                secondaryCo: 'noah',
+                energy: { ...p.energy, blaze: 6, noah: 6 }
+              }
+            : {
+                ...p,
+                primaryCo: 'cinder',
+                secondaryCo: 'cog',
+                energy: { ...p.energy, cinder: 6, cog: 6 }
+              }
+        ),
+        units: state.units.map((u, i) =>
+          i === 0
+            ? { ...u, owner: 0, isCoVehicle: 'blaze' }
+            : i === 1
+              ? { ...u, owner: 1, isCoVehicle: 'cinder' }
+              : u
+        )
+      };
+      state = applyCommand(state, { type: 'ActivatePower', kind: 'scop' }).state;
+      state = applyCommand(state, { type: 'EndTurn' }).state;
+      state = applyCommand(state, { type: 'ActivatePower', kind: 'cop' }).state;
+
+      const effects = collectActivePowerEffects(state, 'ai');
+      expect(effects).toHaveLength(2);
+      expect(effects[0]?.sideLabel).toBe('我方');
+      expect(effects[0]?.coId).toBe('blaze');
+      expect(effects[0]?.levelLabel).toBe('SCOP');
+      expect(effects[0]?.effectSummary).toBe(CO_DEFS.blaze.scopDesc);
+
+      expect(effects[1]?.sideLabel).toBe('敌方');
+      expect(effects[1]?.coId).toBe('cinder');
+      expect(effects[1]?.levelLabel).toBe('COP');
+      expect(effects[1]?.effectSummary).toBe(CO_DEFS.cinder.copDesc);
     });
   });
 });

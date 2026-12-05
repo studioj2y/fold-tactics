@@ -93,6 +93,8 @@ import {
 import { ArchiveModal } from './ArchiveModal';
 import { BattleRadioToast, pickBattleRadioQuip } from './BattleRadioToast';
 import { MatchHud, type CombatFloatPopup, type OpponentMode } from './MatchHud';
+import { PrologueBookModal } from './PrologueBookModal';
+import { parsePrologueIdleMs } from '../data/prologueSlides';
 import type { CutInBannerPayload } from './PowerCutInBanner';
 import type { TurnBannerPayload } from './TurnTransitionBanner';
 import { StampIcon } from './StampIcons';
@@ -602,6 +604,8 @@ export function App() {
   const [campaignViewMode, setCampaignViewMode] = useState<'map' | 'list'>('map');
   const [archiveOpen, setArchiveOpen] = useState<boolean>(false);
   const [archiveFocusCoId, setArchiveFocusCoId] = useState<CoId | null>(null);
+  const [prologueOpen, setPrologueOpen] = useState<boolean>(false);
+  const [prologueAudioNeedsUnlock, setPrologueAudioNeedsUnlock] = useState<boolean>(false);
   const [activeHint, setActiveHint] = useState<CampaignHintSpec | null>(null);
   const [matchState, setMatchState] = useState<GameState>(createInitialAppState);
   const [uiState, setUiState] = useState<UiSelectionState>(initialUiSelectionState);
@@ -644,10 +648,13 @@ export function App() {
   const lastFocusKeyRef = useRef('');
   const soundBankRef = useRef<SoundBank | null>(null);
   const bgmRef = useRef<BgmController | null>(null);
+  const audioUnlockedRef = useRef(false);
   const prevTurnSigRef = useRef('');
   const turnBannerSeqRef = useRef(1);
   const combatPopupSeqRef = useRef(1);
   const turnBannerTimerRef = useRef<number | null>(null);
+  const pendingAudioTimersRef = useRef<Set<number>>(new Set());
+  const pendingPopupTimersRef = useRef<Set<number>>(new Set());
   const readyCycleIndexRef = useRef(0);
   const aiStepCountRef = useRef(0);
   const nextAiStepDelayRef = useRef(260);
@@ -838,6 +845,7 @@ export function App() {
     autoFocusLatched,
     isAiTurn,
     aiSpeed,
+    audioMuted,
     turnBanner,
     cutInBanner,
     isTurnBannerPaused,
@@ -863,11 +871,31 @@ export function App() {
     autoFocusLatched,
     isAiTurn,
     aiSpeed,
+    audioMuted,
     turnBanner,
     cutInBanner,
     isTurnBannerPaused,
     validPickTargetKeys,
     actionableTargets
+  };
+
+  const scheduleAudioTimeout = (fn: () => void, ms: number): void => {
+    const id = window.setTimeout(() => {
+      pendingAudioTimersRef.current.delete(id);
+      fn();
+    }, ms);
+    pendingAudioTimersRef.current.add(id);
+  };
+
+  const clearPendingTransientTimers = (): void => {
+    for (const id of pendingAudioTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    pendingAudioTimersRef.current.clear();
+    for (const id of pendingPopupTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    pendingPopupTimersRef.current.clear();
   };
 
   const pushCombatPopups = (items: ReadonlyArray<Omit<CombatFloatPopup, 'id'>>): void => {
@@ -881,9 +909,11 @@ export function App() {
     }));
     const createdIds = new Set(created.map((item) => item.id));
     setCombatPopups((prev) => [...prev, ...created].slice(-10));
-    window.setTimeout(() => {
+    const timerId = window.setTimeout(() => {
+      pendingPopupTimersRef.current.delete(timerId);
       setCombatPopups((prev) => prev.filter((item) => !createdIds.has(item.id)));
     }, Math.max(1100, maxDelay + 1050));
+    pendingPopupTimersRef.current.add(timerId);
   };
 
   const triggerAttackPaperFx = (
@@ -1074,11 +1104,13 @@ export function App() {
         rendererRef.current?.triggerBossBombardFx(ev.center);
       } else if (ev.type === 'BossUnitRammed') {
         bank?.play(ev.destroyed ? 'explode' : 'fire_cannon');
+        const victimFaction =
+          latestRef.current.matchState.players[ev.owner]?.faction ?? 'crimson';
         rendererRef.current?.triggerCombatFx(
           null,
           ev.from,
           ev.to ?? ev.from,
-          ev.destroyed ? { coord: ev.to ?? ev.from, faction: 'azure' } : null,
+          ev.destroyed ? { coord: ev.to ?? ev.from, faction: victimFaction } : null,
           null,
           { defenderUnitId: ev.unitId, damage: ev.damage }
         );
@@ -1223,23 +1255,23 @@ export function App() {
         if (moveDelayMs <= 0) {
           bank.play(fireCue);
         } else {
-          window.setTimeout(() => soundBankRef.current?.play(fireCue), moveDelayMs);
+          scheduleAudioTimeout(() => soundBankRef.current?.play(fireCue), moveDelayMs);
         }
       }
       const atkEv = events.find((e) => e.type === 'UnitAttacked');
       const hasHitDamage =
         Boolean(atkEv) || events.some((e) => e.type === 'PipeSeamDamaged' || e.type === 'BossDamaged');
       if (hasHitDamage) {
-        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 80);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 80);
       }
       const hasCounter = Boolean(atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0);
       if (hasCounter) {
         const def = getUnitAt(prevState, cmd.target);
         if (def) {
           const counterCue = mapAttackToCue(def.type, def.ammo);
-          window.setTimeout(() => soundBankRef.current?.play(counterCue), moveDelayMs + 165);
+          scheduleAudioTimeout(() => soundBankRef.current?.play(counterCue), moveDelayMs + 165);
         }
-        window.setTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 240);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 240);
       }
       const prevDef = getUnitAt(prevState, cmd.target);
       const nextDef = getUnitAt(nextState, cmd.target);
@@ -1250,11 +1282,11 @@ export function App() {
         nextState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain !== 'pipe_seam';
       const bossPartDestroyed = events.some((e) => e.type === 'BossPartDestroyed');
       if (targetDead || seamDestroyed || bossPartDestroyed) {
-        window.setTimeout(() => soundBankRef.current?.play('explode'), moveDelayMs + 130);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('explode'), moveDelayMs + 130);
       }
       if (attackerDead) {
         const atkExplodeDelay = hasCounter ? moveDelayMs + 285 : moveDelayMs + 130;
-        window.setTimeout(() => soundBankRef.current?.play('explode'), atkExplodeDelay);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('explode'), atkExplodeDelay);
       }
     } else {
       if ('path' in cmd && cmd.path.length >= 2) {
@@ -1276,7 +1308,7 @@ export function App() {
       }
     }
     if (nextState.winner !== null) {
-      window.setTimeout(() => soundBankRef.current?.play('victory'), 240);
+      scheduleAudioTimeout(() => soundBankRef.current?.play('victory'), 240);
     }
     if (!hotseatHandoffOpen && prevState.activePlayer === nextState.activePlayer) {
       const prevSnap = computeVisionState(prevState, viewerOwner);
@@ -1346,6 +1378,8 @@ export function App() {
     }
 
     if (commandToDispatch) {
+      latestRef.current.hoveredCoord = null;
+      setHoveredCoord(null);
       const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
       const moveMs =
         movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2
@@ -1408,6 +1442,10 @@ export function App() {
         }, commandToDispatch.type === 'Attack' ? moveMs + 440 : Math.max(280, moveMs + 140));
       }
     } else if (event.type === 'Cancel') {
+      if (nextUi.mode === 'idle') {
+        latestRef.current.hoveredCoord = null;
+        setHoveredCoord(null);
+      }
       if (cur.uiState.mode !== 'idle') {
         soundBankRef.current?.play('ui_cancel');
       }
@@ -1458,6 +1496,8 @@ export function App() {
     const unlockAudio = (): void => {
       bank.unlock();
       bgm.unlock();
+      audioUnlockedRef.current = true;
+      setPrologueAudioNeedsUnlock(false);
     };
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
@@ -1597,6 +1637,22 @@ export function App() {
           setUiState(nextUi);
         }
       },
+      onHoverLeave: () => {
+        if (latestRef.current.hoveredCoord !== null) {
+          latestRef.current.hoveredCoord = null;
+          setHoveredCoord(null);
+        }
+        const curUi = latestRef.current.uiState;
+        if (curUi.mode === 'aiming' || (curUi.mode === 'unit_selected' && latestRef.current.scheme === 'quick')) {
+          const { uiState: nextUi } = handleInteraction(
+            latestRef.current.viewState,
+            curUi,
+            latestRef.current.scheme,
+            { type: 'TileHover', coord: null }
+          );
+          setUiState(nextUi);
+        }
+      },
       onTap: (clientX, clientY, pointerType) => {
         if (
           latestRef.current.viewMode !== 'match' ||
@@ -1643,6 +1699,7 @@ export function App() {
 
     return () => {
       clearPostActionFocusTimer();
+      clearPendingTransientTimers();
       dismissTurnBanner();
       dismissRadioToast();
       detachInput();
@@ -1793,7 +1850,7 @@ export function App() {
   useEffect(() => {
     if (!isAiTurn) {
       aiStepCountRef.current = 0;
-      nextAiStepDelayRef.current = aiSpeed > 1 ? 220 : 620;
+      nextAiStepDelayRef.current = aiSpeed > 1 ? 260 : 900;
       return;
     }
     if (isTurnBannerPaused) {
@@ -1833,11 +1890,11 @@ export function App() {
       nextAiStepDelayRef.current =
         cmd.type === 'ActivatePower'
           ? isFast
-            ? 520
-            : 1050
+            ? 650
+            : 1750
           : cmd.type === 'Attack'
-            ? aiMoveMs + (isFast ? 260 : 520)
-            : Math.max(isFast ? 140 : 360, aiMoveMs + (isFast ? 90 : 160));
+            ? aiMoveMs + (isFast ? 420 : 1150)
+            : Math.max(isFast ? 240 : 820, aiMoveMs + (isFast ? 140 : 480));
 
       const focusCoord =
         cmd.type === 'Build'
@@ -1903,6 +1960,10 @@ export function App() {
 
   useEffect(() => {
     rendererRef.current?.setTurnPaused(isTurnBannerPaused);
+    if (isTurnBannerPaused || isAiTurn) {
+      latestRef.current.hoveredCoord = null;
+      setHoveredCoord(null);
+    }
     if (!isTurnBannerPaused) {
       return;
     }
@@ -1917,7 +1978,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isTurnBannerPaused]);
+  }, [isTurnBannerPaused, isAiTurn]);
 
   useEffect(() => {
     if (
@@ -1974,7 +2035,7 @@ export function App() {
     if (turnBannerTimerRef.current !== null) {
       window.clearTimeout(turnBannerTimerRef.current);
     }
-    const durationMs = isAiTurn && aiSpeed > 1 ? 1500 : 3400;
+    const durationMs = isAiTurn && aiSpeed > 1 ? 1000 : 2200;
     setTurnBanner({
       id: turnBannerSeqRef.current++,
       day: matchState.day,
@@ -2088,7 +2149,14 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (viewMode !== 'match' || titleOpen || launcherOpen || storyModalOpen || matchState.winner !== null) {
+    if (
+      viewMode !== 'match' ||
+      titleOpen ||
+      launcherOpen ||
+      storyModalOpen ||
+      isTurnBannerPaused ||
+      matchState.winner !== null
+    ) {
       return;
     }
     const hints = matchState.campaign?.hints;
@@ -2115,6 +2183,7 @@ export function App() {
     titleOpen,
     launcherOpen,
     storyModalOpen,
+    isTurnBannerPaused,
     matchState.winner,
     matchState.day,
     matchState.activePlayer,
@@ -2188,6 +2257,9 @@ export function App() {
     const bank = soundBankRef.current;
     bank?.unlock();
     bgmRef.current?.unlock();
+    audioUnlockedRef.current = true;
+    setPrologueAudioNeedsUnlock(false);
+    setPrologueOpen(false);
     bank?.play('paper_flap');
     bank?.play('ui_stamp');
     setWelcomeOpen(false);
@@ -2200,8 +2272,106 @@ export function App() {
     setZoom(1);
   };
 
+  const openPrologueManual = (): void => {
+    const bank = soundBankRef.current;
+    bank?.unlock();
+    bgmRef.current?.unlock();
+    audioUnlockedRef.current = true;
+    setPrologueAudioNeedsUnlock(false);
+    bank?.play('paper_flap');
+    setPrologueOpen(true);
+  };
+
+  const unlockAudioFromPrologue = (): void => {
+    const bank = soundBankRef.current;
+    bank?.unlock();
+    bgmRef.current?.unlock();
+    audioUnlockedRef.current = true;
+    setPrologueAudioNeedsUnlock(false);
+    bank?.play('ui_tap');
+  };
+
+  const closePrologue = (): void => {
+    if (audioUnlockedRef.current) {
+      soundBankRef.current?.play('paper_flap');
+    }
+    setPrologueOpen(false);
+  };
+
   useEffect(() => {
-    if (viewMode !== 'match' || !titleOpen || !welcomeOpen) {
+    if (
+      viewMode !== 'match' ||
+      !titleOpen ||
+      !welcomeOpen ||
+      prologueOpen ||
+      archiveOpen ||
+      launcherOpen ||
+      storyStage !== null
+    ) {
+      return;
+    }
+    const idleMs = parsePrologueIdleMs(window.location.search);
+    if (idleMs <= 0) {
+      return;
+    }
+    let timer: number | null = null;
+    let raf1 = 0;
+    let raf2 = 0;
+    let disposed = false;
+
+    const armTimer = (): void => {
+      if (disposed) {
+        return;
+      }
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+      timer = window.setTimeout(() => {
+        if (disposed) {
+          return;
+        }
+        setPrologueAudioNeedsUnlock(!audioUnlockedRef.current && !latestRef.current.audioMuted);
+        setPrologueOpen(true);
+      }, idleMs);
+    };
+
+    const onActivity = (): void => {
+      armTimer();
+    };
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (disposed) {
+          return;
+        }
+        armTimer();
+        window.addEventListener('pointerdown', onActivity, { passive: true });
+        window.addEventListener('pointermove', onActivity, { passive: true });
+        window.addEventListener('touchstart', onActivity, { passive: true });
+        window.addEventListener('keydown', onActivity, { passive: true });
+        window.addEventListener('wheel', onActivity, { passive: true });
+        window.addEventListener('resize', onActivity, { passive: true });
+      });
+    });
+
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('pointermove', onActivity);
+      window.removeEventListener('touchstart', onActivity);
+      window.removeEventListener('keydown', onActivity);
+      window.removeEventListener('wheel', onActivity);
+      window.removeEventListener('resize', onActivity);
+    };
+  }, [viewMode, titleOpen, welcomeOpen, prologueOpen, archiveOpen, launcherOpen, storyStage]);
+
+  useEffect(() => {
+    if (viewMode !== 'match' || !titleOpen || !welcomeOpen || prologueOpen) {
       return;
     }
     const onKeyDown = (ev: KeyboardEvent): void => {
@@ -2210,7 +2380,10 @@ export function App() {
       }
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
         const target = ev.target as HTMLElement | null;
-        if (target?.closest('[data-testid="title-audio-btn"]')) {
+        if (
+          target?.closest('[data-testid="title-audio-btn"]') ||
+          target?.closest('[data-testid="welcome-prologue-btn"]')
+        ) {
           return;
         }
         ev.preventDefault();
@@ -2219,11 +2392,12 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewMode, titleOpen, welcomeOpen]);
+  }, [viewMode, titleOpen, welcomeOpen, prologueOpen]);
 
   const goToTitleScreen = (): void => {
     lastActionAnimUntilRef.current = 0;
     clearPostActionFocusTimer();
+    clearPendingTransientTimers();
     dismissTurnBanner();
     dismissCutIn();
     dismissRadioToast();
@@ -2233,6 +2407,7 @@ export function App() {
     setStoryStage(null);
     setArchiveOpen(false);
     setArchiveFocusCoId(null);
+    setPrologueOpen(false);
     setDrawerOpen(false);
     setLauncherOpen(false);
     setEndTurnConfirm(false);
@@ -2251,6 +2426,7 @@ export function App() {
   const openLauncherFromTitle = (tab: 'campaign' | 'skirmish'): void => {
     soundBankRef.current?.play('ui_tap');
     setLauncherTab(tab);
+    setPrologueOpen(false);
     setWelcomeOpen(false);
     setTitleOpen(false);
     setLauncherOpen(true);
@@ -2259,6 +2435,7 @@ export function App() {
   const openShowcaseFromTitle = (mode: 'diorama' | 'catalog'): void => {
     soundBankRef.current?.play('ui_tap');
     setShowcaseOrigin('title');
+    setPrologueOpen(false);
     setWelcomeOpen(false);
     setTitleOpen(false);
     setLauncherOpen(false);
@@ -2384,6 +2561,7 @@ export function App() {
     setViewMode('match');
     lastActionAnimUntilRef.current = 0;
     clearPostActionFocusTimer();
+    clearPendingTransientTimers();
     const renderer = rendererRef.current;
     if (renderer) {
       renderer.setViewMode('match');
@@ -2422,6 +2600,8 @@ export function App() {
     setActedThisTurn(false);
     setAutoFocusLatched(false);
     lastFocusKeyRef.current = '';
+    latestRef.current.hoveredCoord = null;
+    setHoveredCoord(null);
     setUiState(initialUiSelectionState());
     const res = applyCommand(matchState, { type: 'EndTurn' });
     setMatchState(res.state);
@@ -2456,6 +2636,8 @@ export function App() {
         break;
       }
     }
+    clearPostActionFocusTimer();
+    clearPendingTransientTimers();
     dismissTurnBanner();
     dismissCutIn();
     setUiState(initialUiSelectionState());
@@ -2721,6 +2903,7 @@ export function App() {
           onOpenDiorama={() => openShowcaseFromTitle('diorama')}
           onOpenCatalog={() => openShowcaseFromTitle('catalog')}
           onOpenArchive={() => openArchiveModal()}
+          onOpenPrologue={openPrologueManual}
           onToggleAudioMute={toggleAudioMute}
         />
       ) : (
@@ -2891,6 +3074,19 @@ export function App() {
         campaignProgress={campaignProgress}
         forceUnlockAllCos={forceUnlockAllCos}
         onClose={closeArchiveModal}
+      />
+
+      <PrologueBookModal
+        open={prologueOpen}
+        audioMuted={audioMuted}
+        audioNeedsUnlock={prologueAudioNeedsUnlock}
+        onUnlockAudio={unlockAudioFromPrologue}
+        onPlayCue={(cue) => {
+          if (audioUnlockedRef.current) {
+            soundBankRef.current?.play(cue);
+          }
+        }}
+        onClose={closePrologue}
       />
 
       </div>

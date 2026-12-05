@@ -705,6 +705,19 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('activate-cop-btn')).toBeVisible();
     await expect(page.getByTestId('activate-scop-btn')).toBeVisible();
     await expect(page.getByTestId('activate-tag-btn')).toBeVisible();
+    await expect(page.getByTestId('co-power-ready-blaze')).toBeVisible();
+
+    // 直接点击棋盘上满气的 CO 单位（P0 HQ (0,1) 上出击的布雷兹座驾）打开行动菜单，也可直接触发必杀
+    const coUnitPt = await projectTile(page, 0, 1, 6);
+    await page.mouse.click(coUnitPt.x, coUnitPt.y);
+    const inPlacePt = await projectTile(page, 0, 1, 6);
+    await page.mouse.click(inPlacePt.x, inPlacePt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible();
+    await expect(page.getByTestId('action-power-tag-btn')).toBeVisible();
+    await expect(page.getByTestId('action-power-scop-btn')).toBeVisible();
+    await expect(page.getByTestId('action-power-cop-btn')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
 
     const tagBtnBox = await page.getByTestId('activate-tag-btn').boundingBox();
     expect(tagBtnBox).not.toBeNull();
@@ -718,11 +731,13 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('power-cutin-banner')).toContainText('诺亚');
     await expect(page.getByTestId('power-cutin-banner')).toContainText('燃烧吧，钢铁之魂！');
     await expect(page.getByTestId('active-power-chip')).toHaveText('TAG R1');
+    await expect(page.getByTestId('active-power-card-p0')).toContainText('双重轰鸣');
     await page.waitForTimeout(240);
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm2b-tag-cutin-1280x720.png') });
     await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="power-cutin-banner"]')?.click());
     await expect(page.getByTestId('power-cutin-banner')).toBeHidden();
+    await expect(page.getByTestId('active-power-card-p0')).toBeVisible();
 
     // 结束第 1 回合 -> 自动进入 Tag Turn 2（不增加 Day、诺亚接力天罚雷暴、天降纸片雨丝与冷蓝雷暴光照）
     await page.getByTestId('end-turn-btn').dispatchEvent('click');
@@ -731,6 +746,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     await expect(page.locator('.day-text')).toHaveText('Day 5');
     await expect(page.getByTestId('active-power-chip')).toHaveText('TAG R2');
+    await expect(page.getByTestId('active-power-card-p0')).toContainText('诺亚');
     await expect(page.getByTestId('weather-chip')).toHaveText('雷暴 2D');
     await expect(page.getByTestId('power-cutin-banner')).toContainText('天罚雷暴');
     await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="power-cutin-banner"]')?.click());
@@ -1108,6 +1124,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.getByTestId('start-campaign_2_3').dispatchEvent('click');
     await waitForFrames(page, 2, 60_000);
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
     await expect(page.getByTestId('story-dialogue-text')).toContainText('末日巨像');
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-2-3-1280x720.png') });
@@ -1700,6 +1717,135 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'power-cutin-1280x720.png') });
     await banner.click();
     await expect(banner).toBeHidden();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('prologue-storybook-auto-idle-and-manual-navigation', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const collectButtonOverflows = async () =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        const buttons = document.querySelectorAll<HTMLElement>('.touch-btn');
+        for (const el of buttons) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+            out.push(`${el.textContent?.trim() ?? ''}(${el.scrollWidth}>${el.clientWidth})`);
+          }
+        }
+        return out;
+      });
+
+    const settlePrologueAnimations = async () => {
+      const opacity = await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            for (const el of document.querySelectorAll('.prologue-body, .prologue-cutout-card')) {
+              for (const anim of el.getAnimations()) {
+                try {
+                  anim.finish();
+                } catch {
+                  // ignore finished/cancelled animations
+                }
+              }
+            }
+            window.requestAnimationFrame(() => {
+              const body = document.querySelector('.prologue-body');
+              resolve(body ? Number(window.getComputedStyle(body).opacity) : 0);
+            });
+          })
+      );
+      expect(opacity).toBeGreaterThanOrEqual(0.99);
+    };
+
+    // 1. 欢迎页静止等待 900ms 自动触发前情提要（1280x720）
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?prologue_idle_ms=900');
+    await expect(page.getByTestId('welcome-screen')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('welcome-prologue-btn')).toBeVisible();
+
+    const modal = page.getByTestId('prologue-modal');
+    await expect(modal).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('prologue-page-counter')).toHaveText('1 / 9');
+    await expect(page.getByTestId('prologue-slide-static_calamity')).toBeVisible();
+
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector<HTMLImageElement>('.prologue-plate-img');
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      },
+      null,
+      { polling: 30, timeout: 10_000 }
+    );
+    await settlePrologueAnimations();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-world-slide-1280x720.png') });
+
+    // 2. 跳转第 4 页「绯红联邦」：校验折纸版图、立牌及双 CO 头像加载
+    await page.getByTestId('prologue-dot-3').click();
+    await expect(page.getByTestId('prologue-page-counter')).toHaveText('4 / 9');
+    await expect(page.getByTestId('prologue-slide-faction_crimson')).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const imgs = Array.from(
+          document.querySelectorAll<HTMLImageElement>(
+            '.prologue-cutout-img, .prologue-co-portrait'
+          )
+        );
+        return imgs.length >= 4 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+      },
+      null,
+      { polling: 30, timeout: 10_000 }
+    );
+    await settlePrologueAnimations();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-faction-crimson-1280x720.png') });
+
+    // 3. 跳转第 8 页「煤烟辛迪加」：校验零号总裁“绝密”剪影印章
+    await page.getByTestId('prologue-dot-7').click();
+    await expect(page.getByTestId('prologue-page-counter')).toHaveText('8 / 9');
+    await expect(page.getByTestId('prologue-slide-faction_soot')).toBeVisible();
+    await expect(page.getByTestId('prologue-classified-stamp')).toHaveText('绝密');
+    await expect(page.getByTestId('prologue-slide-faction_soot')).toContainText('代号·零');
+    await page.waitForFunction(
+      () => {
+        const imgs = Array.from(
+          document.querySelectorAll<HTMLImageElement>(
+            '.prologue-cutout-img, .prologue-co-portrait'
+          )
+        );
+        return imgs.length >= 5 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+      },
+      null,
+      { polling: 30, timeout: 10_000 }
+    );
+    await settlePrologueAnimations();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-faction-soot-1280x720.png') });
+
+    // 4. 点击跳过退回欢迎页，再进主菜单点击「前情提要」验证手动入口
+    await page.getByTestId('prologue-skip-btn').click();
+    await expect(modal).toBeHidden();
+    await expect(page.getByTestId('welcome-screen')).toBeVisible();
+
+    await page.getByTestId('welcome-screen').click();
+    await expect(page.getByTestId('title-prologue-btn')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+
+    await page.getByTestId('title-prologue-btn').click();
+    await expect(modal).toBeVisible();
+    await expect(page.getByTestId('prologue-page-counter')).toHaveText('1 / 9');
+
+    // 5. 移动横屏 844x390 零按钮溢出验证
+    await page.setViewportSize({ width: 844, height: 390 });
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.getByTestId('prologue-dot-7').click();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.getByTestId('prologue-skip-btn').click();
+    await expect(modal).toBeHidden();
+    await expect(page.getByTestId('title-prologue-btn')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
 
     expect(errors).toEqual([]);
   });

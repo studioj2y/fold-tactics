@@ -250,31 +250,6 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
     return null;
   }
 
-  let leftCo: CoId | null = current.side === 'left' ? current.speakerCo : null;
-  let rightCo: CoId | null = current.side === 'right' ? current.speakerCo : null;
-
-  for (let i = props.lineIndex - 1; i >= 0; i--) {
-    const prev = props.lines[i]!;
-    if (!leftCo && prev.side === 'left') {
-      leftCo = prev.speakerCo;
-    }
-    if (!rightCo && prev.side === 'right') {
-      rightCo = prev.speakerCo;
-    }
-    if (leftCo && rightCo) break;
-  }
-
-  if (!leftCo || !rightCo) {
-    for (const candidate of props.lines) {
-      if (!leftCo && candidate.side === 'left' && candidate.speakerCo !== rightCo) {
-        leftCo = candidate.speakerCo;
-      }
-      if (!rightCo && candidate.side === 'right' && candidate.speakerCo !== leftCo) {
-        rightCo = candidate.speakerCo;
-      }
-    }
-  }
-
   const speaker = CO_DEFS[current.speakerCo];
   const isLast = props.lineIndex >= props.lines.length - 1;
   const nextLabel = !isLast
@@ -297,20 +272,20 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
       <div class={`story-theater-card journal-casefile faction-border-${speaker.faction}`}>
         <div class="story-portrait-row">
           <div class="story-stage-side is-left">
-            {leftCo && (
+            {current.side === 'left' && (
               <TheaterPortrait
-                coId={leftCo}
-                speaking={current.side === 'left' && current.speakerCo === leftCo}
+                coId={current.speakerCo}
+                speaking
                 expression={current.expression}
                 mood={current.mood}
               />
             )}
           </div>
           <div class="story-stage-side is-right">
-            {rightCo && (
+            {current.side === 'right' && (
               <TheaterPortrait
-                coId={rightCo}
-                speaking={current.side === 'right' && current.speakerCo === rightCo}
+                coId={current.speakerCo}
+                speaking
                 expression={current.expression}
                 mood={current.mood}
               />

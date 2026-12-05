@@ -4,6 +4,7 @@ import {
   evaluateMatchScore,
   findOwnedHqPos,
   getActiveD2dCo,
+  getActivePowerState,
   getBossPartAt,
   getEffectiveTileBuildMoveTypes,
   getEffectiveUnitBuildCost,
@@ -49,7 +50,7 @@ import {
 } from '../render/SceneRenderer';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
 import { CoPortraitSlot } from './CoPortraitSlot';
-import { PowerCutInBanner, type CutInBannerPayload } from './PowerCutInBanner';
+import { formatSevenPowerOutcome, PowerCutInBanner, type CutInBannerPayload } from './PowerCutInBanner';
 import { TurnTransitionBanner, type TurnBannerPayload } from './TurnTransitionBanner';
 import {
   shouldFlipInfoCardRight,
@@ -196,6 +197,72 @@ function renderDefenseStamps(stars: number) {
   );
 }
 
+export interface ActivePowerEffectBadge {
+  readonly playerIndex: number;
+  readonly faction: FactionId;
+  readonly sideLabel: string;
+  readonly coId: CoId;
+  readonly coName: string;
+  readonly levelLabel: string;
+  readonly powerName: string;
+  readonly effectSummary: string;
+}
+
+/**
+ * 收集当前回合及生效期内所有参战势力（含敌我双方）激活中的 CO 必杀与简略效果描述。
+ */
+export function collectActivePowerEffects(
+  state: GameState,
+  opponentMode: OpponentMode
+): readonly ActivePowerEffectBadge[] {
+  const out: ActivePowerEffectBadge[] = [];
+  for (const player of state.players) {
+    const pwr = getActivePowerState(state, player.index);
+    if (!pwr) {
+      continue;
+    }
+    const coDef = CO_DEFS[pwr.coId];
+    const powerName = pwr.level === 'cop' ? coDef.copName : coDef.scopName;
+    const baseDesc = pwr.level === 'cop' ? coDef.copDesc : coDef.scopDesc;
+    const rollText =
+      pwr.coId === 'seven' && pwr.sevenRoll !== null
+        ? `（${formatSevenPowerOutcome(pwr.level, pwr.sevenRoll)}）`
+        : '';
+    const isTag = player.tagPhase !== 'none' && player.tagPartnerCo !== null;
+    const tagNote = isTag
+      ? ` · 双重轰鸣+${pwr.tagBonusPct}%`
+      : '';
+    const levelLabel =
+      player.tagPhase === 'turn1'
+        ? 'TAG 1/2'
+        : player.tagPhase === 'turn2'
+          ? 'TAG 2/2'
+          : pwr.level === 'scop'
+            ? 'SCOP'
+            : 'COP';
+    const sideLabel =
+      opponentMode === 'ai'
+        ? player.index === 0
+          ? '我方'
+          : '敌方'
+        : player.index === state.activePlayer
+          ? '本方'
+          : '对方';
+
+    out.push({
+      playerIndex: player.index,
+      faction: player.faction,
+      sideLabel,
+      coId: coDef.id,
+      coName: coDef.name,
+      levelLabel,
+      powerName,
+      effectSummary: `${baseDesc}${rollText}${tagNote}`
+    });
+  }
+  return out;
+}
+
 /**
  * 遭遇战可选 CO 列表：未揭晓爱芮尔身份前彻底隐藏 'ariel'（返回 11 位），通关 2-3 或全解锁后恢复 12 位。
  */
@@ -313,6 +380,9 @@ export function MatchHud(props: MatchHudProps) {
     readyBuildingCount > 0 &&
     props.actionableTargets.every((t) => t.kind !== 'building' || t.isHqSortie);
   const hasReadyPower = powerAvail.copReady || powerAvail.scopReady || powerAvail.tagReady;
+  const activePowerEffects = collectActivePowerEffects(state, props.opponentMode);
+  const readyPillVisible =
+    !props.isAiTurn && state.winner === null && !props.drawerOpen && props.actionableTargets.length > 0;
   const formatStars = (n: number): string => {
     const r = Math.round(n * 10) / 10;
     return Number.isInteger(r) ? String(r) : r.toFixed(1);
@@ -383,6 +453,14 @@ export function MatchHud(props: MatchHudProps) {
           const hasCargo = u.cargoIds.length > 0;
           const coId = u.isCoVehicle;
           const isPrimaryCo = Boolean(coId && state.players[u.owner]?.primaryCo === coId);
+          const isPowerChargedCo = Boolean(
+            coId &&
+              u.owner === state.activePlayer &&
+              !props.isAiTurn &&
+              state.winner === null &&
+              ((coId === activePlayer.primaryCo && hasReadyPower) ||
+                (coId === activePlayer.secondaryCo && powerAvail.tagReady))
+          );
           const isApexElite = !coId && u.type === 'LEV';
           const isActedUnit = u.owner === state.activePlayer && u.acted;
           const showReadyPip =
@@ -405,7 +483,7 @@ export function MatchHud(props: MatchHudProps) {
               )}
               {(coId || isApexElite || showReadyPip || showFlag || lowSupply || hasCargo) && (
                 <div
-                  class={`unit-top-pips ${isActedUnit ? 'is-acted' : ''}`}
+                  class={`unit-top-pips ${isActedUnit && !isPowerChargedCo ? 'is-acted' : ''}`}
                   style={{
                     transform: `translate3d(${Math.round(topCenter.x - 18)}px, ${Math.round(topCenter.y - 18)}px, 0)`
                   }}
@@ -420,11 +498,19 @@ export function MatchHud(props: MatchHudProps) {
                   )}
                   {coId && (
                     <span
-                      class={`unit-pip is-co-crown ${isPrimaryCo ? 'is-primary-co' : 'is-secondary-co'} faction-bg-${state.players[u.owner]?.faction ?? 'crimson'}`}
-                      data-testid={`co-badge-${coId}`}
+                      class={`unit-pip is-co-crown ${isPrimaryCo ? 'is-primary-co' : 'is-secondary-co'} ${isPowerChargedCo ? 'is-power-charged' : ''} faction-bg-${state.players[u.owner]?.faction ?? 'crimson'}`}
+                      data-testid={isPowerChargedCo ? `co-power-ready-${coId}` : `co-badge-${coId}`}
                     >
                       <StampIcon kind="star" className="pip-icon" />
-                      <span>{isPrimaryCo ? '主将' : '副将'}</span>
+                      <span>
+                        {isPowerChargedCo
+                          ? isPrimaryCo
+                            ? '主将·满气'
+                            : '副将·满气'
+                          : isPrimaryCo
+                            ? '主将'
+                            : '副将'}
+                      </span>
                     </span>
                   )}
                   {isApexElite && (
@@ -669,10 +755,7 @@ export function MatchHud(props: MatchHudProps) {
           </button>
         </div>
 
-        {!props.isAiTurn &&
-          state.winner === null &&
-          !props.drawerOpen &&
-          props.actionableTargets.length > 0 && (
+        {readyPillVisible && (
             <button
               type="button"
               class={`touch-btn next-ready-pill faction-border-${activePlayer.faction}`}
@@ -692,6 +775,33 @@ export function MatchHud(props: MatchHudProps) {
               </span>
               <kbd class="ready-kbd">Tab</kbd>
             </button>
+          )}
+
+        {activePowerEffects.length > 0 &&
+          !props.hotseatHandoffOpen &&
+          !props.drawerOpen &&
+          state.winner === null && (
+            <div
+              class={`active-power-effects-stack ${readyPillVisible ? 'has-ready-pill' : ''}`}
+              data-testid="active-power-effects"
+            >
+              {activePowerEffects.map((item) => (
+                <div
+                  key={`active-pwr-${item.playerIndex}-${item.coId}-${item.levelLabel}`}
+                  class={`active-power-effect-card faction-border-${item.faction}`}
+                  data-testid={`active-power-card-p${item.playerIndex}`}
+                >
+                  <div class="active-power-effect-head">
+                    <span class={`badge faction-bg-${item.faction}`}>
+                      {item.sideLabel} · {item.coName}
+                    </span>
+                    <span class="active-power-level-chip">{item.levelLabel}</span>
+                    <strong class="active-power-name">{item.powerName}</strong>
+                  </div>
+                  <p class="active-power-effect-desc">{item.effectSummary}</p>
+                </div>
+              ))}
+            </div>
           )}
 
         {props.isAiTurn && !props.launcherOpen && (
@@ -860,7 +970,10 @@ export function MatchHud(props: MatchHudProps) {
           >
             {hasReadyPower ? (
               <>
-                <span class="power-ready-callout">⚡ 必杀就绪</span>
+                <span class="power-ready-callout">
+                  <StampIcon kind="star" className="pip-icon" />
+                  <span>必杀就绪</span>
+                </span>
                 {powerAvail.copReady && (
                   <button
                     type="button"
@@ -923,6 +1036,7 @@ export function MatchHud(props: MatchHudProps) {
           !props.launcherOpen &&
           !props.storyModalOpen &&
           !props.drawerOpen &&
+          !props.turnBannerPaused &&
           uiState.mode !== 'build_modal' &&
           uiState.mode !== 'hq_modal' &&
           !props.cutInBanner &&
@@ -1238,6 +1352,15 @@ export function MatchHud(props: MatchHudProps) {
       {uiState.mode === 'action_menu' && (() => {
         const abandonPts = getAbandoningCaptureProgress(state, uiState.unitId, uiState.dest);
         const actingUnit = state.units.find((u) => u.id === uiState.unitId);
+        const showCoPowerActions =
+          !props.isAiTurn &&
+          Boolean(
+            actingUnit &&
+              actingUnit.owner === state.activePlayer &&
+              actingUnit.isCoVehicle === activePlayer.primaryCo &&
+              uiState.path.length <= 1 &&
+              hasReadyPower
+          );
         const restHeal =
           abandonPts === 0 && uiState.path.length <= 1 && actingUnit
             ? getStationaryRestHeal(state, actingUnit, uiState.dest)
@@ -1262,6 +1385,39 @@ export function MatchHud(props: MatchHudProps) {
               <div class="abandon-capture-warn" data-testid="abandon-capture-warning">
                 移开将清零占领 ({abandonPts}/20)！
               </div>
+            )}
+            {showCoPowerActions && powerAvail.tagReady && (
+              <button
+                type="button"
+                class="touch-btn action-btn is-power is-power-tag"
+                data-testid="action-power-tag-btn"
+                onClick={() => props.onMenuAction('power_tag')}
+              >
+                <StampIcon kind="attack" />
+                <span>双重轰鸣 · {tagSynergy.name}</span>
+              </button>
+            )}
+            {showCoPowerActions && powerAvail.scopReady && (
+              <button
+                type="button"
+                class="touch-btn action-btn is-power is-power-scop"
+                data-testid="action-power-scop-btn"
+                onClick={() => props.onMenuAction('power_scop')}
+              >
+                <StampIcon kind="star" />
+                <span>超必杀 · {priCoDef.scopName}</span>
+              </button>
+            )}
+            {showCoPowerActions && powerAvail.copReady && (
+              <button
+                type="button"
+                class="touch-btn action-btn is-power"
+                data-testid="action-power-cop-btn"
+                onClick={() => props.onMenuAction('power_cop')}
+              >
+                <StampIcon kind="star" />
+                <span>必杀 · {priCoDef.copName}</span>
+              </button>
             )}
             {uiState.actions.attackTargets.length > 0 && (
               <button

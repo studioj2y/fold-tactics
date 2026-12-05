@@ -8,10 +8,10 @@
 
 * **六角网格硬 ZOC 与确定性核心**：采用 Pointy-Top `Odd-R` 六角坐标、不可变 `GameState` + `applyCommand` 纯函数状态机与种子化 RNG（`src/core/`、`src/ai/` 零 DOM / Three.js 依赖）。
 * **12 位指挥官（CO）与双将 Tag 系统**：包含 8 位常驻玩家 CO、隐藏折页参谋「爱芮尔（`ariel`，通关 `2-3` 解锁）」与 3 位辛迪加三首脑（`cinder` / `cog` / `zero`，通关 `2-4` 解锁）；支持 Day 3 / Day 5 HQ 机库免费出击、单一对标座驾 3D 徽章识别、主动 COP / SCOP 必杀，以及 Tag Power 连续行动额外回合。
-* **11 关折页战役 + 4 张遭遇战地图**：涵盖序章 `0-1 ~ 0-3`、正篇 `1-1 ~ 2-4` 铁道巨炮「雷鸣号」终极 Boss 决战（含战前/战后双立绘折页战情剧场、`S/A/B/C` 热敏收据 300 分评价、战争迷雾与管线破壁），以及 `rivet_outpost` / `twin_crossings` / `skyline_airfield` / `brass_conduit` 遭遇战图；支持通过根目录 `vercel.json` 一键部署至 Vercel 在线试玩。
+* **11 关折页战役 + 4 张遭遇战地图**：涵盖序章 `0-1 ~ 0-3`、正篇 `1-1 ~ 2-4` 铁道巨炮「雷鸣号」终极 Boss 决战（含 `WorldMapView` 千折大陆战区图、`ArchiveModal` 三页签战情档案馆、战前/战后双立绘折页战情剧场、`S/A/B/C` 热敏收据 300 分评价、战争迷雾与管线破壁），以及 `rivet_outpost` / `twin_crossings` / `skyline_airfield` / `brass_conduit` 遭遇战图；支持通过根目录 `vercel.json` 一键部署至 Vercel 在线试玩。
 * **2.5D 微距立体书沙盘 & 手账交互**：
-  * `MacroPostPipeline`（GTAO + 手账描边 + 真深度 16-Tap 圆盘景深 + 焦内微锐化）、`FlapSpring` 揭雾/折叠动效与水彩河道波纹，以及 `SoundBank` 15 项 Web Audio 柴油机械 × 纸艺程序化音效。
-  * **状态识别与回合节奏**：FHD 自适应 HUD 与高清立体书立绘缩放、各势力专属代表色待命底环/头部标记/快捷定位胶囊、精英星级角标、原地待命休整回血（野外 `+1 HP` / 己方兼容建筑 `+2 HP`），以及 3.4 秒全盘暂停回合交接横幅（支持点击/键盘跳过）。
+  * `MacroPostPipeline`（GTAO + 手账描边 + 真深度 16-Tap 圆盘景深 + 焦内微锐化）、`FlapSpring` 揭雾/折叠动效与水彩河道波纹，以及 `SoundBank` 15 项 Web Audio 柴油机械 × 纸艺程序化音效 + `BgmController` 三场景渐隐渐显 BGM。
+  * **状态识别与回合节奏**：12 × 5 = 60 张 CO 表情与破框必杀立绘矩阵、FHD 自适应 HUD 与高清立体书立绘缩放、各势力专属代表色待命底环/头部标记/快捷定位胶囊、精英星级角标、原地待命休整回血（野外 `+1 HP` / 己方兼容建筑 `+2 HP`），以及可点击跳过的全盘暂停回合交接横幅。
 
 ---
 
@@ -43,7 +43,8 @@ npm run dev
 | `npm test` | 运行 Vitest 核心规则、AI、地图与渲染单元测试 |
 | `npm run test:e2e` | 运行 Playwright 视觉与交互 E2E 测试（Windows 默认 Edge，macOS/Linux 默认 Chromium） |
 | `npm run audit:map -- <map.json>` | 使用六角图数学体检工具检查对称性、首日速攻、中立中心厂与地形遮挡 |
-| `npm run paper:build` | 从 `assets/paper_raw/` 与 `assets/portraits_raw/` 重新抠像烘焙纸艺立牌与立绘（需 Python 3.10 + Pillow） |
+| `npm run paper:build` | 从 `assets/paper_raw/` 与 `assets/portraits_raw/` 重新抠像烘焙纸艺立牌与 5 态 CO 立绘（需 Python 3.10 + Pillow/numpy） |
+| `npm run optimize:assets` | 一键瘦身 `public/assets/` 下 BGM MP3 与 WebP 图像素材（音频可选 FFmpeg，图像仅需 Pillow） |
 | `npm run voxgen` | 重新生成历史兼容体素图集（对应 `tests/core/voxgen.test.ts`） |
 
 ### 常用开发调试 URL 参数
