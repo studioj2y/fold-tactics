@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CoId, CoPortraitVariant, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
 import {
@@ -46,6 +46,8 @@ export function ArchiveModal(props: ArchiveModalProps) {
   const [selectedCoId, setSelectedCoId] = useState<CoId>('blaze');
   const [selectedVariant, setSelectedVariant] = useState<CoPortraitVariant>('default');
   const [brokenImgUrls, setBrokenImgUrls] = useState<Record<string, true>>({});
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
 
   const markBrokenImg = (url: string): void => {
     setBrokenImgUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
@@ -102,6 +104,24 @@ export function ArchiveModal(props: ArchiveModalProps) {
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [props.open, props.onClose]);
 
+  useEffect(() => {
+    if (!props.open) {
+      return;
+    }
+    if (detailRef.current) {
+      detailRef.current.scrollTop = 0;
+    }
+  }, [props.open, activeTab, selectedCoId]);
+
+  useEffect(() => {
+    if (!props.open) {
+      return;
+    }
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [props.open, activeTab]);
+
   if (!props.open) {
     return null;
   }
@@ -144,6 +164,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
     >
       <div
         class="modal-card archive-card journal-casefile"
+        data-testid="archive-card"
         role="dialog"
         aria-modal="true"
         aria-label="战情档案馆"
@@ -198,7 +219,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
           </button>
         </div>
 
-        <div class="archive-body">
+        <div class="archive-body" ref={bodyRef}>
           {activeTab === 'cos' && activeDossier && activeCoDef && (
             <div class="archive-cos-spread">
               <aside class="archive-co-roster" aria-label="指挥官名录">
@@ -240,7 +261,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
                 </div>
               </aside>
 
-              <section class="archive-co-detail" data-testid="archive-co-detail">
+              <section
+                class="archive-co-detail"
+                data-testid="archive-co-detail"
+                ref={detailRef}
+              >
                 <div class="archive-detail-top">
                   <div class="archive-portrait-column">
                     <div

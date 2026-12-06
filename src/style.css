@@ -3730,7 +3730,8 @@ body,
 
 .modal-card.archive-card {
   width: min(calc(920px * var(--ui-scale)), calc(96 * var(--app-vw)));
-  max-height: calc(100 * var(--app-vh) - 22px);
+  height: min(calc(640px * var(--ui-scale)), calc(100 * var(--app-vh) - 24px));
+  max-height: calc(100 * var(--app-vh) - 24px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -3752,6 +3753,8 @@ body,
 .archive-body {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -3766,15 +3769,27 @@ body,
 .archive-cos-spread {
   display: grid;
   grid-template-columns: minmax(calc(182px * var(--ui-scale)), 0.34fr) 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: calc(12px * var(--ui-scale));
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 
 .archive-co-roster {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .archive-co-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
   display: flex;
   flex-direction: column;
   gap: calc(6px * var(--ui-scale));
@@ -3825,6 +3840,9 @@ body,
 
 .archive-co-detail {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: calc(10px * var(--ui-scale));
@@ -3861,7 +3879,6 @@ body,
 }
 
 .archive-portrait-stage.is-power-variant {
-  aspect-ratio: 4 / 3;
   background: var(--paper-cream-alt);
 }
 
@@ -3875,6 +3892,7 @@ body,
 
 .archive-portrait-img.is-power {
   object-fit: contain;
+  padding: calc(4px * var(--ui-scale));
 }
 
 .archive-portrait-fallback {
@@ -4087,6 +4105,13 @@ body,
   line-height: 1.5;
 }
 
+.archive-bonds-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .archive-bonds-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4151,6 +4176,10 @@ body,
 }
 
 .archive-empty-note {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: calc(18px * var(--ui-scale));
   text-align: center;
   background: var(--paper-cream);
@@ -4762,6 +4791,8 @@ body,
   }
 
   .modal-card.archive-card {
+    height: calc(100 * var(--app-vh) - 24px);
+    max-height: calc(100 * var(--app-vh) - 24px);
     padding: 8px 10px;
     gap: 6px;
   }

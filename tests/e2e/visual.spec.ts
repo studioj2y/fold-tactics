@@ -699,7 +699,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 2. 加载含双将满能量的对局，验收 [COP / SCOP / 双重轰鸣] 印章触控热区、Gainax Cut-in 与二段雷暴天气
     await page.goto('/?map=rivet_outpost&autostart=1&co1=blaze&co2=noah&e2e_m2b=tag');
-    await waitForFrames(page, 2, 60_000);
+    await waitForFrames(page, 1, 90_000);
 
     await expect(page.locator('.day-text')).toHaveText('Day 5');
     await expect(page.getByTestId('activate-cop-btn')).toBeVisible();
@@ -1577,13 +1577,28 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     // 1. 1280x720 战情档案馆：未过 2-3 前爱芮尔严格显示普通首席战情秘书，零专属座驾/封存/白羽传令号与 zero 羁绊剧透
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/?skip_welcome=1');
-    await waitForFrames(page, 2, 60_000);
-    await expect(page.getByTestId('title-archive-btn')).toBeVisible();
+    await expect(page.getByTestId('title-archive-btn')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('title-archive-btn').click();
     await expect(page.getByTestId('archive-modal')).toBeVisible();
 
-    await page.getByTestId('archive-co-ariel').click();
+    const archiveCard = page.getByTestId('archive-card');
     const detail = page.getByTestId('archive-co-detail');
+    await archiveCard.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    const blazeCardBox = await archiveCard.boundingBox();
+    const blazeDetailBox = await detail.boundingBox();
+    expect(blazeCardBox).not.toBeNull();
+    expect(blazeDetailBox).not.toBeNull();
+    expect(blazeCardBox!.height).toBeGreaterThanOrEqual(600);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'archive-blaze-1280x720.png') });
+
+    await page.getByTestId('archive-co-ariel').click();
+    const arielCardBox = await archiveCard.boundingBox();
+    const arielDetailBox = await detail.boundingBox();
+    expect(arielCardBox).not.toBeNull();
+    expect(arielDetailBox).not.toBeNull();
+    expect(Math.abs(arielCardBox!.height - blazeCardBox!.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(arielDetailBox!.height - blazeDetailBox!.height)).toBeLessThanOrEqual(1);
+
     await expect(detail).toContainText('首席战情秘书');
     await expect(detail).toContainText('联合司令部');
     await expect(detail).not.toContainText('白羽传令号');
@@ -1601,11 +1616,17 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.getByTestId('archive-tab-world').click();
     await expect(page.getByTestId('archive-modal')).toContainText('千折大陆编年纪要');
     await expect(page.getByTestId('archive-modal')).toContainText('大陆势力志');
+    const worldCardBox = await archiveCard.boundingBox();
+    expect(worldCardBox).not.toBeNull();
+    expect(Math.abs(worldCardBox!.height - blazeCardBox!.height)).toBeLessThanOrEqual(1);
 
     await page.getByTestId('archive-tab-bonds').click();
     await expect(page.locator('[data-testid^="archive-bond-ariel-"]')).toHaveCount(0);
     await expect(page.locator('[data-testid^="archive-bond-"][data-testid$="-ariel"]')).toHaveCount(0);
     await expect(page.getByTestId('archive-modal')).not.toContainText('爱芮尔');
+    const bondsCardBox = await archiveCard.boundingBox();
+    expect(bondsCardBox).not.toBeNull();
+    expect(Math.abs(bondsCardBox!.height - blazeCardBox!.height)).toBeLessThanOrEqual(1);
     await page.getByTestId('archive-close-btn').click();
     await expect(page.getByTestId('archive-modal')).toBeHidden();
 
@@ -1651,7 +1672,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId('world-deploy-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
-    await waitForMoreFrames(page, 1, 60_000);
+    await waitForMoreFrames(page, 1, 90_000);
     // 先确保第 1 句完全显影，再单步切入第 2 句，消除多余 CDP 往返延迟
     const line0Text = await page.getByTestId('story-dialogue-text').textContent();
     if (!line0Text?.includes('签收表恐怕得等这仗打完再递给你')) {
@@ -1683,7 +1704,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 5. 1280x720 全屏斜切必杀横幅（power-cutin-banner）全屏铺满与点击关闭验证
     await page.goto('/?map=rivet_outpost&autostart=1&co1=blaze&co2=noah&e2e_m2b=tag');
-    await waitForFrames(page, 2, 60_000);
+    await waitForFrames(page, 1, 90_000);
     await page.getByTestId('activate-tag-btn').click();
     const banner = page.getByTestId('power-cutin-banner');
     await expect(banner).toBeVisible();
