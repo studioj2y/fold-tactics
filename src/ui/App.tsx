@@ -93,7 +93,7 @@ import {
 import { ArchiveModal } from './ArchiveModal';
 import { BattleRadioToast, pickBattleRadioQuip } from './BattleRadioToast';
 import { MatchHud, type CombatFloatPopup, type OpponentMode } from './MatchHud';
-import { PrologueBookModal } from './PrologueBookModal';
+import { PrologueBookModal, type PrologueCloseReason } from './PrologueBookModal';
 import { parsePrologueIdleMs } from '../data/prologueSlides';
 import type { CutInBannerPayload } from './PowerCutInBanner';
 import type { TurnBannerPayload } from './TurnTransitionBanner';
@@ -2291,11 +2291,44 @@ export function App() {
     bank?.play('ui_tap');
   };
 
-  const closePrologue = (): void => {
+  const closePrologue = (reason: PrologueCloseReason = 'skip'): void => {
+    if (reason === 'finish' && latestRef.current.welcomeOpen) {
+      enterMenuFromWelcome();
+      return;
+    }
     if (audioUnlockedRef.current) {
       soundBankRef.current?.play('paper_flap');
     }
     setPrologueOpen(false);
+  };
+
+  const deployMissionFromPrologue = (targetMapId: string): void => {
+    const bank = soundBankRef.current;
+    bank?.unlock();
+    bgmRef.current?.unlock();
+    audioUnlockedRef.current = true;
+    setPrologueAudioNeedsUnlock(false);
+    setPrologueOpen(false);
+    setArchiveOpen(false);
+    rendererRef.current?.setWelcomeAttractMode(false, true);
+    startNewMatch(targetMapId, selectedCos);
+  };
+
+  const openArchiveFromPrologue = (): void => {
+    const bank = soundBankRef.current;
+    bank?.unlock();
+    bgmRef.current?.unlock();
+    audioUnlockedRef.current = true;
+    setPrologueAudioNeedsUnlock(false);
+    setPrologueOpen(false);
+    if (latestRef.current.welcomeOpen) {
+      setWelcomeOpen(false);
+      const logicalWelcome = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+      const wide = logicalWelcome.width >= 820 && logicalWelcome.height >= 460;
+      rendererRef.current?.exitWelcomeAttractToMenu(wide ? -1.45 : 0, wide ? 0.04 : 0, 1);
+      setZoom(1);
+    }
+    openArchiveModal();
   };
 
   useEffect(() => {
@@ -3087,6 +3120,8 @@ export function App() {
           }
         }}
         onClose={closePrologue}
+        onDeployMission={deployMissionFromPrologue}
+        onOpenArchive={openArchiveFromPrologue}
       />
 
       </div>

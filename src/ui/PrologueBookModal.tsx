@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { FactionId } from '../core/types';
 import {
   PROLOGUE_SLIDES,
   getNextPrologueIndex,
   getPrevPrologueIndex,
+  type PrologueEraGroup,
   type PrologueFactionSlide,
   type PrologueFinaleSlide,
   type PrologueSlideSpec,
@@ -11,20 +13,37 @@ import {
 import {
   WORLD_ATLAS_DECOR,
   WORLD_ATLAS_REGIONS,
-  WORLD_ATLAS_VIEWBOX
+  WORLD_ATLAS_VIEWBOX,
+  type WorldRegionId
 } from '../data/worldAtlas';
 import { PAPER_PALETTE } from '../render/palette';
 import { resolveCoPortraitUrl } from './portraitResolver';
 import { WelcomeEmblem } from './WelcomeEmblem';
+
+export type PrologueCloseReason = 'skip' | 'finish' | 'auto';
 
 export interface PrologueBookModalProps {
   readonly open: boolean;
   readonly audioMuted: boolean;
   readonly audioNeedsUnlock: boolean;
   readonly onUnlockAudio: () => void;
-  readonly onPlayCue: (cue: 'paper_flap' | 'ui_stamp') => void;
-  readonly onClose: () => void;
+  readonly onPlayCue?: (cue: 'paper_flap' | 'ui_stamp') => void;
+  readonly onClose: (reason?: PrologueCloseReason) => void;
+  readonly onDeployMission?: (mapId: string) => void;
+  readonly onOpenArchive?: () => void;
 }
+
+interface PrologueEraTab {
+  readonly eraGroup: PrologueEraGroup;
+  readonly label: string;
+  readonly startIndex: number;
+}
+
+const PROLOGUE_ERA_TABS: readonly PrologueEraTab[] = [
+  { eraGroup: 'era_world', label: '序 · 浩劫与新历', startIndex: 0 },
+  { eraGroup: 'era_factions', label: '邦 · 四邦与辛迪加', startIndex: 3 },
+  { eraGroup: 'era_finale', label: '卷 · 战前总览', startIndex: 8 }
+];
 
 function renderSlideBadge(slide: PrologueSlideSpec): string {
   switch (slide.kind) {
@@ -35,6 +54,85 @@ function renderSlideBadge(slide: PrologueSlideSpec): string {
     case 'finale':
       return '卷首序引';
   }
+}
+
+function WorldAtlasSvg({
+  regionId,
+  faction,
+  name
+}: {
+  readonly regionId: WorldRegionId;
+  readonly faction: FactionId;
+  readonly name: string;
+}) {
+  const factionColors = PAPER_PALETTE.factions[faction];
+  return (
+    <svg
+      class="prologue-atlas-svg"
+      viewBox={WORLD_ATLAS_VIEWBOX}
+      role="img"
+      aria-label={`${name}疆域示意图`}
+    >
+      <rect
+        x="16"
+        y="16"
+        width="928"
+        height="488"
+        rx="14"
+        fill={PAPER_PALETTE.cream}
+        stroke={PAPER_PALETTE.kraftDeep}
+        stroke-width="2"
+      />
+      {WORLD_ATLAS_DECOR.foldCreases.map((d, i) => (
+        <path
+          key={`crease-${i}`}
+          d={d}
+          fill="none"
+          stroke={PAPER_PALETTE.kraftDeep}
+          stroke-width="1.6"
+          stroke-dasharray="7 6"
+          opacity="0.65"
+        />
+      ))}
+      {WORLD_ATLAS_REGIONS.map((region) => {
+        const active = region.id === regionId;
+        return (
+          <path
+            key={region.id}
+            d={region.svgPath}
+            fill={active ? factionColors[1] : PAPER_PALETTE.creamAlt}
+            fill-opacity={active ? 0.88 : 0.72}
+            stroke={active ? PAPER_PALETTE.ink : PAPER_PALETTE.kraftDeep}
+            stroke-width={active ? 3.5 : 1.8}
+            stroke-linejoin="round"
+            class={active ? 'prologue-region-active' : undefined}
+          />
+        );
+      })}
+      {WORLD_ATLAS_DECOR.rivers.map((d, i) => (
+        <path
+          key={`river-${i}`}
+          d={d}
+          fill="none"
+          stroke={PAPER_PALETTE.river}
+          stroke-width="4"
+          stroke-linecap="round"
+          opacity="0.72"
+        />
+      ))}
+      {WORLD_ATLAS_DECOR.railLines.map((d, i) => (
+        <path
+          key={`rail-${i}`}
+          d={d}
+          fill="none"
+          stroke={PAPER_PALETTE.inkSoft}
+          stroke-width="2.4"
+          stroke-dasharray="6 4"
+          opacity="0.6"
+        />
+      ))}
+    </svg>
+  );
 }
 
 function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
@@ -50,6 +148,7 @@ function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
           class={`prologue-plate-img is-${slide.panPreset}`}
           draggable={false}
         />
+        <div class="prologue-book-spine" aria-hidden="true" />
         <div class="prologue-spine-crease" aria-hidden="true" />
         <span class="prologue-corner-tape is-left" aria-hidden="true" />
         <span class="prologue-corner-tape is-right" aria-hidden="true" />
@@ -62,6 +161,13 @@ function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
             style={{ backgroundColor: slide.accentColor }}
             aria-hidden="true"
           />
+          <span
+            class="prologue-world-era-stamp"
+            data-testid="prologue-world-era-stamp"
+            style={{ borderColor: slide.accentColor }}
+          >
+            {slide.eraLabel}
+          </span>
           <h2 class="prologue-world-title">{slide.title}</h2>
         </div>
         <div class="prologue-world-lines">
@@ -78,94 +184,58 @@ function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
 
 function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) {
   const factionColors = PAPER_PALETTE.factions[slide.faction];
+  const safeWatermarkCo =
+    slide.watermarkCo !== 'zero' && slide.watermarkCo !== 'ariel'
+      ? slide.watermarkCo
+      : null;
+  const watermarkUrl = safeWatermarkCo
+    ? resolveCoPortraitUrl(safeWatermarkCo, 'power')
+    : null;
 
   return (
     <div class="prologue-faction-spread" data-testid={`prologue-slide-${slide.id}`}>
       <div class="prologue-spread-page is-left">
-        <div class="prologue-atlas-frame">
-          <svg
-            class="prologue-atlas-svg"
-            viewBox={WORLD_ATLAS_VIEWBOX}
-            role="img"
-            aria-label={`${slide.name}疆域示意图`}
-          >
-            <rect
-              x="16"
-              y="16"
-              width="928"
-              height="488"
-              rx="14"
-              fill={PAPER_PALETTE.cream}
-              stroke={PAPER_PALETTE.kraftDeep}
-              stroke-width="2"
-            />
-            {WORLD_ATLAS_DECOR.foldCreases.map((d, i) => (
-              <path
-                key={`crease-${i}`}
-                d={d}
-                fill="none"
-                stroke={PAPER_PALETTE.kraftDeep}
-                stroke-width="1.6"
-                stroke-dasharray="7 6"
-                opacity="0.65"
-              />
-            ))}
-            {WORLD_ATLAS_REGIONS.map((region) => {
-              const active = region.id === slide.regionId;
-              return (
-                <path
-                  key={region.id}
-                  d={region.svgPath}
-                  fill={active ? factionColors[1] : PAPER_PALETTE.creamAlt}
-                  fill-opacity={active ? 0.88 : 0.72}
-                  stroke={active ? PAPER_PALETTE.ink : PAPER_PALETTE.kraftDeep}
-                  stroke-width={active ? 3.5 : 1.8}
-                  stroke-linejoin="round"
-                  class={active ? 'prologue-region-active' : undefined}
-                />
-              );
-            })}
-            {WORLD_ATLAS_DECOR.rivers.map((d, i) => (
-              <path
-                key={`river-${i}`}
-                d={d}
-                fill="none"
-                stroke={PAPER_PALETTE.river}
-                stroke-width="4"
-                stroke-linecap="round"
-                opacity="0.72"
-              />
-            ))}
-            {WORLD_ATLAS_DECOR.railLines.map((d, i) => (
-              <path
-                key={`rail-${i}`}
-                d={d}
-                fill="none"
-                stroke={PAPER_PALETTE.inkSoft}
-                stroke-width="2.4"
-                stroke-dasharray="6 4"
-                opacity="0.6"
-              />
-            ))}
-          </svg>
+        <div
+          class="prologue-panorama-stage"
+          style={{ borderColor: factionColors[0] }}
+        >
+          <img
+            src={slide.panoramaAsset}
+            alt={`${slide.name}疆域全景`}
+            class="prologue-panorama-img"
+            draggable={false}
+          />
+          <div class="prologue-book-spine is-subtle" aria-hidden="true" />
+          <span class="prologue-corner-tape is-left" aria-hidden="true" />
+          <span class="prologue-corner-tape is-right" aria-hidden="true" />
         </div>
 
-        <div class="prologue-cutout-stage">
-          <div class="prologue-cutout-card">
-            <img
-              src={slide.buildingAssetUrl}
-              alt={`${slide.name}代表建筑`}
-              class="prologue-cutout-img"
-              draggable={false}
+        <div class="prologue-pop-shelf">
+          <div class="prologue-atlas-frame prologue-atlas-inset">
+            <WorldAtlasSvg
+              regionId={slide.regionId}
+              faction={slide.faction}
+              name={slide.name}
             />
           </div>
-          <div class="prologue-cutout-card is-unit">
-            <img
-              src={slide.unitAssetUrl}
-              alt={`${slide.name}主力单位`}
-              class="prologue-cutout-img"
-              draggable={false}
-            />
+
+          <div class="prologue-cutout-stage">
+            <div class="prologue-cutout-card">
+              <img
+                src={slide.buildingAssetUrl}
+                alt={`${slide.name}代表建筑`}
+                class="prologue-cutout-img"
+                draggable={false}
+              />
+            </div>
+            <div class="prologue-cutout-card is-unit">
+              <img
+                src={slide.unitAssetUrl}
+                alt={`${slide.name}主力单位`}
+                class="prologue-cutout-img"
+                draggable={false}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -173,71 +243,114 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
       <div class="prologue-spread-spine" aria-hidden="true" />
 
       <div class="prologue-spread-page is-right">
-        <div
-          class="prologue-faction-stripe"
-          style={{ backgroundColor: factionColors[1] }}
-        />
-        <div class="prologue-faction-head">
-          <h2 class="prologue-faction-name">{slide.name}</h2>
-          <span
-            class="prologue-faction-tagline"
-            style={{
-              backgroundColor: factionColors[0],
-              borderColor: PAPER_PALETTE.ink
-            }}
-          >
-            {slide.tagline}
-          </span>
-        </div>
-        <p class="prologue-faction-geo">{slide.geography}</p>
-        <p class="prologue-faction-summary">{slide.summary}</p>
+        {watermarkUrl && (
+          <img
+            src={watermarkUrl}
+            alt=""
+            aria-hidden="true"
+            class="prologue-co-watermark"
+            draggable={false}
+          />
+        )}
 
-        <div
-          class={`prologue-co-grid ${
-            slide.featuredCos.length >= 3 ? 'is-three' : 'is-two'
-          }`}
-        >
-          {slide.featuredCos.map((co) => {
-            const portraitUrl = resolveCoPortraitUrl(
-              co.coId,
-              co.variant ?? 'default'
-            );
-            return (
-              <figure
-                key={co.coId}
-                class={`prologue-co-card ${co.classified ? 'is-classified' : ''}`}
+        <div class="prologue-spread-content">
+          <div
+            class="prologue-faction-stripe"
+            style={{ backgroundColor: factionColors[1] }}
+          />
+          <div class="prologue-faction-head">
+            <span
+              class="prologue-faction-seal"
+              style={{
+                backgroundColor: factionColors[1],
+                borderColor: PAPER_PALETTE.ink
+              }}
+              aria-hidden="true"
+            >
+              0{slide.factionIndex}
+            </span>
+            <h2 class="prologue-faction-name">{slide.name}</h2>
+            <span
+              class="prologue-faction-tagline"
+              style={{
+                backgroundColor: factionColors[0],
+                borderColor: PAPER_PALETTE.ink
+              }}
+            >
+              {slide.tagline}
+            </span>
+          </div>
+
+          <div class="prologue-trait-chips" data-testid="prologue-trait-chips">
+            {slide.tacticalTraits.map((trait) => (
+              <span
+                key={trait}
+                class="prologue-trait-chip"
+                style={{ borderColor: factionColors[0] }}
               >
-                <div class="prologue-co-frame">
-                  {portraitUrl ? (
-                    <img
-                      src={portraitUrl}
-                      alt={co.classified ? '绝密档案剪影' : co.name}
-                      class={`prologue-co-portrait ${
-                        co.classified ? 'is-silhouette' : ''
-                      }`}
-                      draggable={false}
-                    />
-                  ) : (
-                    <div class="prologue-co-fallback" aria-hidden="true">
-                      ?
-                    </div>
-                  )}
-                  {co.classified && (
-                    <span
-                      class="prologue-classified-stamp"
-                      data-testid="prologue-classified-stamp"
-                    >
-                      绝密
-                    </span>
-                  )}
-                </div>
-                <figcaption class="prologue-co-caption">
-                  <strong class="prologue-co-name">{co.name}</strong>
-                  <span class="prologue-co-role">{co.role}</span>
-                </figcaption>
-              </figure>
-            );
-          })}
+                {trait}
+              </span>
+            ))}
+          </div>
+
+          <blockquote
+            class="prologue-faction-motto"
+            data-testid="prologue-faction-motto"
+            style={{ borderLeftColor: factionColors[1] }}
+          >
+            “{slide.motto}”
+          </blockquote>
+
+          <p class="prologue-faction-geo">{slide.geography}</p>
+          <p class="prologue-faction-summary">{slide.summary}</p>
+
+          <div
+            class={`prologue-co-grid ${
+              slide.featuredCos.length >= 3 ? 'is-three' : 'is-two'
+            }`}
+          >
+            {slide.featuredCos.map((co) => {
+              const portraitUrl = resolveCoPortraitUrl(
+                co.coId,
+                co.variant ?? 'default'
+              );
+              return (
+                <figure
+                  key={co.coId}
+                  class={`prologue-co-card ${co.classified ? 'is-classified' : ''}`}
+                >
+                  <div class="prologue-co-frame">
+                    {portraitUrl ? (
+                      <img
+                        src={portraitUrl}
+                        alt={co.classified ? '绝密档案剪影' : co.name}
+                        class={`prologue-co-portrait ${
+                          co.classified ? 'is-silhouette' : ''
+                        }`}
+                        draggable={false}
+                      />
+                    ) : (
+                      <div class="prologue-co-fallback" aria-hidden="true">
+                        ?
+                      </div>
+                    )}
+                    {co.classified && (
+                      <span
+                        class="prologue-classified-stamp"
+                        data-testid="prologue-classified-stamp"
+                      >
+                        绝密
+                      </span>
+                    )}
+                  </div>
+                  <figcaption class="prologue-co-caption">
+                    <strong class="prologue-co-name">{co.name}</strong>
+                    <span class="prologue-co-role">{co.role}</span>
+                  </figcaption>
+                </figure>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -246,26 +359,68 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
 
 function FinaleBody({
   slide,
-  onClose
+  onDeployMission,
+  onOpenArchive,
+  onFinish
 }: {
   readonly slide: PrologueFinaleSlide;
-  readonly onClose: () => void;
+  readonly onDeployMission?: (mapId: string) => void;
+  readonly onOpenArchive?: () => void;
+  readonly onFinish: () => void;
 }) {
   return (
     <div class="prologue-finale-page" data-testid={`prologue-slide-${slide.id}`}>
-      <span class="badge prologue-finale-eyebrow">{slide.eyebrow}</span>
-      <div class="prologue-finale-emblem">
-        <WelcomeEmblem />
+      <div class="prologue-finale-visual">
+        <div class="prologue-finale-plate-stage">
+          <img
+            src={slide.finaleAsset}
+            alt={slide.eyebrow}
+            class="prologue-finale-plate-img"
+            draggable={false}
+          />
+          <div class="prologue-book-spine is-subtle" aria-hidden="true" />
+          <span class="prologue-corner-tape is-left" aria-hidden="true" />
+          <span class="prologue-corner-tape is-right" aria-hidden="true" />
+        </div>
+        <p class="prologue-finale-recap">
+          浩劫余烬未熄，四邦立约守望；东境铁道黑烟渐起，前线战情简报与五邦名录已整备就绪。
+        </p>
       </div>
-      <p class="prologue-finale-subtitle">{slide.subtitle}</p>
-      <button
-        type="button"
-        class="touch-btn prologue-finish-btn"
-        data-testid="prologue-finish-btn"
-        onClick={onClose}
-      >
-        翻开战记
-      </button>
+
+      <div class="prologue-finale-panel">
+        <span class="badge prologue-finale-eyebrow">{slide.eyebrow}</span>
+        <div class="prologue-finale-emblem">
+          <WelcomeEmblem />
+        </div>
+        <p class="prologue-finale-subtitle">{slide.subtitle}</p>
+
+        <div class="prologue-finale-actions">
+          <button
+            type="button"
+            class="touch-btn prologue-deploy-btn"
+            data-testid="prologue-deploy-btn"
+            onClick={() => onDeployMission?.(slide.deployMapId)}
+          >
+            立即出击 0-1 ▶
+          </button>
+          <button
+            type="button"
+            class="touch-btn prologue-archive-btn"
+            data-testid="prologue-archive-btn"
+            onClick={() => onOpenArchive?.()}
+          >
+            翻阅战情档案馆
+          </button>
+          <button
+            type="button"
+            class="touch-btn prologue-finish-btn"
+            data-testid="prologue-finish-btn"
+            onClick={onFinish}
+          >
+            翻开战记
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -282,6 +437,10 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
   onCloseRef.current = props.onClose;
   const onPlayCueRef = useRef(props.onPlayCue);
   onPlayCueRef.current = props.onPlayCue;
+  const onDeployMissionRef = useRef(props.onDeployMission);
+  onDeployMissionRef.current = props.onDeployMission;
+  const onOpenArchiveRef = useRef(props.onOpenArchive);
+  onOpenArchiveRef.current = props.onOpenArchive;
 
   useEffect(() => {
     if (props.open) {
@@ -300,15 +459,24 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
       return;
     }
     const targetSlide = PROLOGUE_SLIDES[clamped];
-    onPlayCueRef.current(targetSlide?.kind === 'faction' ? 'ui_stamp' : 'paper_flap');
+    onPlayCueRef.current?.(targetSlide?.kind === 'faction' ? 'ui_stamp' : 'paper_flap');
+    setSlideIndex(clamped);
+  };
+
+  const handleEraJump = (tab: PrologueEraTab): void => {
+    const clamped = Math.min(Math.max(0, tab.startIndex), totalSlides - 1);
+    if (clamped === indexRef.current) {
+      return;
+    }
+    onPlayCueRef.current?.('paper_flap');
     setSlideIndex(clamped);
   };
 
   const handleNext = (): void => {
     const next = getNextPrologueIndex(indexRef.current, totalSlides);
     if (next === null) {
-      onPlayCueRef.current('ui_stamp');
-      onCloseRef.current();
+      onPlayCueRef.current?.('ui_stamp');
+      onCloseRef.current('finish');
       return;
     }
     goToIndex(next);
@@ -322,8 +490,13 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
   };
 
   const handleSkip = (): void => {
-    onPlayCueRef.current('ui_stamp');
-    onCloseRef.current();
+    onPlayCueRef.current?.('ui_stamp');
+    onCloseRef.current('skip');
+  };
+
+  const handleFinish = (): void => {
+    onPlayCueRef.current?.('ui_stamp');
+    onCloseRef.current('finish');
   };
 
   useEffect(() => {
@@ -333,11 +506,11 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
     const timer = window.setTimeout(() => {
       const next = getNextPrologueIndex(indexRef.current, totalSlides);
       if (next === null) {
-        onCloseRef.current();
+        onCloseRef.current('auto');
         return;
       }
       const nextSlide = PROLOGUE_SLIDES[next];
-      onPlayCueRef.current(nextSlide?.kind === 'faction' ? 'ui_stamp' : 'paper_flap');
+      onPlayCueRef.current?.(nextSlide?.kind === 'faction' ? 'ui_stamp' : 'paper_flap');
       setSlideIndex(next);
     }, currentSlide.durationMs);
     return () => window.clearTimeout(timer);
@@ -392,7 +565,30 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
       aria-label="折页战记前情提要"
       onClick={(ev) => ev.stopPropagation()}
     >
-      <div class="prologue-book">
+      <div class="prologue-book prologue-book-frame">
+        <nav
+          class="prologue-era-timeline"
+          data-testid="prologue-era-timeline"
+          aria-label="折页时代时间轴"
+        >
+          {PROLOGUE_ERA_TABS.map((tab, idx) => {
+            const active = currentSlide.eraGroup === tab.eraGroup;
+            return (
+              <button
+                key={tab.eraGroup}
+                type="button"
+                class={`touch-btn prologue-era-tab ${active ? 'is-active' : ''}`}
+                data-testid={`prologue-era-tab-${tab.eraGroup}`}
+                aria-pressed={active}
+                onClick={() => handleEraJump(tab)}
+              >
+                <span class="prologue-era-tab-num">0{idx + 1}</span>
+                <span class="prologue-era-tab-label">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
         <header class="prologue-header">
           <div class="prologue-header-left">
             <span class="badge prologue-badge">{renderSlideBadge(currentSlide)}</span>
@@ -428,7 +624,18 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
           {currentSlide.kind === 'world' && <WorldPlateBody slide={currentSlide} />}
           {currentSlide.kind === 'faction' && <FactionSpreadBody slide={currentSlide} />}
           {currentSlide.kind === 'finale' && (
-            <FinaleBody slide={currentSlide} onClose={handleSkip} />
+            <FinaleBody
+              slide={currentSlide}
+              onDeployMission={(mapId) => {
+                onPlayCueRef.current?.('ui_stamp');
+                onDeployMissionRef.current?.(mapId);
+              }}
+              onOpenArchive={() => {
+                onPlayCueRef.current?.('paper_flap');
+                onOpenArchiveRef.current?.();
+              }}
+              onFinish={handleFinish}
+            />
           )}
         </div>
 
@@ -459,7 +666,10 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
                   data-testid={`prologue-dot-${idx}`}
                   style={
                     active
-                      ? { '--prologue-slide-ms': `${slide.durationMs}ms` } as Record<string, string>
+                      ? ({ '--prologue-slide-ms': `${slide.durationMs}ms` } as Record<
+                          string,
+                          string
+                        >)
                       : undefined
                   }
                   onClick={() => goToIndex(idx)}
