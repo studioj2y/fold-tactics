@@ -22,19 +22,37 @@ describe('prologueSlides storybook canon & navigation helpers', () => {
     const factionSlides = PROLOGUE_SLIDES.slice(3, 8);
     const finaleSlide = PROLOGUE_SLIDES[8];
 
-    expect(worldSlides.every((s) => s.kind === 'world')).toBe(true);
-    expect(factionSlides.every((s) => s.kind === 'faction')).toBe(true);
+    expect(worldSlides.every((s) => s.kind === 'world' && s.eraGroup === 'era_world')).toBe(true);
+    expect(
+      factionSlides.every((s) => s.kind === 'faction' && s.eraGroup === 'era_factions')
+    ).toBe(true);
     expect(finaleSlide?.kind).toBe('finale');
+    expect(finaleSlide?.eraGroup).toBe('era_finale');
 
     const seenFactions = new Set<FactionId>();
+    for (const slide of worldSlides) {
+      if (slide.kind !== 'world') continue;
+      expect(slide.eraLabel.trim().length).toBeGreaterThan(0);
+    }
+
     for (const slide of factionSlides) {
       if (slide.kind !== 'faction') continue;
       seenFactions.add(slide.faction);
       expect(slide.durationMs).toBeGreaterThan(0);
+      expect(slide.panoramaAsset).toBe(`/assets/prologue/faction_${slide.faction}_panorama.webp`);
+      expect(slide.motto.trim().length).toBeGreaterThan(0);
+      expect(slide.tacticalTraits.length).toBeGreaterThanOrEqual(2);
+      expect(slide.tacticalTraits.length).toBeLessThanOrEqual(3);
+      expect(slide.tacticalTraits.every((t) => t.trim().length > 0)).toBe(true);
     }
     expect(seenFactions).toEqual(
       new Set<FactionId>(['crimson', 'verdant', 'azure', 'amber', 'soot'])
     );
+
+    if (finaleSlide?.kind === 'finale') {
+      expect(finaleSlide.finaleAsset).toBe('/assets/prologue/finale_foldland_curtain.webp');
+      expect(finaleSlide.deployMapId).toBe('prologue_0_1');
+    }
 
     for (const slide of PROLOGUE_SLIDES) {
       expect(slide.durationMs).toBeGreaterThan(0);
@@ -53,11 +71,28 @@ describe('prologueSlides storybook canon & navigation helpers', () => {
       expect(zeroCard?.role).toContain('绝密');
     }
 
+    const expectedWatermarks: Record<FactionId, string> = {
+      crimson: 'blaze',
+      verdant: 'robin',
+      azure: 'celine',
+      amber: 'claudia',
+      soot: 'cinder'
+    };
+
     for (const slide of PROLOGUE_SLIDES) {
       if (slide.kind === 'faction') {
         expect(slide.featuredCos.some((co) => co.coId === 'ariel')).toBe(false);
+        expect(slide.watermarkCo).toBe(expectedWatermarks[slide.faction]);
+        expect(slide.watermarkCo).not.toBe('zero');
+        expect(slide.watermarkCo).not.toBe('ariel');
       }
     }
+
+    const rawSource = fs.readFileSync(
+      path.join(ROOT_DIR, 'src', 'data', 'prologueSlides.ts'),
+      'utf8'
+    );
+    expect(rawSource.toLowerCase()).not.toContain('ariel');
   });
 
   it('resolves all referenced world plates, paper cutouts, and CO portraits on disk', () => {

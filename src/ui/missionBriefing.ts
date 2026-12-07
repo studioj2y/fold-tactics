@@ -1,0 +1,623 @@
+import { parseAsciiTerrain } from '../core/mapParser';
+import type {
+  CoId,
+  Coord,
+  FactionId,
+  GameState,
+  MapSpec,
+  TerrainId,
+  UnitTypeId,
+  WeatherType
+} from '../core/types';
+import {
+  MISSION_BRIEFINGS,
+  type MissionBriefingSpec
+} from '../data/missionBriefings';
+import { UNIT_DEFS } from '../data/units';
+import { PAPER_PALETTE } from '../render/palette';
+
+export interface MissionHazardTag {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly tone: 'weather' | 'fog' | 'terrain' | 'boss' | 'turn_limit' | 'survive' | 'tag';
+}
+
+export interface ForceSideSummary {
+  readonly playerIndex: number;
+  readonly faction: FactionId;
+  readonly cos: readonly CoId[];
+  readonly funds: number;
+  readonly unitCount: number;
+  readonly unitCountsByType: Readonly<Partial<Record<UnitTypeId, number>>>;
+  readonly propertyCounts: {
+    readonly hq: number;
+    readonly factory: number;
+    readonly airport: number;
+    readonly city: number;
+    readonly comTower: number;
+  };
+}
+
+export interface MissionForceSummary {
+  readonly ally: ForceSideSummary;
+  readonly enemy: ForceSideSummary;
+  readonly neutralProperties: {
+    readonly city: number;
+    readonly factory: number;
+    readonly airport: number;
+    readonly comTower: number;
+  };
+  readonly hasAirUnits: boolean;
+  readonly hasIndirectUnits: boolean;
+}
+
+export type ChecklistItemStatus = 'pending' | 'in_progress' | 'done' | 'failed';
+
+export interface MissionChecklistItem {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly status: ChecklistItemStatus;
+  readonly kind: 'primary' | 'secondary' | 'pace';
+  readonly coord?: Coord;
+}
+
+export interface MinimapCell {
+  readonly x: number;
+  readonly y: number;
+  readonly token: string;
+  readonly terrain: TerrainId;
+  readonly owner: number | null;
+  readonly isBridge: boolean;
+  readonly color: string;
+}
+
+/**
+ * 暖纸艺战术小地图色板：严格采用 PAPER_PALETTE 暖纸色系，禁止使用 #000000 纯黑。
+ */
+export const TERRAIN_MINIMAP_PALETTE: Readonly<Record<TerrainId, string>> = {
+  plain: PAPER_PALETTE.creamAlt,
+  road: PAPER_PALETTE.kraft,
+  forest: PAPER_PALETTE.sageBase,
+  mountain: PAPER_PALETTE.kraftDeep,
+  river: PAPER_PALETTE.river,
+  mud: PAPER_PALETTE.mud,
+  drawbridge: PAPER_PALETTE.woodPaper,
+  pipe_wall: PAPER_PALETTE.slateDark,
+  pipe_seam: PAPER_PALETTE.stampRed,
+  city: PAPER_PALETTE.ivory,
+  factory: PAPER_PALETTE.deskOakBase,
+  airport: PAPER_PALETTE.rainPaper,
+  com_tower: PAPER_PALETTE.washiPath,
+  hq: PAPER_PALETTE.ink
+};
+
+const WEATHER_TAG_META: Readonly<
+  Record<Exclude<WeatherType, 'clear'>, { readonly label: string; readonly detail: string }>
+> = {
+  acid_rain: {
+    label: '酸雨天气',
+    detail: '酸雨笼罩战区，空中与前线单位燃料消耗加剧'
+  },
+  smog: {
+    label: '煤烟遮蔽',
+    detail: '浓烟压制全体单位视距，需依赖侦察与电塔视野'
+  },
+  blizzard: {
+    label: '暴风雪',
+    detail: '严寒风暴拖慢机动力并加剧燃油消耗'
+  },
+  sandstorm: {
+    label: '沙尘暴',
+    detail: '强风沙尘压缩射程或侦察视野，谨防伏击'
+  },
+  thunderstorm: {
+    label: '雷暴天候',
+    detail: '高空雷暴频繁干扰航道与通讯'
+  }
+};
+
+/**
+ * 获取指定关卡的战前简报预设；遭遇战或未配置简报的地图返回 null。
+ */
+export function getMissionBriefing(mapId: string): MissionBriefingSpec | null {
+  return MISSION_BRIEFINGS[mapId] ?? null;
+}
+
+/**
+ * 从地图配置自动提取地形、天候、雾区、限期、Boss 与双 CO 等战场特征标签。
+ */
+export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTag[] {
+  const tags: MissionHazardTag[] = [];
+  const parsed = parseAsciiTerrain(mapSpec.size, mapSpec.rows);
+  const flatTiles = parsed.flat();
+
+  if (mapSpec.fogEnabled) {
+    tags.push({
+      id: 'fog',
+      label: '迷雾战争',
+      detail: '未侦察区域隐藏敌方动向，林地单位具备潜伏隐蔽性',
+      tone: 'fog'
+    });
+  }
+
+  if (mapSpec.weather && mapSpec.weather !== 'clear') {
+    const meta = WEATHER_TAG_META[mapSpec.weather];
+    tags.push({
+      id: `weather_${mapSpec.weather}`,
+      label: meta.label,
+      detail: meta.detail,
+      tone: 'weather'
+    });
+  }
+
+  if (mapSpec.boss) {
+    tags.push({
+      id: 'rail_boss',
+      label: '铁道巨炮',
+      detail: `「${mapSpec.boss.name}」沿铁轨推进，须在撞入终点站前摧毁炮塔车`,
+      tone: 'boss'
+    });
+  }
+
+  if (mapSpec.units?.some((u) => u.type === 'LEV')) {
+    tags.push({
+      id: 'leviathan',
+      label: '末日巨像',
+      detail: '敌阵部署高甲决战巨像，推荐远程削甲后集火合围',
+      tone: 'boss'
+    });
+  }
+
+  const seamCount = flatTiles.filter((t) => t.terrain === 'pipe_seam').length;
+  if (seamCount > 0) {
+    tags.push({
+      id: 'pipe_seam',
+      label: `管线接缝 ×${seamCount}`,
+      detail: '99HP 可击穿接缝；摧毁后可撕开原本不可通行的黄铜管墙',
+      tone: 'terrain'
+    });
+  }
+
+  if (flatTiles.some((t) => t.terrain === 'mud')) {
+    tags.push({
+      id: 'mud',
+      label: '泥沼湿地',
+      detail: '轮式与重履带通过受阻，气垫坦可无阻高速穿越',
+      tone: 'terrain'
+    });
+  }
+
+  const comTowerCount = flatTiles.filter((t) => t.terrain === 'com_tower').length;
+  if (comTowerCount > 0) {
+    tags.push({
+      id: 'com_tower',
+      label: `增幅电塔 ×${comTowerCount}`,
+      detail: '每控制一座电塔可为全军提供 +10% 攻击加成与额外视野',
+      tone: 'terrain'
+    });
+  }
+
+  if (mapSpec.campaign?.surviveDays) {
+    tags.push({
+      id: 'survive_days',
+      label: `坚守 ${mapSpec.campaign.surviveDays} 日`,
+      detail: `保住己方 HQ 并撑过第 ${mapSpec.campaign.surviveDays} 天结束`,
+      tone: 'survive'
+    });
+  }
+
+  if (mapSpec.campaign?.turnLimitDays) {
+    tags.push({
+      id: 'turn_limit',
+      label: `限期 ${mapSpec.campaign.turnLimitDays} 日`,
+      detail: `须在第 ${mapSpec.campaign.turnLimitDays} 天结束前达成胜利条件`,
+      tone: 'turn_limit'
+    });
+  }
+
+  if (mapSpec.tagEnabled) {
+    tags.push({
+      id: 'tag_enabled',
+      label: '双 CO 换席',
+      detail: '支持主副指挥官切席协同与 TAG 联动技能',
+      tone: 'tag'
+    });
+  }
+
+  return tags;
+}
+
+function buildSideSummary(
+  mapSpec: MapSpec,
+  playerIndex: number,
+  flatTiles: readonly { readonly terrain: TerrainId; readonly owner: number | null }[]
+): ForceSideSummary {
+  const player = mapSpec.players[playerIndex];
+  const faction: FactionId = player?.faction ?? (playerIndex === 0 ? 'crimson' : 'soot');
+  const cos = (player?.cos ?? []) as readonly CoId[];
+  const funds = player?.funds ?? 0;
+
+  const unitCountsByType: Partial<Record<UnitTypeId, number>> = {};
+  let unitCount = 0;
+  for (const unit of mapSpec.units ?? []) {
+    if (unit.owner !== playerIndex) continue;
+    unitCount += 1;
+    unitCountsByType[unit.type] = (unitCountsByType[unit.type] ?? 0) + 1;
+  }
+
+  let hq = 0;
+  let factory = 0;
+  let airport = 0;
+  let city = 0;
+  let comTower = 0;
+  for (const tile of flatTiles) {
+    if (tile.owner !== playerIndex) continue;
+    switch (tile.terrain) {
+      case 'hq':
+        hq += 1;
+        break;
+      case 'factory':
+        factory += 1;
+        break;
+      case 'airport':
+        airport += 1;
+        break;
+      case 'city':
+        city += 1;
+        break;
+      case 'com_tower':
+        comTower += 1;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return {
+    playerIndex,
+    faction,
+    cos,
+    funds,
+    unitCount,
+    unitCountsByType,
+    propertyCounts: {
+      hq,
+      factory,
+      airport,
+      city,
+      comTower
+    }
+  };
+}
+
+/**
+ * 汇总地图初始双方兵力、指挥官配置、资金与设施分布，供战前简报面板展示。
+ */
+export function getForceSummary(mapSpec: MapSpec): MissionForceSummary {
+  const parsed = parseAsciiTerrain(mapSpec.size, mapSpec.rows);
+  const flatTiles = parsed.flat();
+
+  const ally = buildSideSummary(mapSpec, 0, flatTiles);
+  const enemy = buildSideSummary(mapSpec, 1, flatTiles);
+
+  let city = 0;
+  let factory = 0;
+  let airport = 0;
+  let comTower = 0;
+  for (const tile of flatTiles) {
+    if (tile.owner !== null) continue;
+    if (tile.terrain === 'city') city += 1;
+    else if (tile.terrain === 'factory') factory += 1;
+    else if (tile.terrain === 'airport') airport += 1;
+    else if (tile.terrain === 'com_tower') comTower += 1;
+  }
+
+  const allUnits = mapSpec.units ?? [];
+  const hasAirUnits = allUnits.some((u) => UNIT_DEFS[u.type].moveType === 'AIR');
+  const hasIndirectUnits = allUnits.some((u) => UNIT_DEFS[u.type].isIndirect);
+
+  return {
+    ally,
+    enemy,
+    neutralProperties: { city, factory, airport, comTower },
+    hasAirUnits,
+    hasIndirectUnits
+  };
+}
+
+function findTileCoords(
+  state: GameState,
+  predicate: (terrain: TerrainId, owner: number | null) => boolean
+): Coord[] {
+  const result: Coord[] = [];
+  for (let y = 0; y < state.height; y++) {
+    const row = state.tiles[y];
+    if (!row) continue;
+    for (let x = 0; x < state.width; x++) {
+      const tile = row[x];
+      if (!tile) continue;
+      if (predicate(tile.terrain, tile.owner)) {
+        result.push({ x, y });
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * 依据实时对局状态与地图预设，推导动态任务清单与 S 级速度基准进度。
+ */
+export function evaluateMissionChecklist(
+  state: GameState,
+  mapSpec?: MapSpec
+): readonly MissionChecklistItem[] {
+  const items: MissionChecklistItem[] = [];
+  const campaign = state.campaign ?? mapSpec?.campaign ?? null;
+  const allyHq = findTileCoords(state, (t, o) => t === 'hq' && o === 0)[0];
+  const enemyHq = findTileCoords(state, (t, o) => t === 'hq' && o !== null && o !== 0)[0];
+
+  if (state.boss) {
+    const turret = state.boss.parts.find((p) => p.id === 'turret') ?? state.boss.parts[2];
+    const engine = state.boss.parts.find((p) => p.id === 'engine') ?? state.boss.parts[0];
+    const turretCoord: Coord = { x: turret.headX, y: state.boss.railRow };
+    const stationCoord: Coord = { x: state.boss.targetStationX, y: state.boss.railRow };
+    const distance = Math.max(0, engine.headX - state.boss.targetStationX);
+
+    items.push({
+      id: 'rail_boss_turret',
+      label: `击毁「${state.boss.name}」巨炮炮塔车`,
+      detail:
+        turret.hp <= 0 || state.winner === 0
+          ? '巨炮炮塔车已彻底击毁'
+          : `剩余耐久 ${turret.hp}/${turret.maxHp} HP（位置 (${turret.headX}, ${state.boss.railRow})）`,
+      status:
+        turret.hp <= 0 || state.winner === 0
+          ? 'done'
+          : state.winner !== null
+            ? 'failed'
+            : 'in_progress',
+      kind: 'primary',
+      coord: turretCoord
+    });
+
+    items.push({
+      id: 'rail_boss_station',
+      label: `阻止列车驶入终点站 (${state.boss.targetStationX}, ${state.boss.railRow})`,
+      detail:
+        state.winReason === 'boss_escaped'
+          ? '列车已冲入终点站，防线失守'
+          : engine.hp <= 0
+            ? '装甲车头已击毁，列车停止西进'
+            : `车头距终点站尚余 ${distance} 格`,
+      status:
+        state.winReason === 'boss_escaped'
+          ? 'failed'
+          : state.winner === 0
+            ? 'done'
+            : 'in_progress',
+      kind: 'primary',
+      coord: stationCoord
+    });
+  } else if (campaign?.surviveDays) {
+    const targetDays = campaign.surviveDays;
+    items.push({
+      id: 'survive_days',
+      label: `坚守防线至第 ${targetDays} 天结束`,
+      detail:
+        state.winner === 0
+          ? `已成功坚守满 ${targetDays} 天`
+          : state.winner !== null
+            ? '己方防线或 HQ 失守'
+            : `当前第 ${Math.min(state.day, targetDays)}/${targetDays} 天（保住己方 HQ）`,
+      status:
+        state.winner === 0
+          ? 'done'
+          : state.winner !== null
+            ? 'failed'
+            : 'in_progress',
+      kind: 'primary',
+      ...(allyHq ? { coord: allyHq } : {})
+    });
+  } else {
+    const enemyUnits = state.units.filter((u) => u.owner !== 0 && !u.loadedInId);
+    const enemyHqProgress = enemyHq
+      ? state.tiles[enemyHq.y]?.[enemyHq.x]?.captureProgress ?? 0
+      : 0;
+    items.push({
+      id: 'capture_or_rout',
+      label: enemyHq
+        ? `夺取敌方 HQ (${enemyHq.x}, ${enemyHq.y}) 或全歼敌军`
+        : '全歼敌方部队',
+      detail:
+        state.winner === 0
+          ? state.winReason === 'hq_captured'
+            ? '敌方司令部已占领'
+            : '敌方部队已全灭'
+          : state.winner !== null
+            ? '作战未能达成目标'
+            : `敌军残存 ${enemyUnits.length} 支${
+                enemyHqProgress > 0 ? ` · HQ 占领 ${enemyHqProgress}/20` : ''
+              }`,
+      status:
+        state.winner === 0
+          ? 'done'
+          : state.winner !== null
+            ? 'failed'
+            : 'in_progress',
+      kind: 'primary',
+      ...(enemyHq ? { coord: enemyHq } : {})
+    });
+
+    if (campaign?.turnLimitDays) {
+      const limit = campaign.turnLimitDays;
+      const daysLeft = Math.max(0, limit - state.day + 1);
+      const limitFailed =
+        state.winReason === 'turn_limit' ||
+        (state.winner !== null && state.winner !== 0 && state.day > limit);
+
+      items.push({
+        id: 'turn_limit',
+        label: `第 ${limit} 天结束前完胜`,
+        detail: limitFailed
+          ? `已超过 ${limit} 天时限`
+          : state.winner === 0
+            ? `第 ${state.day}/${limit} 天提前完胜`
+            : `当前第 ${state.day}/${limit} 天（剩余 ${daysLeft} 天）`,
+        status: limitFailed ? 'failed' : state.winner === 0 ? 'done' : 'in_progress',
+        kind: 'primary'
+      });
+    }
+  }
+
+  // 管线接缝进度
+  const originalSeamCoords: Coord[] = mapSpec
+    ? parseAsciiTerrain(mapSpec.size, mapSpec.rows)
+        .flat()
+        .filter((cell) => cell.terrain === 'pipe_seam')
+        .map((cell) => ({ x: cell.x, y: cell.y }))
+    : [];
+  const liveSeamCoords = findTileCoords(state, (t) => t === 'pipe_seam');
+
+  if (originalSeamCoords.length > 0 || liveSeamCoords.length > 0) {
+    const totalSeams =
+      originalSeamCoords.length > 0 ? originalSeamCoords.length : liveSeamCoords.length;
+    const liveSeamEntries = liveSeamCoords.map((coord) => ({
+      coord,
+      hp: state.tiles[coord.y]?.[coord.x]?.seamHp ?? 99
+    }));
+    const brokenCount =
+      originalSeamCoords.length > 0
+        ? originalSeamCoords.filter(
+            (c) => state.tiles[c.y]?.[c.x]?.terrain !== 'pipe_seam'
+          ).length
+        : 0;
+    const anyDamaged = liveSeamEntries.some((entry) => entry.hp < 99);
+    const focusSeam = liveSeamEntries[0]?.coord ?? originalSeamCoords[0];
+
+    items.push({
+      id: 'pipe_seams',
+      label: `击穿管线接缝 (${brokenCount}/${totalSeams})`,
+      detail:
+        liveSeamEntries.length === 0
+          ? '全部黄铜管线接缝已击穿，通路敞开'
+          : `待破接缝 ${liveSeamEntries.length} 处（${liveSeamEntries
+              .map((s) => `${s.hp}HP`)
+              .join(' / ')}）`,
+      status:
+        liveSeamEntries.length === 0
+          ? 'done'
+          : brokenCount > 0 || anyDamaged
+            ? 'in_progress'
+            : 'pending',
+      kind: 'secondary',
+      ...(focusSeam ? { coord: focusSeam } : {})
+    });
+  }
+
+  // 关键战术设施：增幅电塔 & 空港
+  const comTowers = findTileCoords(state, (t) => t === 'com_tower');
+  if (comTowers.length > 0) {
+    const ownedTowers = comTowers.filter((c) => state.tiles[c.y]?.[c.x]?.owner === 0);
+    const nextTower = comTowers.find((c) => state.tiles[c.y]?.[c.x]?.owner !== 0) ?? comTowers[0];
+    items.push({
+      id: 'com_towers',
+      label: `夺取增幅电塔 (${ownedTowers.length}/${comTowers.length})`,
+      detail:
+        ownedTowers.length === comTowers.length
+          ? `全军获得 +${ownedTowers.length * 10}% 攻击加成`
+          : `每座电塔提供 +10% 攻击与 +3 视野（已控 ${ownedTowers.length} 座）`,
+      status:
+        ownedTowers.length === comTowers.length
+          ? 'done'
+          : ownedTowers.length > 0
+            ? 'in_progress'
+            : 'pending',
+      kind: 'secondary',
+      ...(nextTower ? { coord: nextTower } : {})
+    });
+  }
+
+  const airports = findTileCoords(state, (t) => t === 'airport');
+  if (airports.length > 0) {
+    const ownedAirports = airports.filter((c) => state.tiles[c.y]?.[c.x]?.owner === 0);
+    const nextAirport = airports.find((c) => state.tiles[c.y]?.[c.x]?.owner !== 0) ?? airports[0];
+    items.push({
+      id: 'airports',
+      label: `控制前线空港 (${ownedAirports.length}/${airports.length})`,
+      detail:
+        ownedAirports.length === airports.length
+          ? '前线制空补给节点已全部掌握'
+          : '夺占空港可生产并修复空中部队',
+      status:
+        ownedAirports.length === airports.length
+          ? 'done'
+          : ownedAirports.length > 0
+            ? 'in_progress'
+            : 'pending',
+      kind: 'secondary',
+      ...(nextAirport ? { coord: nextAirport } : {})
+    });
+  }
+
+  // S 级评价基准天数追踪
+  const parDays = campaign?.parDays ?? (state.width >= 14 ? 12 : 9);
+  const daysOver = state.day - parDays;
+  const paceStatus: ChecklistItemStatus =
+    state.winner === 0
+      ? state.day <= parDays
+        ? 'done'
+        : 'failed'
+      : state.winner !== null
+        ? 'failed'
+        : state.day <= parDays
+          ? 'in_progress'
+          : 'failed';
+
+  items.push({
+    id: 's_rank_pace',
+    label: `S 级速度基准 · ≤ ${parDays} 天`,
+    detail:
+      state.winner === 0
+        ? state.day <= parDays
+          ? `第 ${state.day} 天达成胜利（符合 S 级速度满分）`
+          : `第 ${state.day} 天通关（超出基准 ${daysOver} 天）`
+        : state.winner !== null
+          ? `第 ${state.day} 天战局结束`
+          : state.day <= parDays
+            ? `当前第 ${state.day}/${parDays} 天（尚余 ${parDays - state.day} 天缓冲）`
+            : `已超出基准 ${daysOver} 天（第 ${state.day}/${parDays} 天）`,
+    status: paceStatus,
+    kind: 'pace'
+  });
+
+  return items;
+}
+
+/**
+ * 解析地图 ASCII 行数据为带暖纸艺配色的二维网格，供 HexBriefingMinimap 渲染使用。
+ */
+export function parseMapSymbolGrid(mapSpec: MapSpec): readonly (readonly MinimapCell[])[] {
+  const parsed = parseAsciiTerrain(mapSpec.size, mapSpec.rows);
+  return parsed.map((row) =>
+    row.map((cell) => {
+      let color = TERRAIN_MINIMAP_PALETTE[cell.terrain];
+      if (cell.owner !== null) {
+        const ownerFaction = mapSpec.players[cell.owner]?.faction;
+        if (ownerFaction) {
+          color = PAPER_PALETTE.factions[ownerFaction][1];
+        }
+      }
+      return {
+        x: cell.x,
+        y: cell.y,
+        token: cell.token,
+        terrain: cell.terrain,
+        owner: cell.owner,
+        isBridge: cell.isBridge,
+        color
+      };
+    })
+  );
+}
