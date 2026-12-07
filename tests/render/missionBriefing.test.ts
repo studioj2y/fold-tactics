@@ -8,6 +8,7 @@ import { MISSION_BRIEFINGS } from '../../src/data/missionBriefings';
 import {
   TERRAIN_MINIMAP_PALETTE,
   evaluateMissionChecklist,
+  formatChecklistPillSummary,
   getForceSummary,
   getMissionBriefing,
   getMissionHazardTags,
@@ -224,5 +225,58 @@ describe('missionBriefings & missionBriefing helpers', () => {
     expect(wonItems24.find((i) => i.id === 'rail_boss_turret')?.status).toBe('done');
     expect(wonItems24.find((i) => i.id === 'rail_boss_station')?.status).toBe('done');
     expect(wonItems24.find((i) => i.id === 's_rank_pace')?.status).toBe('done');
+  });
+
+  it('marks turn_limit, capture_or_rout, and rail_boss_station as failed on early defeat and formats pill summary', () => {
+    // Early rout defeat on 1-1 before turnLimitDays should fail both capture_or_rout and turn_limit
+    const map11 = getBuiltinMap('campaign_1_1');
+    const state11 = createInitialStateFromMap(map11);
+    const earlyDefeat11: GameState = {
+      ...state11,
+      day: 3,
+      winner: 1,
+      winReason: 'rout'
+    };
+    const defeatItems11 = evaluateMissionChecklist(earlyDefeat11, map11);
+    expect(defeatItems11.find((i) => i.id === 'capture_or_rout')?.status).toBe('failed');
+    expect(defeatItems11.find((i) => i.id === 'turn_limit')?.status).toBe('failed');
+    expect(defeatItems11.find((i) => i.id === 's_rank_pace')?.status).toBe('failed');
+
+    // Early hq_captured defeat on 2-4 should also fail rail_boss_station (not linger in_progress)
+    const map24 = getBuiltinMap('campaign_2_4');
+    const state24 = createInitialStateFromMap(map24);
+    const earlyDefeat24: GameState = {
+      ...state24,
+      day: 4,
+      winner: 1,
+      winReason: 'hq_captured'
+    };
+    const defeatItems24 = evaluateMissionChecklist(earlyDefeat24, map24);
+    expect(defeatItems24.find((i) => i.id === 'rail_boss_turret')?.status).toBe('failed');
+    expect(defeatItems24.find((i) => i.id === 'rail_boss_station')?.status).toBe('failed');
+    expect(defeatItems24.find((i) => i.id === 's_rank_pace')?.status).toBe('failed');
+
+    // formatChecklistPillSummary excludes pace row and tracks done/total objective counts
+    const initialSummary11 = formatChecklistPillSummary(state11, map11);
+    expect(initialSummary11).toEqual({
+      code: '1-1',
+      doneCount: 0,
+      totalCount: 3,
+      label: '1-1 要务 0/3'
+    });
+
+    const towersCapturedTiles11 = state11.tiles.map((row) =>
+      row.map((tile) => (tile.terrain === 'com_tower' ? { ...tile, owner: 0 } : tile))
+    );
+    const partialSummary11 = formatChecklistPillSummary(
+      { ...state11, tiles: towersCapturedTiles11 },
+      map11
+    );
+    expect(partialSummary11).toEqual({
+      code: '1-1',
+      doneCount: 1,
+      totalCount: 3,
+      label: '1-1 要务 1/3'
+    });
   });
 });

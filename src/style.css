@@ -2212,6 +2212,8 @@ body,
   left: calc(12px * var(--ui-scale));
   z-index: 24;
   width: min(calc(420px * var(--ui-scale)), calc(46 * var(--app-vw)));
+  max-height: calc(100 * var(--app-vh) - 210px);
+  overflow-y: auto;
   padding: calc(10px * var(--ui-scale)) calc(12px * var(--ui-scale));
   background: var(--paper-sticky-lemon);
   color: var(--paper-ink);
@@ -2223,6 +2225,31 @@ body,
   display: flex;
   flex-direction: column;
   gap: calc(7px * var(--ui-scale));
+}
+
+.mission-briefing-pill {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(62px * var(--ui-scale));
+  left: calc(12px * var(--ui-scale));
+  z-index: 23;
+  min-height: calc(38px * var(--ui-scale));
+  padding: 0 calc(11px * var(--ui-scale));
+  gap: calc(6px * var(--ui-scale));
+  background: var(--paper-ivory);
+  color: var(--paper-ink);
+  border: 2px solid var(--paper-ink);
+  border-left-width: 5px;
+  border-left-style: solid;
+  border-radius: 5px;
+  box-shadow: 2px 3px 0 var(--paper-shadow);
+  font-size: calc(12.5px * var(--ui-scale));
+  font-weight: 800;
+}
+
+.mission-briefing-caret {
+  font-size: calc(11px * var(--ui-scale));
+  color: var(--paper-ink-soft);
 }
 
 .tutorial-sticky-layout {
@@ -2282,6 +2309,147 @@ body,
 .tutorial-sticky-actions .touch-btn {
   min-width: calc(46px * var(--ui-scale));
   min-height: calc(44px * var(--ui-scale));
+}
+
+.mission-checklist-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ui-scale));
+  padding: calc(7px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  background: var(--paper-ivory);
+  border: 1.5px solid var(--paper-ink);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 248, 0.85);
+}
+
+.mission-checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(6px * var(--ui-scale));
+  flex-wrap: wrap;
+}
+
+.mission-checklist-title {
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 900;
+  color: var(--paper-ink-soft);
+  letter-spacing: 0.04em;
+}
+
+.mission-pace-pill {
+  padding: 1px calc(7px * var(--ui-scale));
+  border-radius: 3px;
+  border: 1.5px solid var(--paper-ink);
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.mission-pace-pill.is-on-pace {
+  background: var(--paper-cream);
+  color: #325d3c;
+}
+
+.mission-pace-pill.is-over {
+  background: var(--paper-cream-alt);
+  color: var(--paper-stamp-red);
+}
+
+.mission-checklist-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.mission-checklist-item {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  border-radius: 3px;
+  background: var(--paper-cream);
+  border: 1px solid rgba(58, 42, 30, 0.25);
+}
+
+.mission-checklist-item.is-done {
+  background: #edf2e1;
+  border-color: rgba(50, 93, 60, 0.42);
+}
+
+.mission-checklist-item.is-failed {
+  background: #f5e2df;
+  border-color: rgba(184, 52, 42, 0.45);
+}
+
+.mission-checklist-glyph {
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 900;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-ivory);
+  color: var(--paper-ink);
+}
+
+.mission-checklist-glyph.is-done {
+  background: #4c8258;
+  color: var(--paper-ivory);
+}
+
+.mission-checklist-glyph.is-in_progress {
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-ink);
+}
+
+.mission-checklist-glyph.is-pending {
+  background: var(--paper-cream-alt);
+  color: var(--paper-ink-soft);
+}
+
+.mission-checklist-glyph.is-failed {
+  background: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+}
+
+.mission-checklist-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mission-checklist-label {
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--paper-ink);
+}
+
+.mission-checklist-item.is-done .mission-checklist-label {
+  text-decoration: line-through;
+  color: #325d3c;
+}
+
+.mission-checklist-detail {
+  font-size: calc(11px * var(--ui-scale));
+  line-height: 1.3;
+  color: var(--paper-ink-soft);
+}
+
+.mission-checklist-focus-btn {
+  min-width: calc(44px * var(--ui-scale));
+  min-height: calc(30px * var(--ui-scale));
+  padding: 0 calc(7px * var(--ui-scale));
+  font-size: calc(11px * var(--ui-scale));
+  flex-shrink: 0;
 }
 
 .launcher-skirmish-spread {
@@ -4755,9 +4923,42 @@ body,
   }
 
   .tutorial-sticky {
-    top: 76px;
-    width: min(300px, calc(46 * var(--app-vw)));
+    top: 52px;
+    left: 10px;
+    width: min(320px, calc(48 * var(--app-vw)));
+    max-height: calc(100 * var(--app-vh) - 148px);
     padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .tutorial-sticky.has-boss-bar {
+    top: 78px;
+    max-height: calc(100 * var(--app-vh) - 174px);
+  }
+
+  .mission-briefing-pill {
+    top: 52px;
+    left: 10px;
+    min-height: 34px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .mission-briefing-pill.has-boss-bar {
+    top: 78px;
+  }
+
+  .mission-checklist-section {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+
+  .mission-checklist-label {
+    font-size: 11px;
+  }
+
+  .mission-checklist-detail {
+    font-size: 10px;
   }
 
   .tutorial-sticky-avatar-frame {

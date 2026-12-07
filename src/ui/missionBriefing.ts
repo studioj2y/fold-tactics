@@ -63,6 +63,13 @@ export interface MissionChecklistItem {
   readonly coord?: Coord;
 }
 
+export interface ChecklistPillSummary {
+  readonly code: string;
+  readonly doneCount: number;
+  readonly totalCount: number;
+  readonly label: string;
+}
+
 export interface MinimapCell {
   readonly x: number;
   readonly y: number;
@@ -388,11 +395,13 @@ export function evaluateMissionChecklist(
       detail:
         state.winReason === 'boss_escaped'
           ? '列车已冲入终点站，防线失守'
-          : engine.hp <= 0
-            ? '装甲车头已击毁，列车停止西进'
-            : `车头距终点站尚余 ${distance} 格`,
+          : state.winner !== null && state.winner !== 0
+            ? '防线失守，未能阻截铁甲巨兽'
+            : engine.hp <= 0
+              ? '装甲车头已击毁，列车停止西进'
+              : `车头距终点站尚余 ${distance} 格`,
       status:
-        state.winReason === 'boss_escaped'
+        state.winReason === 'boss_escaped' || (state.winner !== null && state.winner !== 0)
           ? 'failed'
           : state.winner === 0
             ? 'done'
@@ -453,19 +462,27 @@ export function evaluateMissionChecklist(
     if (campaign?.turnLimitDays) {
       const limit = campaign.turnLimitDays;
       const daysLeft = Math.max(0, limit - state.day + 1);
-      const limitFailed =
+      const limitExceeded =
         state.winReason === 'turn_limit' ||
         (state.winner !== null && state.winner !== 0 && state.day > limit);
+      const defeatedEarly = state.winner !== null && state.winner !== 0 && !limitExceeded;
 
       items.push({
         id: 'turn_limit',
         label: `第 ${limit} 天结束前完胜`,
-        detail: limitFailed
+        detail: limitExceeded
           ? `已超过 ${limit} 天时限`
-          : state.winner === 0
-            ? `第 ${state.day}/${limit} 天提前完胜`
-            : `当前第 ${state.day}/${limit} 天（剩余 ${daysLeft} 天）`,
-        status: limitFailed ? 'failed' : state.winner === 0 ? 'done' : 'in_progress',
+          : defeatedEarly
+            ? `第 ${state.day} 天作战失利，未能在时限内完胜`
+            : state.winner === 0
+              ? `第 ${state.day}/${limit} 天提前完胜`
+              : `当前第 ${state.day}/${limit} 天（剩余 ${daysLeft} 天）`,
+        status:
+          limitExceeded || defeatedEarly
+            ? 'failed'
+            : state.winner === 0
+              ? 'done'
+              : 'in_progress',
         kind: 'primary'
       });
     }
@@ -593,6 +610,27 @@ export function evaluateMissionChecklist(
   });
 
   return items;
+}
+
+/**
+ * 格式化左上角折叠态任务胶囊的摘要文本与完成计数（排除仅作节奏参照的 S 级速度项）。
+ */
+export function formatChecklistPillSummary(
+  state: GameState,
+  mapSpec?: MapSpec
+): ChecklistPillSummary {
+  const items = evaluateMissionChecklist(state, mapSpec);
+  const objectiveItems = items.filter((item) => item.kind !== 'pace');
+  const pool = objectiveItems.length > 0 ? objectiveItems : items;
+  const doneCount = pool.filter((item) => item.status === 'done').length;
+  const totalCount = pool.length;
+  const code = state.campaign?.code ?? mapSpec?.campaign?.code ?? state.mapId;
+  return {
+    code,
+    doneCount,
+    totalCount,
+    label: `${code} 要务 ${doneCount}/${totalCount}`
+  };
 }
 
 /**

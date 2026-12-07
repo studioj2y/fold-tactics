@@ -607,6 +607,7 @@ export function App() {
   const [prologueOpen, setPrologueOpen] = useState<boolean>(false);
   const [prologueAudioNeedsUnlock, setPrologueAudioNeedsUnlock] = useState<boolean>(false);
   const [activeHint, setActiveHint] = useState<CampaignHintSpec | null>(null);
+  const [hintDismissed, setHintDismissed] = useState<boolean>(false);
   const [matchState, setMatchState] = useState<GameState>(createInitialAppState);
   const [uiState, setUiState] = useState<UiSelectionState>(initialUiSelectionState);
   const [scheme, setScheme] = useState<ControlScheme>('classic');
@@ -2175,6 +2176,7 @@ export function App() {
       if (matched) {
         seenHintIdsRef.current.add(hint.id);
         setActiveHint(hint);
+        setHintDismissed(false);
         break;
       }
     }
@@ -2566,6 +2568,7 @@ export function App() {
     seenRadioKeysRef.current.clear();
     seenHintIdsRef.current.clear();
     setActiveHint(null);
+    setHintDismissed(false);
     const hasIntro = (fresh.campaign?.introScript?.length ?? 0) > 0;
     setStoryReplayQueue(null);
     setStoryStage(hasIntro ? 'intro' : null);
@@ -3043,8 +3046,14 @@ export function App() {
           justUnlockedAriel={justUnlockedAriel}
           justUnlockedVillains={justUnlockedVillains}
           storyModalOpen={storyModalOpen}
+          mapSpec={BUILTIN_MAPS.find((m) => m.id === viewState.mapId) ?? null}
           activeHint={activeHint}
-          onDismissHint={() => setActiveHint(null)}
+          hintDismissed={hintDismissed}
+          onDismissHint={() => {
+            setActiveHint(null);
+            setHintDismissed(true);
+          }}
+          onReopenChecklist={() => setHintDismissed(false)}
           onFocusHintCoord={handleFocusHintCoord}
           onStartMatch={(id) => startNewMatch(id, selectedCos)}
           onRestartMatch={() => startNewMatch(mapId, selectedCos)}

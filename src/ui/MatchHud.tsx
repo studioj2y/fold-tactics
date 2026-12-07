@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import {
   canSwapCoNow,
   canTileBuildNow,
@@ -25,6 +26,7 @@ import type {
   Coord,
   FactionId,
   GameState,
+  MapSpec,
   UnitTypeId,
   WeatherType
 } from '../core/types';
@@ -59,6 +61,12 @@ import {
   type UiSelectionState
 } from './interaction';
 import { StampIcon } from './StampIcons';
+import {
+  evaluateMissionChecklist,
+  formatChecklistPillSummary,
+  getMissionBriefing,
+  type ChecklistItemStatus
+} from './missionBriefing';
 import { computeUiScale } from './uiScale';
 
 export type OpponentMode = 'ai' | 'hotseat';
@@ -149,8 +157,11 @@ export interface MatchHudProps {
   readonly justUnlockedAriel: boolean;
   readonly justUnlockedVillains: boolean;
   readonly storyModalOpen: boolean;
+  readonly mapSpec?: MapSpec | null;
   readonly activeHint: CampaignHintSpec | null;
+  readonly hintDismissed?: boolean;
   readonly onDismissHint: () => void;
+  readonly onReopenChecklist?: () => void;
   readonly onFocusHintCoord: (coord: Coord) => void;
   readonly onStartMatch: (mapId: string) => void;
   readonly onRestartMatch: () => void;
@@ -275,8 +286,16 @@ export function getSelectableSkirmishCos(
     : ALL_SELECTABLE_CO_IDS.filter((id) => id !== 'ariel');
 }
 
+const CHECKLIST_STATUS_GLYPH: Readonly<Record<ChecklistItemStatus, string>> = {
+  done: '✓',
+  in_progress: '▶',
+  pending: '○',
+  failed: '✕'
+};
+
 export function MatchHud(props: MatchHudProps) {
   const { state, uiState, scheme, viewportSize, projectGridToScreen } = props;
+  const [localChecklistOpen, setLocalChecklistOpen] = useState(false);
   const uiScale = computeUiScale(viewportSize.width, viewportSize.height);
   const activePlayer = state.players[state.activePlayer]!;
   const factionName = FACTION_NAMES[activePlayer.faction];
@@ -400,6 +419,56 @@ export function MatchHud(props: MatchHudProps) {
     !props.launcherOpen &&
     !props.storyModalOpen &&
     (hasReadyPower || energyEnoughButNoVehicle);
+
+  const isCampaignMatch = state.mode === 'campaign';
+  const resolvedMapSpec =
+    props.mapSpec ??
+    CAMPAIGN_MAPS.find((m) => m.id === state.mapId) ??
+    SKIRMISH_MAPS.find((m) => m.id === state.mapId);
+  const checklistItems = isCampaignMatch
+    ? evaluateMissionChecklist(state, resolvedMapSpec)
+    : [];
+  const checklistPillSummary = isCampaignMatch
+    ? formatChecklistPillSummary(state, resolvedMapSpec)
+    : null;
+  const isCardOverlayBlocked =
+    props.launcherOpen ||
+    props.storyModalOpen ||
+    props.drawerOpen ||
+    props.turnBannerPaused ||
+    uiState.mode === 'build_modal' ||
+    uiState.mode === 'hq_modal' ||
+    Boolean(props.cutInBanner) ||
+    state.winner !== null;
+  const isHintControlled = props.hintDismissed !== undefined;
+  const effectiveHintDismissed = isHintControlled
+    ? props.hintDismissed!
+    : props.activeHint !== null
+      ? false
+      : !localChecklistOpen;
+  const shouldShowStickyCard =
+    !isCardOverlayBlocked &&
+    !effectiveHintDismissed &&
+    (Boolean(props.activeHint) || isCampaignMatch);
+  const shouldShowBriefingPill =
+    isCampaignMatch &&
+    !isCardOverlayBlocked &&
+    effectiveHintDismissed &&
+    checklistPillSummary !== null;
+
+  const handleDismissStickyCard = (): void => {
+    if (!isHintControlled) {
+      setLocalChecklistOpen(false);
+    }
+    props.onDismissHint();
+  };
+
+  const handleReopenStickyCard = (): void => {
+    if (!isHintControlled) {
+      setLocalChecklistOpen(true);
+    }
+    props.onReopenChecklist?.();
+  };
 
   return (
     <>
@@ -1032,20 +1101,37 @@ export function MatchHud(props: MatchHudProps) {
           </div>
         )}
 
-        {props.activeHint &&
-          !props.launcherOpen &&
-          !props.storyModalOpen &&
-          !props.drawerOpen &&
-          !props.turnBannerPaused &&
-          uiState.mode !== 'build_modal' &&
-          uiState.mode !== 'hq_modal' &&
-          !props.cutInBanner &&
-          state.winner === null && (() => {
-            const speaker = props.activeHint.speakerCo;
+        {shouldShowBriefingPill && checklistPillSummary && (
+          <button
+            type="button"
+            class={`touch-btn mission-briefing-pill faction-border-${activePlayer.faction}${state.boss ? ' has-boss-bar' : ''}`}
+            data-testid="mission-briefing-pill"
+            aria-label={`展开 ${checklistPillSummary.label} 实时任务清单`}
+            onClick={handleReopenStickyCard}
+          >
+            <span aria-hidden="true">📋</span>
+            <span>{checklistPillSummary.label}</span>
+            <span class="mission-briefing-caret" aria-hidden="true">
+              ▾
+            </span>
+          </button>
+        )}
+
+        {shouldShowStickyCard && (() => {
+            const hint = props.activeHint;
+            const speaker = hint?.speakerCo;
             const hasPortrait = Boolean(speaker && AVAILABLE_CO_PORTRAITS.includes(speaker));
+            const missionBriefing = isCampaignMatch ? getMissionBriefing(state.mapId) : null;
+            const missionCode =
+              state.campaign?.code ?? resolvedMapSpec?.campaign?.code ?? '';
+            const parDays =
+              state.campaign?.parDays ??
+              resolvedMapSpec?.campaign?.parDays ??
+              (state.width >= 14 ? 12 : 9);
+            const overPar = state.day > parDays;
             return (
               <aside
-                class={`tutorial-sticky ${hasPortrait ? 'has-avatar' : ''}`}
+                class={`tutorial-sticky ${hasPortrait ? 'has-avatar' : ''}${state.boss ? ' has-boss-bar' : ''}`}
                 data-testid="tutorial-sticky"
               >
                 <div class="tutorial-sticky-layout">
@@ -1064,23 +1150,81 @@ export function MatchHud(props: MatchHudProps) {
                       <span
                         class={`badge faction-bg-${speaker ? CO_DEFS[speaker].faction : 'crimson'}`}
                       >
-                        {speaker ? CO_DEFS[speaker].name : '战术简报'}
+                        {speaker
+                          ? CO_DEFS[speaker].name
+                          : missionCode
+                            ? `${missionCode} · 战地要务`
+                            : '战术简报'}
                       </span>
-                      <strong>{props.activeHint.title}</strong>
+                      <strong>
+                        {hint
+                          ? hint.title
+                          : missionBriefing?.subtitle ??
+                            resolvedMapSpec?.name ??
+                            '当前任务清单'}
+                      </strong>
                     </div>
-                    <p class="tutorial-sticky-body">{props.activeHint.body}</p>
+                    {hint ? (
+                      <p class="tutorial-sticky-body">{hint.body}</p>
+                    ) : state.campaign?.objectiveSummary ? (
+                      <p class="tutorial-sticky-body">{state.campaign.objectiveSummary}</p>
+                    ) : null}
                   </div>
                 </div>
+                {isCampaignMatch && checklistItems.length > 0 && (
+                  <section class="mission-checklist-section" aria-label="实时任务清单">
+                    <div class="mission-checklist-head">
+                      <span class="mission-checklist-title">战地要务清单</span>
+                      <span
+                        class={`mission-pace-pill ${overPar ? 'is-over' : 'is-on-pace'}`}
+                        data-testid="mission-pace-pill"
+                      >
+                        S级基准 · 第{state.day}/{parDays}天
+                      </span>
+                    </div>
+                    <ul class="mission-checklist-list" data-testid="mission-checklist">
+                      {checklistItems.map((item, idx) => (
+                        <li
+                          key={item.id}
+                          class={`mission-checklist-item is-${item.status} kind-${item.kind}`}
+                          data-testid={`mission-checklist-item-${idx}`}
+                        >
+                          <span
+                            class={`mission-checklist-glyph is-${item.status}`}
+                            aria-hidden="true"
+                          >
+                            {CHECKLIST_STATUS_GLYPH[item.status]}
+                          </span>
+                          <div class="mission-checklist-text">
+                            <span class="mission-checklist-label">{item.label}</span>
+                            <span class="mission-checklist-detail">{item.detail}</span>
+                          </div>
+                          {item.coord && (
+                            <button
+                              type="button"
+                              class="touch-btn mission-checklist-focus-btn"
+                              data-testid={`checklist-focus-${idx}`}
+                              aria-label={`定位 ${item.label}`}
+                              onClick={() => props.onFocusHintCoord(item.coord!)}
+                            >
+                              🎯 定位
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
                 <div class="tutorial-sticky-actions">
-                  {props.activeHint.focusCoord && (
+                  {hint?.focusCoord && (
                     <button
                       type="button"
                       class="touch-btn"
                       data-testid="focus-hint-btn"
                       onClick={() =>
                         props.onFocusHintCoord({
-                          x: props.activeHint!.focusCoord![0],
-                          y: props.activeHint!.focusCoord![1]
+                          x: hint.focusCoord![0],
+                          y: hint.focusCoord![1]
                         })
                       }
                     >
@@ -1091,9 +1235,9 @@ export function MatchHud(props: MatchHudProps) {
                     type="button"
                     class="touch-btn is-active"
                     data-testid="dismiss-hint-btn"
-                    onClick={props.onDismissHint}
+                    onClick={handleDismissStickyCard}
                   >
-                    知道了
+                    {hint ? '知道了' : '收起'}
                   </button>
                 </div>
               </aside>
