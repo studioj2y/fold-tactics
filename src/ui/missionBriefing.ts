@@ -1,4 +1,5 @@
 import { parseAsciiTerrain } from '../core/mapParser';
+import { isEffectiveFogActive } from '../core/vision';
 import type {
   CoId,
   Coord,
@@ -140,11 +141,18 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   const parsed = parseAsciiTerrain(mapSpec.size, mapSpec.rows);
   const flatTiles = parsed.flat();
 
-  if (mapSpec.fogEnabled) {
+  const fogActive = isEffectiveFogActive({
+    fogEnabled: Boolean(mapSpec.fogEnabled),
+    weather: mapSpec.weather ?? 'clear'
+  });
+
+  if (fogActive) {
     tags.push({
       id: 'fog',
       label: '迷雾战争',
-      detail: '未侦察区域隐藏敌方动向，林地单位具备潜伏隐蔽性',
+      detail: mapSpec.fogEnabled
+        ? '未侦察区域隐藏敌方动向，林地单位具备潜伏隐蔽性'
+        : '当前天候伴随战争迷雾，未侦察区域隐藏敌方动向与林地伏兵',
       tone: 'fog'
     });
   }
@@ -434,6 +442,12 @@ export function evaluateMissionChecklist(
     const enemyHqProgress = enemyHq
       ? state.tiles[enemyHq.y]?.[enemyHq.x]?.captureProgress ?? 0
       : 0;
+    const fogActive = isEffectiveFogActive(state);
+    const enemyStatusText = fogActive
+      ? enemyUnits.length > 0
+        ? `视野内敌军 ${enemyUnits.length} 支（迷雾隐藏未知伏兵）`
+        : '敌军隐蔽于迷雾中（需侦察点亮）'
+      : `敌军残存 ${enemyUnits.length} 支`;
     items.push({
       id: 'capture_or_rout',
       label: enemyHq
@@ -446,7 +460,7 @@ export function evaluateMissionChecklist(
             : '敌方部队已全灭'
           : state.winner !== null
             ? '作战未能达成目标'
-            : `敌军残存 ${enemyUnits.length} 支${
+            : `${enemyStatusText}${
                 enemyHqProgress > 0 ? ` · HQ 占领 ${enemyHqProgress}/20` : ''
               }`,
       status:

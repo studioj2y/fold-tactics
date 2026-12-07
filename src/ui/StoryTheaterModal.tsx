@@ -348,10 +348,6 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [effectivePhase, backlogOpen, Boolean(current)]);
 
-  if (effectivePhase === 'dialogue' && !current) {
-    return null;
-  }
-
   const cardFaction =
     effectivePhase === 'dossier' && props.mapSpec
       ? props.mapSpec.players[0]?.faction ?? 'crimson'
@@ -466,6 +462,12 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                   <p class="briefing-objective-line">{campaignMeta.objectiveSummary}</p>
                 )}
                 <p class="briefing-command-note">{briefing.commandNote}</p>
+                {briefing.tacticalTips[0] && (
+                  <p class="briefing-tip-line" data-testid="briefing-tip-line">
+                    <span class="briefing-tip-label">战术要点：</span>
+                    {briefing.tacticalTips[0]}
+                  </p>
+                )}
 
                 <div class="briefing-metrics-row">
                   {campaignMeta?.parDays && (
@@ -541,6 +543,14 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                 战地档案重温
               </span>
             )}
+            <button
+              type="button"
+              class="touch-btn story-skip-btn"
+              data-testid="briefing-direct-deploy-btn"
+              onClick={props.onSkip}
+            >
+              直接出击
+            </button>
             <button
               type="button"
               class="touch-btn is-active story-next-btn briefing-enter-dialogue-btn"

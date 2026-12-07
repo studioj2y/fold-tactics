@@ -47,8 +47,8 @@ export const MISSION_BRIEFINGS: Readonly<Record<string, MissionBriefingSpec>> = 
       },
       {
         coord: [6, 1],
-        label: '东岸桥头林区',
-        detail: '敌先锋轻坦驻防的东岸渡桥入口，森林与河道形成天然交火瓶颈。',
+        label: '东岸桥头要道',
+        detail: '敌先锋轻坦驻防的东岸渡桥公路入口，越过浮桥即可展开正面对决。',
         kind: 'hazard'
       },
       {

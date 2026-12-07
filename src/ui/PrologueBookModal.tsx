@@ -530,7 +530,20 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
         handleSkip();
         return;
       }
-      if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
+      const targetEl = ev.target instanceof HTMLElement ? ev.target : null;
+      const isInteractiveTarget = Boolean(
+        targetEl?.closest('button, [role="button"], [role="tab"], a[href], input, textarea, select')
+      );
+      if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        handleNext();
+        return;
+      }
+      if (ev.key === 'Enter') {
+        if (isInteractiveTarget) {
+          return;
+        }
         ev.preventDefault();
         ev.stopPropagation();
         handleNext();
@@ -543,6 +556,9 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
         return;
       }
       if (ev.key === ' ' || ev.key === 'Spacebar') {
+        if (isInteractiveTarget) {
+          return;
+        }
         ev.preventDefault();
         ev.stopPropagation();
         setPaused(!pausedRef.current);

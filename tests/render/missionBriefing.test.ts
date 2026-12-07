@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createInitialStateFromMap } from '../../src/core/engine';
 import type { GameState } from '../../src/core/types';
+import { maskStateForViewer } from '../../src/core/vision';
 import { CAMPAIGN_MAPS, SKIRMISH_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { MISSION_BRIEFINGS } from '../../src/data/missionBriefings';
 import {
@@ -96,11 +97,13 @@ describe('missionBriefings & missionBriefing helpers', () => {
 
     const map12 = getBuiltinMap('campaign_1_2');
     const tags12 = getMissionHazardTags(map12).map((t) => t.id);
+    expect(tags12).toContain('fog');
     expect(tags12).toContain('weather_acid_rain');
     expect(tags12).toContain('mud');
 
     const map13 = getBuiltinMap('campaign_1_3');
     const tags13 = getMissionHazardTags(map13).map((t) => t.id);
+    expect(tags13).toContain('fog');
     expect(tags13).toContain('weather_smog');
     expect(tags13).toContain('pipe_seam');
 
@@ -278,5 +281,34 @@ describe('missionBriefings & missionBriefing helpers', () => {
       totalCount: 3,
       label: '1-1 要务 1/3'
     });
+  });
+
+  it('uses fog-aware enemy wording instead of claiming 0 enemies left under fog masking', () => {
+    const map11 = getBuiltinMap('campaign_1_1');
+    const state11 = createInitialStateFromMap(map11);
+
+    // 1. Initial fog-masked view spots only the exposed forward scout (1 of 5 enemies)
+    const maskedInitial = maskStateForViewer(state11, 0);
+    expect(maskedInitial.units.filter((u) => u.owner !== 0)).toHaveLength(1);
+    const spottedItems = evaluateMissionChecklist(maskedInitial, map11);
+    const spottedCapture = spottedItems.find((i) => i.id === 'capture_or_rout');
+    expect(spottedCapture?.status).toBe('in_progress');
+    expect(spottedCapture?.detail).toContain('视野内敌军 1 支（迷雾隐藏未知伏兵）');
+
+    // 2. When 0 enemy units are spotted inside fog, never falsely claim "敌军残存 0 支"
+    const withdrawnState: GameState = {
+      ...state11,
+      units: state11.units.map((u) =>
+        u.owner === 0 ? { ...u, pos: { x: 1, y: 8 } } : u
+      )
+    };
+    const maskedZeroSpotted = maskStateForViewer(withdrawnState, 0);
+    expect(maskedZeroSpotted.units.filter((u) => u.owner !== 0)).toHaveLength(0);
+
+    const maskedItems = evaluateMissionChecklist(maskedZeroSpotted, map11);
+    const captureItem = maskedItems.find((i) => i.id === 'capture_or_rout');
+    expect(captureItem?.status).toBe('in_progress');
+    expect(captureItem?.detail).not.toContain('敌军残存 0 支');
+    expect(captureItem?.detail).toContain('敌军隐蔽于迷雾中（需侦察点亮）');
   });
 });

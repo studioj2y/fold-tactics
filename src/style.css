@@ -3627,6 +3627,21 @@ body,
   color: var(--paper-ink-soft);
 }
 
+.briefing-tip-line {
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.4;
+  color: var(--paper-ink);
+  background: var(--paper-cream-alt);
+  border-left: 3px solid var(--paper-kraft-deep);
+  border-radius: 3px;
+  padding: calc(4px * var(--ui-scale)) calc(7px * var(--ui-scale));
+}
+
+.briefing-tip-label {
+  font-weight: 800;
+  color: var(--paper-ink);
+}
+
 .briefing-metrics-row,
 .briefing-hazards-row {
   display: flex;
@@ -3824,6 +3839,10 @@ body,
   color: var(--paper-ink-soft);
   font-size: calc(12px * var(--ui-scale));
   font-weight: 800;
+}
+
+.story-theater-footer.is-replay .story-replay-badge {
+  margin-right: auto;
 }
 
 .story-skip-btn,
@@ -5165,6 +5184,7 @@ body,
   }
 
   .briefing-command-note,
+  .briefing-tip-line,
   .briefing-hotspot-body {
     font-size: 11px;
     line-height: 1.35;
@@ -6577,23 +6597,23 @@ body,
 }
 
 @media (max-width: 640px) {
-  .story-theater-card.is-dossier {
+  .viewport-shell:not(.is-forced-landscape) .story-theater-card.is-dossier {
     width: calc(96 * var(--app-vw));
     max-height: calc(92 * var(--app-vh));
     padding: 10px;
   }
 
-  .story-theater-head {
+  .viewport-shell:not(.is-forced-landscape) .story-theater-head {
     flex-wrap: wrap;
     gap: 6px;
   }
 
-  .story-head-actions {
+  .viewport-shell:not(.is-forced-landscape) .story-head-actions {
     margin-left: auto;
   }
 
-  .briefing-dossier-grid,
-  .briefing-force-grid {
+  .viewport-shell:not(.is-forced-landscape) .briefing-dossier-grid,
+  .viewport-shell:not(.is-forced-landscape) .briefing-force-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }

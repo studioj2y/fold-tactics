@@ -1148,7 +1148,7 @@ export function MatchHud(props: MatchHudProps) {
                   <div class="tutorial-sticky-content">
                     <div class="tutorial-sticky-head">
                       <span
-                        class={`badge faction-bg-${speaker ? CO_DEFS[speaker].faction : 'crimson'}`}
+                        class={`badge faction-bg-${speaker ? CO_DEFS[speaker].faction : state.players[0]?.faction ?? 'crimson'}`}
                       >
                         {speaker
                           ? CO_DEFS[speaker].name
