@@ -1141,6 +1141,7 @@ export function MatchHud(props: MatchHudProps) {
                         src={`/assets/portraits/${speaker}.webp`}
                         alt=""
                         class="tutorial-sticky-avatar"
+                        decoding="async"
                         data-testid="tutorial-sticky-avatar"
                       />
                     </div>
@@ -1684,7 +1685,7 @@ export function MatchHud(props: MatchHudProps) {
                     onClick={() => props.onBuildSelect(def.id)}
                   >
                     <span class="build-item-left">
-                      {thumbUrl && <img class="build-thumb" src={thumbUrl} alt="" />}
+                      {thumbUrl && <img class="build-thumb" src={thumbUrl} alt="" loading="lazy" decoding="async" />}
                       <span class="build-item-name">{def.name}</span>
                     </span>
                     <span class="build-item-meta">{roleTag}</span>
@@ -1856,6 +1857,7 @@ export function MatchHud(props: MatchHudProps) {
                                     src={`/assets/portraits/${slotCoId}.webp`}
                                     alt=""
                                     class="launcher-slot-avatar"
+                                    decoding="async"
                                   />
                                 </span>
                               )}
@@ -1922,6 +1924,8 @@ export function MatchHud(props: MatchHudProps) {
                                   src={`/assets/portraits/${coId}.webp`}
                                   alt=""
                                   class="launcher-co-avatar"
+                                  loading="lazy"
+                                  decoding="async"
                                 />
                               </span>
                             )}

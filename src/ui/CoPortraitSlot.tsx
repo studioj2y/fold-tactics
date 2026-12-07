@@ -50,6 +50,7 @@ export function CoPortraitSlot({ faction, coId }: CoPortraitSlotProps) {
             src={`/assets/portraits/${resolvedCoId}.webp`}
             alt={coDef.name}
             class="polaroid-img"
+            decoding="async"
             onError={() => setImgFailed(true)}
           />
         ) : (

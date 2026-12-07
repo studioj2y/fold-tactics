@@ -207,6 +207,7 @@ function TheaterPortrait({
           src={portraitUrl}
           alt={co.name}
           class="story-portrait-img"
+          decoding="async"
           onError={() => setImgFailed(true)}
         />
       ) : (
@@ -288,19 +289,25 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
   }, [effectivePhase, props.stage, props.lineIndex, fullText, instant, Boolean(current)]);
 
   useEffect(() => {
-    if (effectivePhase !== 'dialogue') {
+    if (typeof Image === 'undefined') {
       return;
     }
-    const nextLine = props.lines[props.lineIndex + 1];
-    if (!nextLine || typeof Image === 'undefined') {
+    const targetLine =
+      effectivePhase === 'dossier'
+        ? props.lines[0]
+        : effectivePhase === 'dialogue'
+          ? props.lines[props.lineIndex + 1]
+          : undefined;
+    if (!targetLine) {
       return;
     }
     const nextUrl = resolveCoPortraitUrl(
-      nextLine.speakerCo,
-      nextLine.expression ?? 'default'
+      targetLine.speakerCo,
+      targetLine.expression ?? 'default'
     );
     if (nextUrl) {
       const img = new Image();
+      img.decoding = 'async';
       img.src = nextUrl;
     }
   }, [effectivePhase, props.lines, props.lineIndex]);
@@ -448,6 +455,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                     src={briefing.cgBanner.imageUrl}
                     alt={briefing.cgBanner.title}
                     class="briefing-cg-img"
+                    decoding="async"
                   />
                   <div class="briefing-cg-caption">
                     <strong>{briefing.cgBanner.title}</strong>

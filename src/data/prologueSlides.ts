@@ -1,8 +1,9 @@
 import type { CoId, CoPortraitVariant, FactionId } from '../core/types';
 import type { WorldRegionId } from './worldAtlas';
 import { PAPER_PALETTE } from '../render/palette';
+import { PROLOGUE_IDLE_TRIGGER_MS, parsePrologueIdleMs } from './prologueConfig';
 
-export const PROLOGUE_IDLE_TRIGGER_MS = 8000;
+export { PROLOGUE_IDLE_TRIGGER_MS, parsePrologueIdleMs };
 
 export type PrologueEraGroup = 'era_world' | 'era_factions' | 'era_finale';
 
@@ -259,23 +260,4 @@ export function getPrevPrologueIndex(current: number): number {
     return 0;
   }
   return current - 1;
-}
-
-export function parsePrologueIdleMs(search: string): number {
-  try {
-    const raw = new URLSearchParams(search).get('prologue_idle_ms');
-    if (raw === null || raw.trim() === '') {
-      return PROLOGUE_IDLE_TRIGGER_MS;
-    }
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      return PROLOGUE_IDLE_TRIGGER_MS;
-    }
-    if (parsed === 0) {
-      return 0;
-    }
-    return Math.floor(parsed);
-  } catch {
-    return PROLOGUE_IDLE_TRIGGER_MS;
-  }
 }

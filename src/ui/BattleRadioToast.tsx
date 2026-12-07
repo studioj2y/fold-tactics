@@ -92,6 +92,7 @@ export function BattleRadioToast({ quip, onDismiss }: BattleRadioToastProps) {
             src={portraitUrl}
             alt={co.name}
             class="battle-radio-portrait-img"
+            decoding="async"
             onError={() => setImgFailed(true)}
           />
         ) : (

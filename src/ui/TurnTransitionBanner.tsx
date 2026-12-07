@@ -48,6 +48,7 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
                 src={`/assets/portraits/${banner.primaryCo}.webp`}
                 alt=""
                 class="turn-co-portrait"
+                decoding="async"
               />
             ) : (
               <span class={`turn-co-monogram faction-bg-${banner.faction}`}>

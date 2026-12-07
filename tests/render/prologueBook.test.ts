@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  PROLOGUE_IDLE_TRIGGER_MS as CONFIG_PROLOGUE_IDLE_TRIGGER_MS,
+  parsePrologueIdleMs as configParsePrologueIdleMs
+} from '../../src/data/prologueConfig';
+import {
   PROLOGUE_IDLE_TRIGGER_MS,
   PROLOGUE_SLIDES,
   getNextPrologueIndex,
@@ -137,5 +141,22 @@ describe('prologueSlides storybook canon & navigation helpers', () => {
     expect(parsePrologueIdleMs('?prologue_idle_ms=0')).toBe(0);
     expect(parsePrologueIdleMs('?prologue_idle_ms=abc')).toBe(PROLOGUE_IDLE_TRIGGER_MS);
     expect(parsePrologueIdleMs('?prologue_idle_ms=-200')).toBe(PROLOGUE_IDLE_TRIGGER_MS);
+  });
+
+  it('re-exports matching PROLOGUE_IDLE_TRIGGER_MS and parsePrologueIdleMs from prologueConfig and prologueSlides', () => {
+    expect(CONFIG_PROLOGUE_IDLE_TRIGGER_MS).toBe(PROLOGUE_IDLE_TRIGGER_MS);
+    expect(configParsePrologueIdleMs).toBe(parsePrologueIdleMs);
+
+    const sampleQueries = [
+      '',
+      '?foo=bar',
+      '?prologue_idle_ms=1500',
+      '?prologue_idle_ms=0',
+      '?prologue_idle_ms=invalid',
+      '?prologue_idle_ms=-10'
+    ];
+    for (const q of sampleQueries) {
+      expect(configParsePrologueIdleMs(q)).toBe(parsePrologueIdleMs(q));
+    }
   });
 });

@@ -75,6 +75,7 @@ function CutInVisualPortrait({
           src={portraitUrl}
           alt={CO_DEFS[coId].name}
           class={`cutin-portrait-img ${isPowerCutout ? 'is-power-cutout' : 'is-framed-portrait'}`}
+          decoding="async"
           onError={() => setImgFailed(true)}
         />
       </div>

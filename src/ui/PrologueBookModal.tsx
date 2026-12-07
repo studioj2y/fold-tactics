@@ -146,6 +146,7 @@ function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
           src={slide.imageUrl}
           alt={slide.title}
           class={`prologue-plate-img is-${slide.panPreset}`}
+          decoding="async"
           draggable={false}
         />
         <div class="prologue-book-spine" aria-hidden="true" />
@@ -203,6 +204,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
             src={slide.panoramaAsset}
             alt={`${slide.name}疆域全景`}
             class="prologue-panorama-img"
+            decoding="async"
             draggable={false}
           />
           <div class="prologue-book-spine is-subtle" aria-hidden="true" />
@@ -225,6 +227,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
                 src={slide.buildingAssetUrl}
                 alt={`${slide.name}代表建筑`}
                 class="prologue-cutout-img"
+                decoding="async"
                 draggable={false}
               />
             </div>
@@ -233,6 +236,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
                 src={slide.unitAssetUrl}
                 alt={`${slide.name}主力单位`}
                 class="prologue-cutout-img"
+                decoding="async"
                 draggable={false}
               />
             </div>
@@ -249,6 +253,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
             alt=""
             aria-hidden="true"
             class="prologue-co-watermark"
+            decoding="async"
             draggable={false}
           />
         )}
@@ -327,6 +332,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
                         class={`prologue-co-portrait ${
                           co.classified ? 'is-silhouette' : ''
                         }`}
+                        decoding="async"
                         draggable={false}
                       />
                     ) : (
@@ -376,6 +382,7 @@ function FinaleBody({
             src={slide.finaleAsset}
             alt={slide.eyebrow}
             class="prologue-finale-plate-img"
+            decoding="async"
             draggable={false}
           />
           <div class="prologue-book-spine is-subtle" aria-hidden="true" />
@@ -452,6 +459,25 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
   const totalSlides = PROLOGUE_SLIDES.length;
   const clampedIndex = Math.min(Math.max(0, slideIndex), totalSlides - 1);
   const currentSlide = PROLOGUE_SLIDES[clampedIndex]!;
+
+  useEffect(() => {
+    if (!props.open || typeof Image === 'undefined') {
+      return;
+    }
+    const nextSlide = PROLOGUE_SLIDES[clampedIndex + 1];
+    if (!nextSlide) {
+      return;
+    }
+    const plateUrl =
+      nextSlide.kind === 'world'
+        ? nextSlide.imageUrl
+        : nextSlide.kind === 'faction'
+          ? nextSlide.panoramaAsset
+          : nextSlide.finaleAsset;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = plateUrl;
+  }, [props.open, clampedIndex]);
 
   const goToIndex = (targetIndex: number): void => {
     const clamped = Math.min(Math.max(0, targetIndex), totalSlides - 1);

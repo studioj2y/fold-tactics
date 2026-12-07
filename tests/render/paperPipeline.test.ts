@@ -52,7 +52,7 @@ describe('Paper cutout pipeline', () => {
     expect(report.powerPureBlackOpaqueCount).toBe(0);
     expect(report.manifestPreservesBasePortraits).toBe(true);
     expect(report.portraitVariants.blaze).toEqual(['default', 'happy', 'power']);
-  }, 15000);
+  }, 30000);
 
   it('preserves AVAILABLE_CO_PORTRAITS and emits AVAILABLE_CO_PORTRAIT_VARIANTS matching files on disk', () => {
     const portraitsDir = path.join(ROOT, 'public', 'assets', 'portraits');

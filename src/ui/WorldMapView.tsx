@@ -154,6 +154,8 @@ export function WorldMapView(props: WorldMapViewProps) {
               src={url}
               alt={co.name}
               class="world-drawer-co-img"
+              loading="lazy"
+              decoding="async"
               onError={() => markBrokenImg(url)}
             />
           </span>

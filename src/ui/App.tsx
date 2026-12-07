@@ -90,17 +90,20 @@ import {
   type UiMenuAction,
   type UiSelectionState
 } from './interaction';
-import { ArchiveModal } from './ArchiveModal';
 import { BattleRadioToast, pickBattleRadioQuip } from './BattleRadioToast';
 import { MatchHud, type CombatFloatPopup, type OpponentMode } from './MatchHud';
-import { PrologueBookModal, type PrologueCloseReason } from './PrologueBookModal';
-import { parsePrologueIdleMs } from '../data/prologueSlides';
+import type { PrologueCloseReason } from './PrologueBookModal';
+import { parsePrologueIdleMs } from '../data/prologueConfig';
 import type { CutInBannerPayload } from './PowerCutInBanner';
 import type { TurnBannerPayload } from './TurnTransitionBanner';
 import { StampIcon } from './StampIcons';
-import { StoryTheaterModal } from './StoryTheaterModal';
 import { TitleScreen } from './TitleScreen';
 import { computeUiScale, getLogicalLandscapeSize, type LogicalViewportSize } from './uiScale';
+import { preloadLazyModule, useLazyModule } from './useLazyModule';
+
+const loadArchiveModal = () => import('./ArchiveModal').then((m) => m.ArchiveModal);
+const loadStoryTheaterModal = () => import('./StoryTheaterModal').then((m) => m.StoryTheaterModal);
+const loadPrologueBookModal = () => import('./PrologueBookModal').then((m) => m.PrologueBookModal);
 
 declare global {
   interface Window {
@@ -2739,6 +2742,41 @@ export function App() {
         ? activeStoryCampaign?.outroScript ?? []
         : [];
 
+  const showStoryTheater =
+    viewMode === 'match' &&
+    !titleOpen &&
+    (!launcherOpen || storyReplayQueue !== null) &&
+    storyStage !== null &&
+    activeStoryLines.length > 0 &&
+    Boolean(activeStoryCampaign);
+
+  const LazyStoryTheaterModal = useLazyModule(showStoryTheater, loadStoryTheaterModal, () =>
+    closeStoryTheater()
+  );
+  const LazyArchiveModal = useLazyModule(archiveOpen, loadArchiveModal, () =>
+    closeArchiveModal()
+  );
+  const LazyPrologueBookModal = useLazyModule(prologueOpen, loadPrologueBookModal, () =>
+    closePrologue('skip')
+  );
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => {
+      void preloadLazyModule(loadPrologueBookModal).catch(() => undefined);
+    }, 200);
+    const t2 = window.setTimeout(() => {
+      void preloadLazyModule(loadArchiveModal).catch(() => undefined);
+    }, 600);
+    const t3 = window.setTimeout(() => {
+      void preloadLazyModule(loadStoryTheaterModal).catch(() => undefined);
+    }, 1000);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, []);
+
   const replayCampaignStory = (targetMapId: string, hasClearedOutro: boolean): void => {
     const spec = getBuiltinMap(targetMapId);
     const stages: Array<'intro' | 'outro'> = [];
@@ -3085,53 +3123,52 @@ export function App() {
           <BattleRadioToast quip={radioToastQuip} onDismiss={dismissRadioToast} />
         )}
 
-      {viewMode === 'match' &&
-        !titleOpen &&
-        (!launcherOpen || storyReplayQueue !== null) &&
-        storyStage !== null &&
-        activeStoryLines.length > 0 &&
-        activeStoryCampaign && (
-          <StoryTheaterModal
-            stage={storyStage}
-            missionCode={activeStoryCampaign.code}
-            missionName={activeStoryMissionName}
-            actLabel={activeStoryCampaign.actLabel ?? null}
-            mapSpec={activeStoryMapSpec}
-            replayMode={storyReplayQueue !== null}
-            hasNextStage={
-              storyReplayQueue !== null &&
-              storyReplayQueue.stageIndex + 1 < storyReplayQueue.stages.length
-            }
-            instantText={instantStoryText}
-            lines={activeStoryLines}
-            lineIndex={storyLineIndex}
-            onNext={advanceStoryTheater}
-            onSkip={closeStoryTheater}
-          />
-        )}
-
-      <ArchiveModal
-        open={archiveOpen}
-        initialCoId={archiveFocusCoId}
-        campaignProgress={campaignProgress}
-        forceUnlockAllCos={forceUnlockAllCos}
-        onClose={closeArchiveModal}
-      />
-
-      <PrologueBookModal
-        open={prologueOpen}
-        audioMuted={audioMuted}
-        audioNeedsUnlock={prologueAudioNeedsUnlock}
-        onUnlockAudio={unlockAudioFromPrologue}
-        onPlayCue={(cue) => {
-          if (audioUnlockedRef.current) {
-            soundBankRef.current?.play(cue);
+      {showStoryTheater && LazyStoryTheaterModal && storyStage !== null && activeStoryCampaign && (
+        <LazyStoryTheaterModal
+          stage={storyStage}
+          missionCode={activeStoryCampaign.code}
+          missionName={activeStoryMissionName}
+          actLabel={activeStoryCampaign.actLabel ?? null}
+          mapSpec={activeStoryMapSpec}
+          replayMode={storyReplayQueue !== null}
+          hasNextStage={
+            storyReplayQueue !== null &&
+            storyReplayQueue.stageIndex + 1 < storyReplayQueue.stages.length
           }
-        }}
-        onClose={closePrologue}
-        onDeployMission={deployMissionFromPrologue}
-        onOpenArchive={openArchiveFromPrologue}
-      />
+          instantText={instantStoryText}
+          lines={activeStoryLines}
+          lineIndex={storyLineIndex}
+          onNext={advanceStoryTheater}
+          onSkip={closeStoryTheater}
+        />
+      )}
+
+      {archiveOpen && LazyArchiveModal && (
+        <LazyArchiveModal
+          open={archiveOpen}
+          initialCoId={archiveFocusCoId}
+          campaignProgress={campaignProgress}
+          forceUnlockAllCos={forceUnlockAllCos}
+          onClose={closeArchiveModal}
+        />
+      )}
+
+      {prologueOpen && LazyPrologueBookModal && (
+        <LazyPrologueBookModal
+          open={prologueOpen}
+          audioMuted={audioMuted}
+          audioNeedsUnlock={prologueAudioNeedsUnlock}
+          onUnlockAudio={unlockAudioFromPrologue}
+          onPlayCue={(cue) => {
+            if (audioUnlockedRef.current) {
+              soundBankRef.current?.play(cue);
+            }
+          }}
+          onClose={closePrologue}
+          onDeployMission={deployMissionFromPrologue}
+          onOpenArchive={openArchiveFromPrologue}
+        />
+      )}
 
       </div>
   );

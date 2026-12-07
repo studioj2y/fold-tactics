@@ -247,6 +247,8 @@ export function ArchiveModal(props: ArchiveModalProps) {
                               src={thumb}
                               alt=""
                               class="archive-co-thumb"
+                              loading="lazy"
+                              decoding="async"
                               onError={() => markBrokenImg(thumb)}
                             />
                           </span>
@@ -276,6 +278,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
                           src={activePortraitUrl}
                           alt={`${activeDossier.name}（${effectiveVariant}）`}
                           class={`archive-portrait-img ${effectiveVariant === 'power' ? 'is-power' : ''}`}
+                          decoding="async"
                           onError={() => markBrokenImg(activePortraitUrl)}
                         />
                       ) : (
@@ -445,6 +448,8 @@ export function ArchiveModal(props: ArchiveModalProps) {
                                   src={urlA}
                                   alt={CO_DEFS[coA].name}
                                   class="archive-co-thumb"
+                                  loading="lazy"
+                                  decoding="async"
                                   onError={() => markBrokenImg(urlA)}
                                 />
                               </span>
@@ -455,6 +460,8 @@ export function ArchiveModal(props: ArchiveModalProps) {
                                   src={urlB}
                                   alt={CO_DEFS[coB].name}
                                   class="archive-co-thumb"
+                                  loading="lazy"
+                                  decoding="async"
                                   onError={() => markBrokenImg(urlB)}
                                 />
                               </span>

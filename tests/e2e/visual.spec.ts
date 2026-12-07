@@ -1969,6 +1969,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('prologue-pause-btn')).toHaveText('暂停');
     await page.getByTestId('prologue-pause-btn').dispatchEvent('click');
     await expect(page.getByTestId('prologue-pause-btn')).toHaveText('继续');
+    await page.getByTestId('prologue-dot-0').dispatchEvent('click');
     await expect(page.getByTestId('prologue-page-counter')).toHaveText('1 / 9');
 
     // 6. 移动横屏 844x390 与竖屏强制横屏 390x844 零按钮溢出验证，并从第 9 页分流打开战情档案馆
