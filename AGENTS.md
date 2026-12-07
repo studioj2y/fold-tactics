@@ -22,6 +22,7 @@
 * **Node.js / npm**：`package.json` 声明 `engines.node` 为 `"22.x"`（推荐 **Node 22 LTS**，本机实装 `%LOCALAPPDATA%\Programs\nodejs` v22.22.2）；Windows PowerShell 下因执行策略限制请调用 `npm.cmd` / `npx.cmd`（串联命令用 `; if ($LASTEXITCODE -eq 0) { ... }`，禁止 `&&`）；macOS / Linux 直接使用 `npm` / `npx`。
 * **Python 环境**：Python 3.10 + `Pillow`（`PIL`）+ `numpy`（可用于纸艺抠像、去溢色与视觉量化体检脚本）。
 * **纸艺立牌管线**：`npm.cmd run paper:build`（从 `assets/paper_raw/{terrain,units}/` 执行 `#00A8E8` 抠像、先镜像后重光、预烘 6 态建筑与 5 阵营单位，输出 `public/assets/paper/**` 与 `src/generated/paperManifest.ts`）。
+* **剧情与简报插画板管线**：`python tools/paper_pipeline/build_story_plates.py`（从 `assets/{prologue_raw,briefing_raw}/` 生成标准化 `1280×720` RGB WebP 暖墨插画板至 `public/assets/{prologue,briefing}/`，强制暖棕墨色下限 `(28, 20, 16)` + 确定性棉纸肌理并校验零 `#000000` 纯黑像素）。
 * **体素切片兼容脚本**：`npm.cmd run voxgen`（保留 `tools/voxgen/` 历史测试回归：`tests/core/voxgen.test.ts`）。
 * **关卡自动体检**：`npm.cmd run audit:map -- <map.json>`（基于 Dijkstra 与 AWBW/GDD §7.1 规则自动检测首日速攻、中立中心厂、先手补偿、高层遮挡墙与单咽喉死锁）。
 * **开发预览**：`npm.cmd run dev`（支持 `?view=diorama` / `?view=catalog` / `?map=rivet_outpost&autostart=1`；`V` / HUD 切换 `46°` / `58°` 俯角、`1×/2×/3×` 整数缩放、`Q/E` 切换 `±8°` 探视、按 `R` 归正 `0°` 与指针拖拽平移）。
@@ -79,3 +80,7 @@
    * 实装 **千折大陆折页 SVG 战区图（`WorldMapView`）**（5 大地形板块、顺序逐关顺推解锁 + `[切换列表]` + 战情抽屉重温剧情模式）、**三页签《战情档案馆》（`ArchiveModal`）**（人物志 / 势力世界志 / 全 20 组 Tag 羁绊手账）与战地短电台气泡（`BattleRadioToast`）。
    * 落地 **爱芮尔防剧透机制**（`2-3` 通关前档案馆仅呈示联合司令部首席战情秘书常规文职简档且遭遇战完全隐藏 `pick-co-ariel`，过关即切换前线完全态并开放选将）、升级 `StoryTheaterModal` 幕间副题/轻打字机/情绪微动效。
    * 扩充 `12 × 5 = 60` 张立绘管线（新增 `happy` / `serious` / `shocked` 三表情方牌与 `#00A8E8` RGBA `768×576` `_power` 破框半身像 + `AVAILABLE_CO_PORTRAIT_VARIANTS` 清单与回退解析），并全面升级全屏大魄力 `PowerCutInBanner` 破框与 Tag 双人碰撞演出。
+15. [x] **第一卷叙事与简报 2.0（方案 C：双阶战情卷宗、全景绘本与可折叠要务清单）**：
+   * 新增 `tools/paper_pipeline/build_story_plates.py` 标准化 `1280×720` Style C 插画板管线，交付 9 张新插画板：`faction_{crimson,verdant,azure,amber,soot}_panorama.webp`、`finale_foldland_curtain.webp`（`public/assets/prologue/`）与 `cg_act1_mist_outpost.webp`、`cg_act2_white_feather.webp`、`cg_act2_rail_behemoth.webp`（`public/assets/briefing/`）。
+   * 升级 `StoryTheaterModal` 为「军情卷宗（`HexBriefingMinimap` 尖顶六角格简图 + 可点击热点图钉 + CG 横幅 + 兵力对比）→ 严格单侧精雕立绘对白 + `[📋 军情卷宗]` / `[📜 记录]` 回看抽屉」两阶段架构。
+   * 升级 `PrologueBookModal` 顶部时代时间轴（`prologue-era-timeline`）、势力全景跨页与第 9 页卷尾总览三大分流按钮（立即出击 `0-1` / 翻阅战情档案馆 / 翻开战记），并在对局 `MatchHud` 落地实时 `mission-checklist`、一键相机聚焦与可折叠 `mission-briefing-pill` 恢复胶囊。

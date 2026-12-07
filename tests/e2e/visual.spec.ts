@@ -793,17 +793,34 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await waitForFrames(page, 2, 60_000);
 
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeVisible();
+    await page.getByTestId('dossier-hotspot-0').dispatchEvent('click');
+    await expect(page.getByTestId('briefing-hotspot-detail')).toContainText('天元螺旋机库');
     await page.getByTestId('story-skip-btn').dispatchEvent('click');
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
 
     await expect(page.getByTestId('objective-chip')).toHaveText('坚守 1/6D');
+    await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
     await expect(page.getByTestId('tutorial-sticky')).toContainText('简报 0-2 · 铁壁防线');
+    await expect(page.getByTestId('mission-checklist')).toBeVisible();
     const dismissBox = await page.getByTestId('dismiss-hint-btn').boundingBox();
     expect(dismissBox).not.toBeNull();
     expect(dismissBox!.width).toBeGreaterThanOrEqual(43.5);
     expect(dismissBox!.height).toBeGreaterThanOrEqual(43.5);
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3a-prologue-sticky-1280x720.png') });
+    const checklistFocus0 = page.getByTestId('checklist-focus-0');
+    if (await checklistFocus0.isVisible()) {
+      await checklistFocus0.dispatchEvent('click');
+    }
+    await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
+    await expect(page.getByTestId('tutorial-sticky')).toBeHidden();
+    await expect(page.getByTestId('mission-briefing-pill')).toBeVisible();
+    await expect(page.getByTestId('mission-briefing-pill')).toContainText('0-2 要务');
+
+    await page.getByTestId('mission-briefing-pill').dispatchEvent('click');
+    await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
+    await expect(page.getByTestId('mission-checklist')).toBeVisible();
     await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
     await expect(page.getByTestId('tutorial-sticky')).toBeHidden();
 
@@ -1120,22 +1137,60 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('start-campaign_2_3')).toBeEnabled();
     await expect(page.getByTestId('start-campaign_2_4')).toBeDisabled();
 
-    // 2. 启动 2-3 白羽出击 -> 验证战前折页战情剧场桌面/手机横屏与带头像教学便签
+    // 2. 启动 2-3 白羽出击 -> 验证战前军情卷宗 + 单侧折页战情剧场桌面/手机横屏、记录抽屉与实时要务清单
     await page.getByTestId('start-campaign_2_3').dispatchEvent('click');
     await waitForFrames(page, 2, 60_000);
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeVisible();
+    await expect(page.getByTestId('briefing-cg-banner')).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector<HTMLImageElement>('.briefing-cg-img');
+        return Boolean(
+          img &&
+            img.getAttribute('src')?.includes('cg_act2_white_feather.webp') &&
+            img.complete &&
+            img.naturalWidth > 0
+        );
+      },
+      null,
+      { polling: 30, timeout: 10_000 }
+    );
+    await page.getByTestId('dossier-hotspot-1').dispatchEvent('click');
+    await expect(page.getByTestId('briefing-hotspot-detail')).toContainText('末日巨像防区');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-dossier-2-3-1280x720.png') });
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--app-vh') === '3.9px');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    const mobileEnterBox = await page.getByTestId('briefing-enter-dialogue-btn').boundingBox();
+    expect(mobileEnterBox).not.toBeNull();
+    expect(mobileEnterBox!.y + mobileEnterBox!.height).toBeLessThanOrEqual(390.5);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-dossier-mobile-844x390.png') });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--app-vh') === '7.2px');
+    await page.getByTestId('briefing-enter-dialogue-btn').dispatchEvent('click');
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeHidden();
     await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
     await expect(page.getByTestId('story-dialogue-text')).toContainText('末日巨像');
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-2-3-1280x720.png') });
 
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.waitForTimeout(120);
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--app-vh') === '3.9px');
+    await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'story-theater-mobile-844x390.png') });
 
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(120);
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--app-vh') === '7.2px');
+
     for (const targetStep of ['2/7', '3/7', '4/7']) {
       for (let attempt = 0; attempt < 3; attempt++) {
         if ((await page.locator('.story-step-count').textContent())?.trim() === targetStep) break;
@@ -1144,10 +1199,24 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
       await expect(page.locator('.story-step-count')).toHaveText(targetStep);
     }
     await expect(page.getByTestId('story-dialogue-text')).toContainText('白羽传令号');
+
+    await page.getByTestId('story-backlog-btn').dispatchEvent('click');
+    await expect(page.getByTestId('story-backlog-drawer')).toBeVisible();
+    await expect(page.locator('.story-backlog-entry')).toHaveCount(4);
+    await expect(page.getByTestId('story-backlog-drawer')).toContainText('末日巨像');
+    await expect(page.getByTestId('story-backlog-drawer')).toContainText('白羽传令号');
+
+    await page.getByTestId('story-toggle-dossier-btn').dispatchEvent('click');
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeVisible();
+    await page.getByTestId('briefing-enter-dialogue-btn').dispatchEvent('click');
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeHidden();
+    await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
+
     await page.getByTestId('story-skip-btn').dispatchEvent('click');
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
 
     await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
+    await expect(page.getByTestId('mission-checklist')).toBeVisible();
     await expect(page.getByTestId('tutorial-sticky-avatar')).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'tutorial-sticky-avatar-1280x720.png') });
 
@@ -1166,21 +1235,21 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     const arielUnlocked = page.getByTestId('pick-co-ariel');
     await expect(arielUnlocked).toBeVisible();
     await expect(arielUnlocked).toBeEnabled();
-    await arielUnlocked.click();
-    await page.getByTestId('pick-co-blaze').click();
+    await arielUnlocked.dispatchEvent('click');
+    await page.getByTestId('pick-co-blaze').dispatchEvent('click');
     await expect(page.getByTestId('launcher-synergy-line')).toContainText('白羽炽拳 +20%');
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'launcher-ariel-unlocked-1280x720.png') });
 
     // 验证 2-3 通关后点击主将槽位人物志按钮，ArchiveModal 完整揭示「折页参谋」、「白羽传令号」与羁绊
-    await page.getByTestId('inspect-co-ariel').click();
+    await page.getByTestId('inspect-co-ariel').dispatchEvent('click');
     const archiveModal = page.getByTestId('archive-modal');
     await expect(archiveModal).toBeVisible();
     await expect(page.getByTestId('archive-co-detail')).toContainText('折页参谋');
     await expect(page.getByTestId('archive-vehicle-box')).toContainText('白羽传令号');
-    await page.getByTestId('archive-tab-bonds').click();
+    await page.getByTestId('archive-tab-bonds').dispatchEvent('click');
     await expect(page.getByTestId('archive-bond-ariel-blaze')).toBeVisible();
-    await page.getByTestId('archive-close-btn').click();
+    await page.getByTestId('archive-close-btn').dispatchEvent('click');
     await expect(archiveModal).toBeHidden();
 
     expect(errors).toEqual([]);
@@ -1233,24 +1302,30 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(await collectButtonOverflows()).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-launcher.png') });
 
-    // 3. FHD 战役 2-3 折页战情剧场：放大双角色立绘卡与对白框
+    // 3. FHD 战役 2-3 双阶战情剧场：先验军情卷宗零溢出，再切入单侧高分辨率立绘对白框
     await page.getByTestId('launcher-tab-campaign').dispatchEvent('click');
     await expect(page.getByTestId('world-map-view')).toBeVisible();
     await page.getByTestId('campaign-view-toggle-btn').dispatchEvent('click');
     await page.getByTestId('start-campaign_2_3').dispatchEvent('click');
     await waitForFrames(page, 2, 120_000);
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+
+    await page.getByTestId('briefing-enter-dialogue-btn').dispatchEvent('click');
     await page.waitForTimeout(300);
+    await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
     const theaterPortraitBox = await page.locator('.story-portrait-slot.is-speaking').boundingBox();
     expect(theaterPortraitBox).not.toBeNull();
     expect(theaterPortraitBox!.width).toBeGreaterThanOrEqual(240);
     expect(await collectButtonOverflows()).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'fhd-1920x1080-story-theater.png') });
 
-    // 4. FHD 对局 HUD：教学便签头像与底角拍立得 CO 肖像同步放大
+    // 4. FHD 对局 HUD：教学便签头像、实时要务清单与底角拍立得 CO 肖像同步放大
     await page.getByTestId('story-skip-btn').dispatchEvent('click');
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
     await expect(page.getByTestId('tutorial-sticky')).toBeVisible();
+    await expect(page.getByTestId('mission-checklist')).toBeVisible();
     const stickyAvatarBox = await page.locator('.tutorial-sticky-avatar-frame').boundingBox();
     const polaroidBox = await page.locator('.polaroid-photo').first().boundingBox();
     expect(stickyAvatarBox).not.toBeNull();
@@ -1668,11 +1743,14 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'world-map-portrait-390x844.png') });
 
-    // 4. 切回 1280x720 出击 0-1 验证升级版 StoryTheaterModal 打字机（首击补全、次击翻页）
+    // 4. 切回 1280x720 出击 0-1 验证战前卷宗切入单侧对白后的打字机（首击补全、次击翻页）
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId('world-deploy-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
     await waitForMoreFrames(page, 1, 90_000);
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeVisible();
+    await page.getByTestId('briefing-enter-dialogue-btn').click();
+    await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
     // 先确保第 1 句完全显影，再单步切入第 2 句，消除多余 CDP 往返延迟
     const line0Text = await page.getByTestId('story-dialogue-text').textContent();
     if (!line0Text?.includes('签收表恐怕得等这仗打完再递给你')) {
@@ -1759,25 +1837,25 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
       });
 
     const settlePrologueAnimations = async () => {
-      const opacity = await page.evaluate(
-        () =>
-          new Promise<number>((resolve) => {
-            for (const el of document.querySelectorAll('.prologue-body, .prologue-cutout-card')) {
-              for (const anim of el.getAnimations()) {
-                try {
-                  anim.finish();
-                } catch {
-                  // ignore finished/cancelled animations
-                }
-              }
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll('.prologue-body, .prologue-cutout-card')) {
+          for (const anim of el.getAnimations()) {
+            try {
+              anim.finish();
+            } catch {
+              // ignore finished/cancelled animations
             }
-            window.requestAnimationFrame(() => {
-              const body = document.querySelector('.prologue-body');
-              resolve(body ? Number(window.getComputedStyle(body).opacity) : 0);
-            });
-          })
+          }
+        }
+      });
+      await page.waitForFunction(
+        () => {
+          const body = document.querySelector('.prologue-body');
+          return Boolean(body && Number(window.getComputedStyle(body).opacity) >= 0.99);
+        },
+        null,
+        { polling: 30, timeout: 3000 }
       );
-      expect(opacity).toBeGreaterThanOrEqual(0.99);
     };
 
     // 1. 欢迎页静止等待 900ms 自动触发前情提要（1280x720）
@@ -1788,6 +1866,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     const modal = page.getByTestId('prologue-modal');
     await expect(modal).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('prologue-pause-btn').dispatchEvent('click');
+    await expect(page.getByTestId('prologue-pause-btn')).toHaveText('继续');
+    await expect(page.getByTestId('prologue-era-timeline')).toBeVisible();
     await expect(page.getByTestId('prologue-page-counter')).toHaveText('1 / 9');
     await expect(page.getByTestId('prologue-slide-static_calamity')).toBeVisible();
 
@@ -1803,18 +1884,23 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(await collectButtonOverflows()).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-world-slide-1280x720.png') });
 
-    // 2. 跳转第 4 页「绯红联邦」：校验折纸版图、立牌及双 CO 头像加载
-    await page.getByTestId('prologue-dot-3').click();
+    // 2. 跳转第 4 页「绯红联邦」：校验全景绘本插画、折纸版图、立牌及双 CO 头像加载
+    await page.getByTestId('prologue-dot-3').dispatchEvent('click');
     await expect(page.getByTestId('prologue-page-counter')).toHaveText('4 / 9');
     await expect(page.getByTestId('prologue-slide-faction_crimson')).toBeVisible();
     await page.waitForFunction(
       () => {
-        const imgs = Array.from(
+        const panorama = document.querySelector<HTMLImageElement>('.prologue-panorama-img');
+        const cutoutsAndCos = Array.from(
           document.querySelectorAll<HTMLImageElement>(
             '.prologue-cutout-img, .prologue-co-portrait'
           )
         );
-        return imgs.length >= 4 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+        return (
+          Boolean(panorama && panorama.complete && panorama.naturalWidth > 0) &&
+          cutoutsAndCos.length >= 4 &&
+          cutoutsAndCos.every((img) => img.complete && img.naturalWidth > 0)
+        );
       },
       null,
       { polling: 30, timeout: 10_000 }
@@ -1824,19 +1910,24 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-faction-crimson-1280x720.png') });
 
     // 3. 跳转第 8 页「煤烟辛迪加」：校验零号总裁“绝密”剪影印章
-    await page.getByTestId('prologue-dot-7').click();
+    await page.getByTestId('prologue-dot-7').dispatchEvent('click');
     await expect(page.getByTestId('prologue-page-counter')).toHaveText('8 / 9');
     await expect(page.getByTestId('prologue-slide-faction_soot')).toBeVisible();
     await expect(page.getByTestId('prologue-classified-stamp')).toHaveText('绝密');
     await expect(page.getByTestId('prologue-slide-faction_soot')).toContainText('代号·零');
     await page.waitForFunction(
       () => {
-        const imgs = Array.from(
+        const panorama = document.querySelector<HTMLImageElement>('.prologue-panorama-img');
+        const cutoutsAndCos = Array.from(
           document.querySelectorAll<HTMLImageElement>(
             '.prologue-cutout-img, .prologue-co-portrait'
           )
         );
-        return imgs.length >= 5 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+        return (
+          Boolean(panorama && panorama.complete && panorama.naturalWidth > 0) &&
+          cutoutsAndCos.length >= 5 &&
+          cutoutsAndCos.every((img) => img.complete && img.naturalWidth > 0)
+        );
       },
       null,
       { polling: 30, timeout: 10_000 }
@@ -1845,26 +1936,61 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(await collectButtonOverflows()).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-faction-soot-1280x720.png') });
 
-    // 4. 点击跳过退回欢迎页，再进主菜单点击「前情提要」验证手动入口
-    await page.getByTestId('prologue-skip-btn').click();
+    // 4. 跳转第 9 页卷尾总览：校验拉幕插画、三大分流按钮与 1280x720 终幕截屏
+    await page.getByTestId('prologue-dot-8').dispatchEvent('click');
+    await expect(page.getByTestId('prologue-page-counter')).toHaveText('9 / 9');
+    await expect(page.getByTestId('prologue-slide-volume_one_finale')).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector<HTMLImageElement>('.prologue-finale-plate-img');
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      },
+      null,
+      { polling: 30, timeout: 10_000 }
+    );
+    await expect(page.getByTestId('prologue-deploy-btn')).toBeVisible();
+    await expect(page.getByTestId('prologue-archive-btn')).toBeVisible();
+    await expect(page.getByTestId('prologue-finish-btn')).toBeVisible();
+    await settlePrologueAnimations();
+    expect(await collectButtonOverflows()).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'prologue-finale-1280x720.png') });
+
+    // 5. 点击跳过退回欢迎页，再进主菜单点击「前情提要」验证手动入口
+    await page.getByTestId('prologue-skip-btn').dispatchEvent('click');
     await expect(modal).toBeHidden();
     await expect(page.getByTestId('welcome-screen')).toBeVisible();
 
-    await page.getByTestId('welcome-screen').click();
+    await page.getByTestId('welcome-screen').dispatchEvent('click');
     await expect(page.getByTestId('title-prologue-btn')).toBeVisible();
     expect(await collectButtonOverflows()).toEqual([]);
 
-    await page.getByTestId('title-prologue-btn').click();
+    await page.getByTestId('title-prologue-btn').dispatchEvent('click');
     await expect(modal).toBeVisible();
+    await expect(page.getByTestId('prologue-pause-btn')).toHaveText('暂停');
+    await page.getByTestId('prologue-pause-btn').dispatchEvent('click');
+    await expect(page.getByTestId('prologue-pause-btn')).toHaveText('继续');
     await expect(page.getByTestId('prologue-page-counter')).toHaveText('1 / 9');
 
-    // 5. 移动横屏 844x390 零按钮溢出验证
+    // 6. 移动横屏 844x390 与竖屏强制横屏 390x844 零按钮溢出验证，并从第 9 页分流打开战情档案馆
     await page.setViewportSize({ width: 844, height: 390 });
     expect(await collectButtonOverflows()).toEqual([]);
-    await page.getByTestId('prologue-dot-7').click();
+    await page.getByTestId('prologue-dot-7').dispatchEvent('click');
     expect(await collectButtonOverflows()).toEqual([]);
-    await page.getByTestId('prologue-skip-btn').click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await expect(page.locator('.viewport-shell')).toHaveClass(/is-forced-landscape/);
+    await expect(modal).toBeVisible();
+    expect(await collectButtonOverflows()).toEqual([]);
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByTestId('prologue-dot-8').dispatchEvent('click');
+    await expect(page.getByTestId('prologue-archive-btn')).toBeVisible();
+    await page.getByTestId('prologue-archive-btn').dispatchEvent('click');
     await expect(modal).toBeHidden();
+    await expect(page.getByTestId('archive-modal')).toBeVisible();
+    await page.getByTestId('archive-close-btn').dispatchEvent('click');
+    await expect(page.getByTestId('archive-modal')).toBeHidden();
     await expect(page.getByTestId('title-prologue-btn')).toBeVisible();
     expect(await collectButtonOverflows()).toEqual([]);
 
