@@ -1,21 +1,33 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type {
   CoId,
+  MapSpec,
   StoryDialogueExpression,
   StoryDialogueLine,
   StoryDialogueMood
 } from '../core/types';
 import { CO_DEFS } from '../data/cos';
+import type { BriefingHotspotKind } from '../data/missionBriefings';
 import { PAPER_PALETTE } from '../render/palette';
+import { HexBriefingMinimap, getHotspotKey } from './HexBriefingMinimap';
+import {
+  getForceSummary,
+  getMissionBriefing,
+  getMissionHazardTags
+} from './missionBriefing';
 import { resolveCoPortraitUrl } from './portraitResolver';
 
 const TYPEWRITER_CHAR_MS = 20;
+
+export type StoryTheaterPhase = 'dossier' | 'dialogue';
 
 export interface StoryTheaterModalProps {
   readonly stage: 'intro' | 'outro';
   readonly missionCode: string;
   readonly missionName: string;
   readonly actLabel?: string | null;
+  readonly mapSpec?: MapSpec | null;
+  readonly initialPhase?: StoryTheaterPhase;
   readonly replayMode?: boolean;
   readonly hasNextStage?: boolean;
   readonly instantText?: boolean;
@@ -34,6 +46,47 @@ export interface TypewriterTimerController {
   readonly completeReveal: (targetLength: number, onUpdate: (count: number) => void) => void;
   readonly stop: () => void;
   readonly isActive: () => boolean;
+}
+
+/**
+ * 推导剧场模态的初始页签阶段：仅在战前 intro 且存在卷宗简报时默认进入 'dossier'，其余（含 outro 或无简报地图）直接进入 'dialogue'。
+ */
+export function getInitialBriefingPhase(
+  stage: 'intro' | 'outro',
+  mapSpec?: MapSpec | null,
+  initialPhase?: StoryTheaterPhase
+): StoryTheaterPhase {
+  if (stage === 'outro') {
+    return 'dialogue';
+  }
+  const hasDossier = Boolean(mapSpec && getMissionBriefing(mapSpec.id));
+  if (!hasDossier) {
+    return 'dialogue';
+  }
+  return initialPhase ?? 'dossier';
+}
+
+/**
+ * 截取截至当前行（含）已播放的对白历史记录（0..lineIndex），供战情回看抽屉渲染。
+ */
+export function getSpokenBacklogLines(
+  lines: readonly StoryDialogueLine[],
+  lineIndex: number
+): readonly StoryDialogueLine[] {
+  if (lines.length === 0 || lineIndex < 0) {
+    return [];
+  }
+  const endExclusive = Math.min(lines.length, Math.floor(lineIndex) + 1);
+  return lines.slice(0, endExclusive);
+}
+
+/**
+ * 解析当前行唯一激活的立绘侧位（严格单侧展示，不渲染对侧暗化立绘或占位剪影）。
+ */
+export function getActivePortraitSide(
+  line?: StoryDialogueLine | null
+): 'left' | 'right' | null {
+  return line ? line.side : null;
 }
 
 /**
@@ -110,35 +163,45 @@ function detectInstantTheaterText(): boolean {
   }
 }
 
+const HOTSPOT_KIND_LABELS: Readonly<Record<BriefingHotspotKind, string>> = {
+  ally: '己方据点',
+  objective: '作战目标',
+  hazard: '危险区域',
+  facility: '关键设施',
+  boss: '巨炮威胁'
+};
+
+function formatCoList(cos: readonly CoId[]): string {
+  if (cos.length === 0) {
+    return '常规战区指挥官';
+  }
+  return cos.map((id) => CO_DEFS[id]?.name ?? id).join(' / ');
+}
+
 function TheaterPortrait({
   coId,
-  speaking,
   expression,
   mood
 }: {
   readonly coId: CoId;
-  readonly speaking: boolean;
   readonly expression?: StoryDialogueExpression;
   readonly mood?: StoryDialogueMood;
 }) {
   const co = CO_DEFS[coId];
   const ramp = PAPER_PALETTE.factions[co.faction];
-  const portraitUrl = resolveCoPortraitUrl(
-    coId,
-    speaking ? (expression ?? 'default') : 'default'
-  );
+  const portraitUrl = resolveCoPortraitUrl(coId, expression ?? 'default');
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
   }, [portraitUrl]);
 
-  const slotStateClass = speaking
-    ? `is-speaking is-mood-${mood ?? 'calm'}`
-    : 'is-listening';
+  const slotStateClass = `is-speaking is-mood-${mood ?? 'calm'}`;
 
   return (
-    <div class={`story-portrait-slot faction-border-${co.faction} ${slotStateClass}`}>
+    <div
+      class={`story-portrait-slot story-stage-portrait faction-border-${co.faction} ${slotStateClass}`}
+    >
       {portraitUrl && !imgFailed ? (
         <img
           src={portraitUrl}
@@ -149,8 +212,20 @@ function TheaterPortrait({
       ) : (
         <svg class="story-portrait-img" viewBox="0 0 72 72" aria-hidden="true">
           <rect width="72" height="72" fill={PAPER_PALETTE.deskWood} />
-          <path d="M14 68 C16 44, 56 44, 58 68 Z" fill={ramp[1]} stroke={PAPER_PALETTE.ink} stroke-width="2" />
-          <circle cx="36" cy="27" r="13" fill={PAPER_PALETTE.cream} stroke={PAPER_PALETTE.ink} stroke-width="2" />
+          <path
+            d="M14 68 C16 44, 56 44, 58 68 Z"
+            fill={ramp[1]}
+            stroke={PAPER_PALETTE.ink}
+            stroke-width="2"
+          />
+          <circle
+            cx="36"
+            cy="27"
+            r="13"
+            fill={PAPER_PALETTE.cream}
+            stroke={PAPER_PALETTE.ink}
+            stroke-width="2"
+          />
         </svg>
       )}
     </div>
@@ -158,9 +233,25 @@ function TheaterPortrait({
 }
 
 /**
- * 折页战情剧场（战前简报 / 战后纪要双角色纸艺对话叠层，支持表情立绘、情绪微动效、幕间题头与轻打字机节奏）。
+ * 折页战情剧场（战前军情卷宗简报 + 单侧精雕立绘对白 + 对白回看抽屉）。
  */
 export function StoryTheaterModal(props: StoryTheaterModalProps) {
+  const briefing = props.mapSpec ? getMissionBriefing(props.mapSpec.id) : null;
+  const hasDossier = props.stage === 'intro' && Boolean(props.mapSpec && briefing);
+  const [phase, setPhase] = useState<StoryTheaterPhase>(() =>
+    getInitialBriefingPhase(props.stage, props.mapSpec, props.initialPhase)
+  );
+  const [selectedHotspotIdx, setSelectedHotspotIdx] = useState<number>(0);
+  const [backlogOpen, setBacklogOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    setPhase(getInitialBriefingPhase(props.stage, props.mapSpec, props.initialPhase));
+    setSelectedHotspotIdx(0);
+    setBacklogOpen(false);
+  }, [props.stage, props.mapSpec?.id, props.initialPhase]);
+
+  const effectivePhase: StoryTheaterPhase = hasDossier ? phase : 'dialogue';
+
   const current = props.lines[props.lineIndex];
   const fullText = current?.text ?? '';
   const instant = props.instantText ?? detectInstantTheaterText();
@@ -177,7 +268,11 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
 
   useEffect(() => {
     const ctrl = typewriterRef.current;
-    if (!current || !ctrl) {
+    if (!ctrl) {
+      return;
+    }
+    if (effectivePhase !== 'dialogue' || !current) {
+      ctrl.stop();
       return;
     }
     if (instant || fullText.length === 0) {
@@ -190,9 +285,12 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
     return () => {
       ctrl.stop();
     };
-  }, [props.stage, props.lineIndex, fullText, instant, Boolean(current)]);
+  }, [effectivePhase, props.stage, props.lineIndex, fullText, instant, Boolean(current)]);
 
   useEffect(() => {
+    if (effectivePhase !== 'dialogue') {
+      return;
+    }
     const nextLine = props.lines[props.lineIndex + 1];
     if (!nextLine || typeof Image === 'undefined') {
       return;
@@ -205,7 +303,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
       const img = new Image();
       img.src = nextUrl;
     }
-  }, [props.lines, props.lineIndex]);
+  }, [effectivePhase, props.lines, props.lineIndex]);
 
   const isRevealed = instant || revealedChars >= fullText.length;
 
@@ -226,7 +324,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
   advanceRef.current = handleAdvance;
 
   useEffect(() => {
-    if (!current) {
+    if (effectivePhase !== 'dialogue' || backlogOpen || !current) {
       return;
     }
     const onKeyDown = (ev: KeyboardEvent): void => {
@@ -235,7 +333,11 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
       }
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
         const target = ev.target as HTMLElement | null;
-        if (target?.closest('[data-testid="story-skip-btn"]')) {
+        if (
+          target?.closest(
+            'button, [role="button"], [data-testid="story-skip-btn"], [data-testid="story-toggle-dossier-btn"], [data-testid="story-backlog-btn"]'
+          )
+        ) {
           return;
         }
         ev.preventDefault();
@@ -244,13 +346,221 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [Boolean(current)]);
+  }, [effectivePhase, backlogOpen, Boolean(current)]);
+
+  if (effectivePhase === 'dialogue' && !current) {
+    return null;
+  }
+
+  const cardFaction =
+    effectivePhase === 'dossier' && props.mapSpec
+      ? props.mapSpec.players[0]?.faction ?? 'crimson'
+      : current
+        ? CO_DEFS[current.speakerCo].faction
+        : 'crimson';
+
+  const showActPill =
+    props.stage === 'intro' &&
+    Boolean(props.actLabel) &&
+    (effectivePhase === 'dossier' || props.lineIndex === 0);
+
+  if (effectivePhase === 'dossier' && props.mapSpec && briefing) {
+    const hazards = getMissionHazardTags(props.mapSpec);
+    const forceSummary = getForceSummary(props.mapSpec);
+    const safeHotspotIdx =
+      briefing.hotspots.length > 0
+        ? Math.min(selectedHotspotIdx, briefing.hotspots.length - 1)
+        : 0;
+    const activeHotspot = briefing.hotspots[safeHotspotIdx] ?? null;
+    const activeHotspotId = activeHotspot
+      ? getHotspotKey(activeHotspot, safeHotspotIdx)
+      : null;
+    const campaignMeta = props.mapSpec.campaign;
+
+    return (
+      <div
+        class={`story-theater-backdrop is-dossier ${props.replayMode ? 'is-replay' : ''}`}
+        data-testid="story-theater-modal"
+      >
+        <div
+          class={`story-theater-card is-dossier journal-casefile faction-border-${cardFaction}`}
+          data-testid="briefing-dossier-panel"
+        >
+          {showActPill && (
+            <div class="story-act-pill" data-testid="story-act-pill">
+              <span class="story-act-seal" aria-hidden="true">
+                ❖
+              </span>
+              <span>{props.actLabel}</span>
+            </div>
+          )}
+
+          <div class="story-theater-head">
+            <div class="story-theater-title-wrap">
+              <span class={`badge faction-bg-${cardFaction}`}>
+                {props.missionCode} · 军情卷宗
+              </span>
+              <strong class="story-mission-name">{props.missionName}</strong>
+              <span class="story-step-count">{briefing.subtitle}</span>
+            </div>
+            <div class="story-head-actions">
+              <button
+                type="button"
+                class="touch-btn story-skip-btn"
+                data-testid="story-skip-btn"
+                onClick={props.onSkip}
+              >
+                跳过
+              </button>
+            </div>
+          </div>
+
+          <div class="briefing-dossier-grid">
+            <div class="briefing-dossier-left">
+              <HexBriefingMinimap
+                mapSpec={props.mapSpec}
+                hotspots={briefing.hotspots}
+                activeHotspotId={activeHotspotId}
+                onSelectHotspot={(hotspot) => {
+                  const idx = briefing.hotspots.indexOf(hotspot);
+                  if (idx >= 0) {
+                    setSelectedHotspotIdx(idx);
+                  }
+                }}
+              />
+
+              {activeHotspot && (
+                <div class="briefing-hotspot-detail" data-testid="briefing-hotspot-detail">
+                  <div class="briefing-hotspot-head">
+                    <span class={`briefing-hotspot-badge is-kind-${activeHotspot.kind}`}>
+                      #{safeHotspotIdx + 1} · {HOTSPOT_KIND_LABELS[activeHotspot.kind]}
+                    </span>
+                    <strong class="briefing-hotspot-title">{activeHotspot.label}</strong>
+                    <span class="briefing-hotspot-coord">
+                      ({activeHotspot.coord[0]}, {activeHotspot.coord[1]})
+                    </span>
+                  </div>
+                  <p class="briefing-hotspot-body">{activeHotspot.detail}</p>
+                </div>
+              )}
+            </div>
+
+            <div class="briefing-dossier-right">
+              {briefing.cgBanner && (
+                <div class="briefing-cg-banner" data-testid="briefing-cg-banner">
+                  <img
+                    src={briefing.cgBanner.imageUrl}
+                    alt={briefing.cgBanner.title}
+                    class="briefing-cg-img"
+                  />
+                  <div class="briefing-cg-caption">
+                    <strong>{briefing.cgBanner.title}</strong>
+                    <span>{briefing.cgBanner.caption}</span>
+                  </div>
+                </div>
+              )}
+
+              <div class="briefing-orders-box">
+                <div class="briefing-section-label">作战指令</div>
+                {campaignMeta?.objectiveSummary && (
+                  <p class="briefing-objective-line">{campaignMeta.objectiveSummary}</p>
+                )}
+                <p class="briefing-command-note">{briefing.commandNote}</p>
+
+                <div class="briefing-metrics-row">
+                  {campaignMeta?.parDays && (
+                    <span class="briefing-metric-chip is-par">
+                      S 级目标 ≤ {campaignMeta.parDays} 天
+                    </span>
+                  )}
+                  {campaignMeta?.turnLimitDays && (
+                    <span class="briefing-metric-chip is-limit">
+                      限时 {campaignMeta.turnLimitDays} 天
+                    </span>
+                  )}
+                  {campaignMeta?.surviveDays && (
+                    <span class="briefing-metric-chip is-survive">
+                      坚守 {campaignMeta.surviveDays} 天
+                    </span>
+                  )}
+                </div>
+
+                {hazards.length > 0 && (
+                  <div class="briefing-hazards-row">
+                    {hazards.map((tag) => (
+                      <span
+                        key={tag.id}
+                        class={`briefing-hazard-chip is-tone-${tag.tone}`}
+                        title={tag.detail}
+                      >
+                        {tag.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div class="briefing-force-grid">
+                <div class={`briefing-force-card faction-border-${forceSummary.ally.faction}`}>
+                  <div class="briefing-force-head">
+                    <span class={`badge faction-bg-${forceSummary.ally.faction}`}>我方部署</span>
+                    <span class="briefing-force-units">{forceSummary.ally.unitCount} 支编队</span>
+                  </div>
+                  <div class="briefing-force-cos">{formatCoList(forceSummary.ally.cos)}</div>
+                  <div class="briefing-force-meta">
+                    军费 {forceSummary.ally.funds}G · 工厂 {forceSummary.ally.propertyCounts.factory}
+                    {forceSummary.ally.propertyCounts.airport > 0
+                      ? ` · 空港 ${forceSummary.ally.propertyCounts.airport}`
+                      : ''}
+                  </div>
+                </div>
+
+                <div class={`briefing-force-card faction-border-${forceSummary.enemy.faction}`}>
+                  <div class="briefing-force-head">
+                    <span class={`badge faction-bg-${forceSummary.enemy.faction}`}>敌方情报</span>
+                    <span class="briefing-force-units">
+                      {forceSummary.enemy.unitCount} 支编队
+                      {props.mapSpec.boss ? ' + 巨炮' : ''}
+                    </span>
+                  </div>
+                  <div class="briefing-force-cos">{formatCoList(forceSummary.enemy.cos)}</div>
+                  <div class="briefing-force-meta">
+                    军费 {forceSummary.enemy.funds}G · 工厂 {forceSummary.enemy.propertyCounts.factory}
+                    {forceSummary.enemy.propertyCounts.airport > 0
+                      ? ` · 空港 ${forceSummary.enemy.propertyCounts.airport}`
+                      : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class={`story-theater-footer ${props.replayMode ? 'is-replay' : ''}`}>
+            {props.replayMode && (
+              <span class="story-replay-badge" data-testid="story-replay-badge">
+                战地档案重温
+              </span>
+            )}
+            <button
+              type="button"
+              class="touch-btn is-active story-next-btn briefing-enter-dialogue-btn"
+              data-testid="briefing-enter-dialogue-btn"
+              onClick={() => setPhase('dialogue')}
+            >
+              听取战前简报 ▶
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!current) {
     return null;
   }
 
   const speaker = CO_DEFS[current.speakerCo];
+  const activeSide = getActivePortraitSide(current);
   const isLast = props.lineIndex >= props.lines.length - 1;
   const nextLabel = !isLast
     ? '继续'
@@ -262,7 +572,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
         ? '开始作战'
         : '查看战绩';
   const visibleText = isRevealed ? fullText : fullText.slice(0, revealedChars);
-  const showActPill = props.stage === 'intro' && props.lineIndex === 0 && Boolean(props.actLabel);
+  const backlogLines = backlogOpen ? getSpokenBacklogLines(props.lines, props.lineIndex) : [];
 
   return (
     <div
@@ -272,20 +582,18 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
       <div class={`story-theater-card journal-casefile faction-border-${speaker.faction}`}>
         <div class="story-portrait-row">
           <div class="story-stage-side is-left">
-            {current.side === 'left' && (
+            {activeSide === 'left' && (
               <TheaterPortrait
                 coId={current.speakerCo}
-                speaking
                 expression={current.expression}
                 mood={current.mood}
               />
             )}
           </div>
           <div class="story-stage-side is-right">
-            {current.side === 'right' && (
+            {activeSide === 'right' && (
               <TheaterPortrait
                 coId={current.speakerCo}
-                speaking
                 expression={current.expression}
                 mood={current.mood}
               />
@@ -312,15 +620,67 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               {props.lineIndex + 1}/{props.lines.length}
             </span>
           </div>
-          <button
-            type="button"
-            class="touch-btn story-skip-btn"
-            data-testid="story-skip-btn"
-            onClick={props.onSkip}
-          >
-            跳过
-          </button>
+          <div class="story-head-actions">
+            {hasDossier && (
+              <button
+                type="button"
+                class="touch-btn story-head-btn"
+                data-testid="story-toggle-dossier-btn"
+                onClick={() => {
+                  setBacklogOpen(false);
+                  setPhase('dossier');
+                }}
+              >
+                📋 军情卷宗
+              </button>
+            )}
+            <button
+              type="button"
+              class={`touch-btn story-head-btn ${backlogOpen ? 'is-active' : ''}`}
+              data-testid="story-backlog-btn"
+              aria-expanded={backlogOpen}
+              onClick={() => setBacklogOpen((prev) => !prev)}
+            >
+              📜 记录
+            </button>
+            <button
+              type="button"
+              class="touch-btn story-skip-btn"
+              data-testid="story-skip-btn"
+              onClick={props.onSkip}
+            >
+              跳过
+            </button>
+          </div>
         </div>
+
+        {backlogOpen && (
+          <div class="story-backlog-drawer" data-testid="story-backlog-drawer">
+            <div class="story-backlog-header">
+              <strong>电台通联记录</strong>
+              <span>已播 {backlogLines.length} 条</span>
+            </div>
+            <div class="story-backlog-list">
+              {backlogLines.map((entry, idx) => {
+                const entryCo = CO_DEFS[entry.speakerCo];
+                return (
+                  <div
+                    key={`${idx}-${entry.speakerCo}`}
+                    class={`story-backlog-entry${idx === props.lineIndex ? ' is-current' : ''}`}
+                  >
+                    <div class="story-backlog-meta">
+                      <span class="story-backlog-step">#{idx + 1}</span>
+                      <span class={`story-backlog-speaker faction-ink-${entryCo.faction}`}>
+                        {entryCo.name}
+                      </span>
+                    </div>
+                    <p class="story-backlog-text">{entry.text}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div class="story-dialogue-box" onClick={handleAdvance}>
           <div class="story-speaker-line">

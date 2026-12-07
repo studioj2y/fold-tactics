@@ -2726,10 +2726,9 @@ export function App() {
   };
 
   const activeStorySpec = storyReplayQueue ? getBuiltinMap(storyReplayQueue.mapId) : null;
+  const activeStoryMapSpec = activeStorySpec ?? getBuiltinMap(matchState.mapId);
   const activeStoryCampaign = activeStorySpec?.campaign ?? matchState.campaign;
-  const activeStoryMissionName = activeStorySpec
-    ? activeStorySpec.name
-    : getBuiltinMap(matchState.mapId).name;
+  const activeStoryMissionName = activeStoryMapSpec.name;
   const activeStoryLines =
     storyStage === 'intro'
       ? activeStoryCampaign?.introScript ?? []
@@ -3088,6 +3087,7 @@ export function App() {
             missionCode={activeStoryCampaign.code}
             missionName={activeStoryMissionName}
             actLabel={activeStoryCampaign.actLabel ?? null}
+            mapSpec={activeStoryMapSpec}
             replayMode={storyReplayQueue !== null}
             hasNextStage={
               storyReplayQueue !== null &&

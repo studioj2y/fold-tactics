@@ -5,11 +5,15 @@ import { ALL_SELECTABLE_CO_IDS, CO_DEFS } from '../../src/data/cos';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { pickBattleRadioQuip } from '../../src/ui/BattleRadioToast';
 import type { CampaignProgressMap } from '../../src/ui/campaignProgress';
+import { computeHexGridLayout, getHotspotKey } from '../../src/ui/HexBriefingMinimap';
 import { collectActivePowerEffects, getSelectableSkirmishCos } from '../../src/ui/MatchHud';
 import { resolveCoPortraitUrl } from '../../src/ui/portraitResolver';
 import { hasPowerPortraitCutout, resolveCutInShout } from '../../src/ui/PowerCutInBanner';
 import {
   createTypewriterController,
+  getActivePortraitSide,
+  getInitialBriefingPhase,
+  getSpokenBacklogLines,
   stepTheaterAdvance
 } from '../../src/ui/StoryTheaterModal';
 import { buildWorldMapNodeViewModels } from '../../src/ui/WorldMapView';
@@ -378,6 +382,80 @@ describe('Task 7: WorldMapView & Ariel skirmish anti-spoiler helpers', () => {
       expect(effects[1]?.coId).toBe('cinder');
       expect(effects[1]?.levelLabel).toBe('COP');
       expect(effects[1]?.effectSummary).toBe(CO_DEFS.cinder.copDesc);
+    });
+  });
+
+  describe('Approach C Task 4: StoryTheaterModal dossier, backlog & single-side portrait helpers', () => {
+    it('opens dossier by default on intro with briefing and bypasses to dialogue on outro or skirmish maps', () => {
+      const prologueMap = getBuiltinMap('prologue_0_1');
+      const finalMap = getBuiltinMap('campaign_2_4');
+      const skirmishMap = getBuiltinMap('rivet_outpost');
+
+      expect(getInitialBriefingPhase('intro', prologueMap)).toBe('dossier');
+      expect(getInitialBriefingPhase('intro', finalMap)).toBe('dossier');
+      expect(getInitialBriefingPhase('intro', prologueMap, 'dialogue')).toBe('dialogue');
+
+      expect(getInitialBriefingPhase('outro', prologueMap)).toBe('dialogue');
+      expect(getInitialBriefingPhase('outro', finalMap, 'dossier')).toBe('dialogue');
+
+      expect(getInitialBriefingPhase('intro', skirmishMap)).toBe('dialogue');
+      expect(getInitialBriefingPhase('intro', null)).toBe('dialogue');
+      expect(getInitialBriefingPhase('intro', undefined, 'dossier')).toBe('dialogue');
+    });
+
+    it('slices spoken backlog lines cleanly across 0..lineIndex without leaking future lines', () => {
+      const lines = getBuiltinMap('prologue_0_1').campaign?.introScript ?? [];
+      expect(lines.length).toBeGreaterThanOrEqual(4);
+
+      expect(getSpokenBacklogLines([], 0)).toEqual([]);
+      expect(getSpokenBacklogLines(lines, -1)).toEqual([]);
+
+      const firstOnly = getSpokenBacklogLines(lines, 0);
+      expect(firstOnly).toHaveLength(1);
+      expect(firstOnly[0]).toEqual(lines[0]);
+
+      const upToTwo = getSpokenBacklogLines(lines, 2);
+      expect(upToTwo).toHaveLength(3);
+      expect(upToTwo.map((l) => l.text)).toEqual(lines.slice(0, 3).map((l) => l.text));
+
+      const clamped = getSpokenBacklogLines(lines, lines.length + 5);
+      expect(clamped).toHaveLength(lines.length);
+    });
+
+    it('identifies strictly one active portrait side per dialogue line', () => {
+      expect(getActivePortraitSide(undefined)).toBeNull();
+      expect(getActivePortraitSide(null)).toBeNull();
+
+      for (const map of CAMPAIGN_MAPS) {
+        const lines = [
+          ...(map.campaign?.introScript ?? []),
+          ...(map.campaign?.outroScript ?? [])
+        ];
+        for (const line of lines) {
+          const side = getActivePortraitSide(line);
+          expect(side === 'left' || side === 'right').toBe(true);
+          expect(side).toBe(line.side);
+        }
+      }
+    });
+
+    it('computes adaptive pointy-top odd-row hex grid layout up to 24x12 and unique hotspot keys', () => {
+      const layout10x8 = computeHexGridLayout(10, 8);
+      const layout24x12 = computeHexGridLayout(24, 12);
+      expect(layout24x12.width).toBeGreaterThan(layout10x8.width);
+      expect(layout24x12.height).toBeGreaterThan(layout10x8.height);
+      expect(layout24x12.hexW).toBeCloseTo(Math.sqrt(3) * layout24x12.hexRadius, 5);
+      expect(layout24x12.rowStep).toBeCloseTo(1.5 * layout24x12.hexRadius, 5);
+
+      const key0 = getHotspotKey(
+        { coord: [0, 1], label: 'HQ', detail: 'd', kind: 'ally' },
+        0
+      );
+      const key1 = getHotspotKey(
+        { coord: [9, 1], label: 'Target', detail: 'd', kind: 'objective' },
+        1
+      );
+      expect(key0).not.toBe(key1);
     });
   });
 });
