@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createInitialStateFromMap } from '../../src/core/engine';
 import type { GameState } from '../../src/core/types';
@@ -66,6 +68,17 @@ describe('missionBriefings & missionBriefing helpers', () => {
     expect(MISSION_BRIEFINGS.campaign_2_4?.cgBanner?.imageUrl).toBe(
       '/assets/briefing/cg_act2_rail_behemoth.webp'
     );
+
+    for (const briefing of Object.values(MISSION_BRIEFINGS)) {
+      if (briefing.cgBanner) {
+        const assetPath = path.join(
+          process.cwd(),
+          'public',
+          briefing.cgBanner.imageUrl.replace(/^\//, '')
+        );
+        expect(fs.existsSync(assetPath), `Missing briefing CG plate: ${assetPath}`).toBe(true);
+      }
+    }
   });
 
   it('derives hazard tags, force summaries, and warm-paper minimap grids without #000000', () => {

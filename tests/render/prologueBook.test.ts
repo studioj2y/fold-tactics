@@ -101,6 +101,8 @@ describe('prologueSlides storybook canon & navigation helpers', () => {
         const assetPath = path.join(ROOT_DIR, 'public', slide.imageUrl.replace(/^\//, ''));
         expect(fs.existsSync(assetPath), `Missing world plate: ${assetPath}`).toBe(true);
       } else if (slide.kind === 'faction') {
+        const panoramaPath = path.join(ROOT_DIR, 'public', slide.panoramaAsset.replace(/^\//, ''));
+        expect(fs.existsSync(panoramaPath), `Missing faction panorama: ${panoramaPath}`).toBe(true);
         const bldgPath = path.join(ROOT_DIR, 'public', slide.buildingAssetUrl.replace(/^\//, ''));
         const unitPath = path.join(ROOT_DIR, 'public', slide.unitAssetUrl.replace(/^\//, ''));
         expect(fs.existsSync(bldgPath), `Missing building cutout: ${bldgPath}`).toBe(true);
@@ -111,6 +113,9 @@ describe('prologueSlides storybook canon & navigation helpers', () => {
           const coPath = path.join(ROOT_DIR, 'public', url!.replace(/^\//, ''));
           expect(fs.existsSync(coPath), `Missing CO portrait: ${coPath}`).toBe(true);
         }
+      } else if (slide.kind === 'finale') {
+        const finalePath = path.join(ROOT_DIR, 'public', slide.finaleAsset.replace(/^\//, ''));
+        expect(fs.existsSync(finalePath), `Missing finale curtain plate: ${finalePath}`).toBe(true);
       }
     }
   });
