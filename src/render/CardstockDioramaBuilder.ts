@@ -59,11 +59,11 @@ export function buildCardstockDioramaShowcase(
   const hemi = new THREE.HemisphereLight(
     PAPER_LIGHTING.hemiSkyHex,
     PAPER_LIGHTING.hemiGroundHex,
-    0.52
+    0.62
   );
   stageGroup.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(PAPER_LIGHTING.keyHex, 1.38);
+  const keyLight = new THREE.DirectionalLight(PAPER_LIGHTING.keyHex, 2.35);
   keyLight.position.set(-10.5, 11.2, 6.2);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
@@ -78,7 +78,7 @@ export function buildCardstockDioramaShowcase(
   stageGroup.add(keyLight);
   mats.updateKeyDirection(keyLight.position);
 
-  const fillLight = new THREE.DirectionalLight(PAPER_LIGHTING.fillHex, 0.18);
+  const fillLight = new THREE.DirectionalLight(PAPER_LIGHTING.fillHex, 0.58);
   fillLight.position.set(7.5, 5.5, 8.2);
   stageGroup.add(fillLight);
 

@@ -285,7 +285,7 @@ interface PaperWeatherLightPreset {
 }
 
 const PAPER_WEATHER_LIGHT_PRESETS: Record<WeatherType, PaperWeatherLightPreset> = {
-  clear: { wrap: 0.34, leakHex: '#b8763e', trans: 1.35, transTintHex: '#ffb070' },
+  clear: { wrap: 0.28, leakHex: '#cf9e6e', trans: 1.25, transTintHex: '#ffd49e' },
   sandstorm: { wrap: 0.32, leakHex: '#9c622b', trans: 0.95, transTintHex: '#ffc27a' },
   acid_rain: { wrap: 0.34, leakHex: '#6a7d72', trans: 0.72, transTintHex: '#c4dfd4' },
   thunderstorm: { wrap: 0.38, leakHex: '#5a6c8c', trans: 0.58, transTintHex: '#9eb9df' },
@@ -303,10 +303,10 @@ export class CardstockMaterialLibrary {
   private readonly sharedCameraPosUniform = { value: new THREE.Vector3(0, 10, 10) };
   private readonly sharedCoreColorUniform = { value: new THREE.Color(PAPER_PALETTE.ivory) };
   private readonly sharedKeyDirUniform = { value: new THREE.Vector3(-10.5, 11.2, 6.2).normalize() };
-  private readonly sharedPaperWrap = { value: 0.34 };
-  private readonly sharedPaperLeak = { value: new THREE.Color('#b8763e') };
-  private readonly sharedPaperTrans = { value: 1.35 };
-  private readonly sharedPaperTransTint = { value: new THREE.Color('#ffb070') };
+  private readonly sharedPaperWrap = { value: 0.28 };
+  private readonly sharedPaperLeak = { value: new THREE.Color('#cf9e6e') };
+  private readonly sharedPaperTrans = { value: 1.25 };
+  private readonly sharedPaperTransTint = { value: new THREE.Color('#ffd49e') };
   private readonly moodScratchColor = new THREE.Color();
   private defaultFogImmune = false;
   private defaultReadyPulse = false;
@@ -640,29 +640,27 @@ vec3 cardGrainSample = cardGXZ * cardTriBlendC.y + cardGXY * cardTriBlendC.z + c
 float cardEdgeGrad = length( fwidth( cardWNormC ) );
 float cardCamDist = distance( uCardCameraPos, vCardWorldPos );
 float cardGrainFade = 1.0 - 0.45 * smoothstep( 8.0, 20.0, cardCamDist );
-diffuseColor.rgb *= mix( 1.0, mix( 0.915, 1.055, cardGrainSample.b ) * mix( 0.96, 1.03, cardGrainSample.g ), cardGrainFade );
+diffuseColor.rgb *= mix( 1.0, mix( 0.965, 1.03, cardGrainSample.b ) * mix( 0.98, 1.02, cardGrainSample.g ), cardGrainFade );
 float cardNearFade = 1.0 - smoothstep( 5.5, 16.5, cardCamDist );
 float cardKeyFace = dot( cardWNormC, normalize( uCardKeyDir ) );
 float cardLitGate = smoothstep( 0.08, 0.35, cardKeyFace );
 float cardCoreMask = smoothstep( 0.08, 0.42, cardEdgeGrad ) * uCardEdgeStrength * cardNearFade;
-diffuseColor.rgb = mix( diffuseColor.rgb, uCardCoreColor, clamp( cardCoreMask * cardLitGate * 0.22, 0.0, 0.22 ) );
-float cardShadowCrease = cardCoreMask * smoothstep( 0.08, -0.35, cardKeyFace );
-diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.78, 0.68, 0.56 ), clamp( cardShadowCrease * 0.45, 0.0, 0.32 ) );${fogColorBlock}`
+diffuseColor.rgb = mix( diffuseColor.rgb, uCardCoreColor, clamp( cardCoreMask * mix( 0.10, 0.38, cardLitGate ), 0.0, 0.38 ) );${fogColorBlock}`
         )
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-// Lettier True Sobel Triplanar Normal Mapping（零像素阶梯闪烁）
+// Lettier True Sobel Triplanar Normal Mapping（温和细棉纸压纹，避免粗糙噪点感）
 vec3 cardN1 = texture2D( uCardNormalTex, vCardWorldPos.xz * uCardGrainScale ).xyz * 2.0 - 1.0;
 vec3 cardN2 = texture2D( uCardNormalTex, vCardWorldPos.xy * uCardGrainScale ).xyz * 2.0 - 1.0;
 vec3 cardN3 = texture2D( uCardNormalTex, vCardWorldPos.zy * uCardGrainScale ).xyz * 2.0 - 1.0;
 vec3 cardMacroXZ = texture2D( uCardNormalTex, vCardWorldPos.xz * ( uCardGrainScale * 0.34 ) ).xyz * 2.0 - 1.0;
 vec2 cardTriSlope = cardN1.xy * cardTriBlendC.y + cardN2.xy * cardTriBlendC.z + cardN3.xy * cardTriBlendC.x;
-cardTriSlope += cardMacroXZ.xy * ( 0.36 * cardTriBlendC.y );
-vec3 cardPerturbW = normalize( cardWNormC + vec3( cardTriSlope.x, ( cardTriSlope.x + cardTriSlope.y ) * 0.28, cardTriSlope.y ) * 0.86 );
+cardTriSlope += cardMacroXZ.xy * ( 0.24 * cardTriBlendC.y );
+vec3 cardPerturbW = normalize( cardWNormC + vec3( cardTriSlope.x, ( cardTriSlope.x + cardTriSlope.y ) * 0.22, cardTriSlope.y ) * 0.34 );
 float cardFaceSign = gl_FrontFacing ? 1.0 : -1.0;
 vec3 cardPerturbV = normalize( ( viewMatrix * vec4( cardPerturbW * cardFaceSign, 0.0 ) ).xyz );
-normal = normalize( mix( normal, cardPerturbV, 0.88 ) );`
+normal = normalize( mix( normal, cardPerturbV, 0.48 ) );`
         )
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${readyLightBoost}`);
     };

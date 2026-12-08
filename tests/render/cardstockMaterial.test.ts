@@ -167,9 +167,9 @@ describe('CardstockMaterial', () => {
     expect(mockPulseShader.fragmentShader).not.toContain('cardRimTerm');
     expect(mockPulseShader.fragmentShader).not.toContain('uCardRimStrength');
     expect(mockPulseShader.fragmentShader).not.toContain('roughnessFactor');
-    expect(mockPulseShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.34, 4);
-    expect((mockPulseShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).toBe('b8763e');
-    expect((mockPulseShader.uniforms.uPaperTransTint?.value as THREE.Color).getHexString()).toBe('ffb070');
+    expect(mockPulseShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.28, 4);
+    expect((mockPulseShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).toBe('cf9e6e');
+    expect((mockPulseShader.uniforms.uPaperTransTint?.value as THREE.Color).getHexString()).toBe('ffd49e');
 
     // Optional map, translucency, flatShading, toneJitter, key direction & weather mood
     const printData = new Uint8Array([220, 200, 180, 255, 190, 170, 150, 255, 200, 180, 160, 255, 210, 190, 170, 255]);
@@ -196,10 +196,10 @@ describe('CardstockMaterial', () => {
     expect(keyDir.z).toBeGreaterThan(0);
 
     lib.updateWeatherMood('thunderstorm', 1);
-    expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeGreaterThan(0.34);
-    expect((mockCanopyShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).not.toBe('b8763e');
+    expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeGreaterThan(0.28);
+    expect((mockCanopyShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).not.toBe('cf9e6e');
     lib.updateWeatherMood('clear', 1);
-    expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.34, 4);
+    expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.28, 4);
 
     lib.updateFogMask(4, 3, [{ x: 2, y: 1 }]);
 

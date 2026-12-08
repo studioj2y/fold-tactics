@@ -179,7 +179,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 3x 近距微距特写 A：重坦/轻坦/步兵 + 3mm倒角砖缝 + 和纸移动片 + 3D路径箭
     await page.goto('/?view=diorama&zoom=3&panx=-1.65&panz=1.15');
-    await waitForFrames(page, 8, 30000);
+    await waitForFrames(page, 8);
     const tanksBuf = await page.screenshot({
       path: path.join(SCREENSHOT_DIR, 'g2_hex_macro_3x_tanks.png')
     });

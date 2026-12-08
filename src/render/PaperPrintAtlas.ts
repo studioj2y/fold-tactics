@@ -53,16 +53,16 @@ const MOTIF_SEEDS: Record<PaperPrintMotif, number> = {
 };
 
 const DEFAULT_PALETTE: MotifPalette = {
-  // Warm ivory base (~242, 238, 229 sRGB) so multiplying with material.color keeps faction/terrain hues pure
-  base: [0.948, 0.933, 0.898],
-  fillLight: [0.895, 0.878, 0.842],
-  fillDark: [0.765, 0.742, 0.698],
-  // Warm umber under-shadow (~155, 137, 118 sRGB)
-  shadow: [0.608, 0.538, 0.464],
-  // Lit upper cut lip (~252, 249, 242 sRGB)
-  lip: [0.988, 0.978, 0.949],
-  // Printed dark warm espresso ink mark (~130, 114, 98 sRGB)
-  ink: [0.510, 0.448, 0.386]
+  // Clean bright cotton ivory base so multiplying with material.color keeps faction/terrain hues luminous
+  base: [0.978, 0.975, 0.966],
+  fillLight: [0.984, 0.980, 0.970],
+  fillDark: [0.922, 0.916, 0.902],
+  // Soft warm pale recess shadow
+  shadow: [0.825, 0.805, 0.778],
+  // Crisp bright upper-left cut lip
+  lip: [0.998, 0.995, 0.985],
+  // Subtle clean drafting ink line (never muddy sepia)
+  ink: [0.760, 0.735, 0.700]
 };
 
 function mulberry32(seed: number): () => number {
@@ -266,9 +266,9 @@ function compositeEmbossedSdf(
   const lipDx = 1.15;
   const lipDy = 1.35;
   const shadowRadius = opts.shadowRadius ?? 2.3;
-  const shadowAlpha = opts.shadowAlpha ?? 0.62;
+  const shadowAlpha = opts.shadowAlpha ?? 0.36;
   const fillAlpha = opts.fillAlpha ?? 0.90;
-  const lipAlpha = opts.lipAlpha ?? 0.88;
+  const lipAlpha = opts.lipAlpha ?? 0.86;
   const inkAlpha = opts.inkAlpha ?? 0.0;
 
   for (let y = 0; y < size; y++) {
@@ -320,13 +320,13 @@ function applyPaperFibers(canvas: PaperCanvas, seed: number, strength = 1.0): vo
       const micro = periodicNoise(x, y, size, 32, seed + 73);
       const mod =
         1.0 +
-        ((cloud - 0.5) * 0.036 + (tooth - 0.5) * 0.038 + (micro - 0.5) * 0.022) * strength;
-      canvas.mulAt(idx, mod, mod * (1 - 0.002 * strength), mod * (1 - 0.006 * strength));
+        ((cloud - 0.5) * 0.015 + (tooth - 0.5) * 0.016 + (micro - 0.5) * 0.010) * strength;
+      canvas.mulAt(idx, mod, mod * (1 - 0.001 * strength), mod * (1 - 0.003 * strength));
     }
   }
 
   const rng = mulberry32(seed + 509);
-  const strandCount = Math.round(34 * strength);
+  const strandCount = Math.round(14 * strength);
   for (let i = 0; i < strandCount; i++) {
     const cx = rng() * size;
     const cy = rng() * size;
@@ -351,25 +351,25 @@ function applyPaperFibers(canvas: PaperCanvas, seed: number, strength = 1.0): vo
         if (w <= 0.01) continue;
         const idx = py * size + px;
         if (isDark) {
-          canvas.mixAt(idx, [0.64, 0.56, 0.47], w * 0.24);
+          canvas.mixAt(idx, [0.86, 0.83, 0.78], w * 0.07);
         } else {
-          canvas.mixAt(idx, [0.992, 0.986, 0.968], w * 0.28);
+          canvas.mixAt(idx, [0.996, 0.992, 0.980], w * 0.08);
         }
       }
     }
   }
 
-  // Subtle pulp shive flecks
-  const speckCount = Math.round(48 * strength);
+  // Subtle pale cotton flecks (zero dark dirt specks)
+  const speckCount = Math.round(12 * strength);
   for (let i = 0; i < speckCount; i++) {
     const px = Math.floor(rng() * size);
     const py = Math.floor(rng() * size);
     const idx = py * size + px;
-    const dark = rng() < 0.58;
-    if (dark) {
-      canvas.mixAt(idx, [0.62, 0.54, 0.45], 0.22 + rng() * 0.16);
+    const softWarm = rng() < 0.45;
+    if (softWarm) {
+      canvas.mixAt(idx, [0.915, 0.902, 0.878], 0.12 + rng() * 0.08);
     } else {
-      canvas.mixAt(idx, [0.992, 0.986, 0.968], 0.30);
+      canvas.mixAt(idx, [0.996, 0.992, 0.980], 0.18);
     }
   }
 }
@@ -404,17 +404,17 @@ function rasterizePlainMeadow(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.938, 0.928, 0.888],
-    fillDark: [0.892, 0.884, 0.842],
-    shadow: [0.765, 0.728, 0.668],
-    lip: [0.988, 0.980, 0.952],
-    fillAlpha: 0.65,
-    shadowAlpha: 0.32,
-    lipAlpha: 0.55,
+    fillLight: [0.990, 0.986, 0.972],
+    fillDark: [0.942, 0.938, 0.916],
+    shadow: [0.855, 0.842, 0.816],
+    lip: [0.998, 0.996, 0.988],
+    fillAlpha: 0.52,
+    shadowAlpha: 0.28,
+    lipAlpha: 0.78,
     toneField
   });
 
-  // Organic watercolor paper wash & scattered botanical micro-flecks (no repetitive stamped grid)
+  // Gentle ivory-pale watercolor paper wash (serene & bright, zero dark blotches)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const washA = periodicNoise(x, y, size, 3, seed + 101);
@@ -423,14 +423,14 @@ function rasterizePlainMeadow(canvas: PaperCanvas, seed: number): void {
       const mottling = washA * 0.52 + washB * 0.32 + washC * 0.16;
       const idx = y * size + x;
       if (mottling > 0.52) {
-        canvas.mixAt(idx, [0.978, 0.968, 0.922], (mottling - 0.52) * 0.45);
+        canvas.mixAt(idx, [0.988, 0.984, 0.958], (mottling - 0.52) * 0.32);
       } else {
-        canvas.mixAt(idx, [0.768, 0.754, 0.692], (0.52 - mottling) * 0.46);
+        canvas.mixAt(idx, [0.915, 0.910, 0.875], (0.52 - mottling) * 0.28);
       }
     }
   }
 
-  // Scattered random-orientation botanical wisps & tiny gouache flecks (embossed SDF with subtle lip)
+  // Delicate pale cotton wisps & soft cream flecks (embossed SDF with crisp lip)
   distField.fill(64);
   toneField.fill(0.5);
   const dotField = new Float32Array(size * size);
@@ -463,15 +463,15 @@ function rasterizePlainMeadow(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.875, 0.865, 0.812],
-    fillDark: [0.742, 0.728, 0.672],
-    shadow: [0.625, 0.562, 0.488],
-    lip: [0.990, 0.982, 0.955],
+    fillLight: [0.980, 0.976, 0.958],
+    fillDark: [0.916, 0.910, 0.886],
+    shadow: [0.830, 0.818, 0.790],
+    lip: [0.998, 0.996, 0.988],
     ink: DEFAULT_PALETTE.ink,
-    fillAlpha: 0.76,
-    shadowAlpha: 0.48,
-    lipAlpha: 0.72,
-    inkAlpha: 0.12,
+    fillAlpha: 0.72,
+    shadowAlpha: 0.32,
+    lipAlpha: 0.84,
+    inkAlpha: 0.05,
     toneField
   });
 
@@ -491,13 +491,13 @@ function rasterizePlainMeadow(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, dotField, {
-    fillLight: [0.982, 0.970, 0.925],
-    fillDark: [0.935, 0.916, 0.868],
-    shadow: [0.64, 0.58, 0.51],
-    lip: [0.994, 0.988, 0.968],
-    fillAlpha: 0.84,
-    shadowAlpha: 0.45,
-    lipAlpha: 0.68
+    fillLight: [0.995, 0.990, 0.975],
+    fillDark: [0.944, 0.938, 0.916],
+    shadow: [0.842, 0.830, 0.802],
+    lip: [1.0, 0.997, 0.988],
+    fillAlpha: 0.78,
+    shadowAlpha: 0.30,
+    lipAlpha: 0.82
   });
 }
 
@@ -557,15 +557,15 @@ function rasterizeForestBoughs(canvas: PaperCanvas, seed: number): void {
     }
 
     compositeEmbossedSdf(canvas, distField, {
-      fillLight: [0.892, 0.884, 0.836],
-      fillDark: [0.735, 0.728, 0.672],
-      shadow: [0.585, 0.520, 0.448],
-      lip: [0.988, 0.980, 0.952],
+      fillLight: [0.980, 0.978, 0.966],
+      fillDark: [0.916, 0.914, 0.896],
+      shadow: [0.812, 0.800, 0.776],
+      lip: [0.998, 0.996, 0.988],
       ink: DEFAULT_PALETTE.ink,
-      fillAlpha: 0.90,
-      shadowAlpha: 0.64,
-      lipAlpha: 0.90,
-      inkAlpha: 0.16,
+      fillAlpha: 0.88,
+      shadowAlpha: 0.38,
+      lipAlpha: 0.88,
+      inkAlpha: 0.08,
       toneField
     });
   }
@@ -587,7 +587,7 @@ function rasterizeForestBoughs(canvas: PaperCanvas, seed: number): void {
         const seg = sdSegment(wrapDelta(px, cx, size), wrapDelta(py, cy, size), 0, 0, dx, dy);
         const w = smoothstep(1.1, 0.1, seg.dist);
         if (w > 0.02) {
-          canvas.mixAt(py * size + px, [0.985, 0.976, 0.945], w * 0.36);
+          canvas.mixAt(py * size + px, [0.996, 0.994, 0.984], w * 0.32);
         }
       }
     }
@@ -631,15 +631,15 @@ function rasterizeMountainStrata(canvas: PaperCanvas, seed: number): void {
     }
 
     compositeEmbossedSdf(canvas, distField, {
-      fillLight: [0.922, 0.908, 0.875],
-      fillDark: [0.768, 0.742, 0.702],
-      shadow: [0.590, 0.522, 0.454],
-      lip: [0.990, 0.982, 0.955],
+      fillLight: [0.982, 0.978, 0.968],
+      fillDark: [0.914, 0.908, 0.894],
+      shadow: [0.808, 0.795, 0.774],
+      lip: [0.998, 0.996, 0.988],
       ink: DEFAULT_PALETTE.ink,
       fillAlpha: 0.86,
-      shadowAlpha: 0.62,
-      lipAlpha: 0.92,
-      inkAlpha: 0.14,
+      shadowAlpha: 0.38,
+      lipAlpha: 0.90,
+      inkAlpha: 0.08,
       toneField
     });
   }
@@ -661,7 +661,7 @@ function rasterizeMountainStrata(canvas: PaperCanvas, seed: number): void {
         const seg = sdSegment(wrapDelta(px, cx, size), wrapDelta(py, cy, size), -dx * 0.5, -dy * 0.5, dx * 0.5, dy * 0.5);
         const w = smoothstep(1.15, 0.1, seg.dist);
         if (w > 0.02) {
-          canvas.mixAt(py * size + px, [0.58, 0.52, 0.46], w * 0.42);
+          canvas.mixAt(py * size + px, [0.840, 0.828, 0.808], w * 0.30);
         }
       }
     }
@@ -709,15 +709,15 @@ function rasterizeRoofShingles(canvas: PaperCanvas, seed: number): void {
     }
 
     compositeEmbossedSdf(canvas, distField, {
-      fillLight: [0.928, 0.912, 0.875],
-      fillDark: [0.762, 0.735, 0.692],
-      shadow: [0.565, 0.495, 0.428],
-      lip: [0.992, 0.984, 0.958],
+      fillLight: [0.984, 0.978, 0.966],
+      fillDark: [0.912, 0.905, 0.890],
+      shadow: [0.800, 0.785, 0.764],
+      lip: [0.998, 0.995, 0.986],
       ink: DEFAULT_PALETTE.ink,
-      fillAlpha: 0.92,
-      shadowAlpha: 0.72,
-      lipAlpha: 0.92,
-      inkAlpha: 0.18,
+      fillAlpha: 0.90,
+      shadowAlpha: 0.40,
+      lipAlpha: 0.88,
+      inkAlpha: 0.09,
       toneField
     });
   }
@@ -730,9 +730,9 @@ function rasterizeWallFacade(canvas: PaperCanvas, seed: number): void {
   const rowH = size / rows;
   const colW = size / cols;
 
-  // Warm recessed mortar wash
+  // Subtle pale recessed mortar wash
   for (let i = 0; i < size * size; i++) {
-    canvas.mixAt(i, [0.73, 0.68, 0.61], 0.55);
+    canvas.mixAt(i, [0.895, 0.885, 0.868], 0.42);
   }
 
   const distField = new Float32Array(size * size);
@@ -767,15 +767,15 @@ function rasterizeWallFacade(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.955, 0.942, 0.908],
-    fillDark: [0.835, 0.812, 0.770],
-    shadow: [0.600, 0.535, 0.468],
-    lip: [0.992, 0.985, 0.960],
+    fillLight: [0.988, 0.984, 0.974],
+    fillDark: [0.928, 0.922, 0.908],
+    shadow: [0.820, 0.806, 0.784],
+    lip: [0.998, 0.996, 0.988],
     ink: DEFAULT_PALETTE.ink,
-    fillAlpha: 0.94,
-    shadowAlpha: 0.65,
-    lipAlpha: 0.92,
-    inkAlpha: 0.14,
+    fillAlpha: 0.92,
+    shadowAlpha: 0.38,
+    lipAlpha: 0.88,
+    inkAlpha: 0.07,
     toneField
   });
 
@@ -787,7 +787,7 @@ function rasterizeWallFacade(canvas: PaperCanvas, seed: number): void {
     const len = 3 + Math.floor(rng() * 5);
     for (let k = 0; k < len; k++) {
       const idx = wrapInt(py, size) * size + wrapInt(px + k, size);
-      canvas.mixAt(idx, [0.64, 0.58, 0.51], 0.34);
+      canvas.mixAt(idx, [0.855, 0.845, 0.825], 0.26);
     }
   }
 }
@@ -799,9 +799,9 @@ function rasterizeFactoryPlate(canvas: PaperCanvas, seed: number): void {
   const rowH = size / rows;
   const colW = size / cols;
 
-  // Dark seam base
+  // Soft recessed seam base
   for (let i = 0; i < size * size; i++) {
-    canvas.mixAt(i, [0.64, 0.58, 0.51], 0.62);
+    canvas.mixAt(i, [0.868, 0.858, 0.840], 0.45);
   }
 
   const distField = new Float32Array(size * size);
@@ -849,19 +849,19 @@ function rasterizeFactoryPlate(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.945, 0.935, 0.908],
-    fillDark: [0.815, 0.802, 0.772],
-    shadow: [0.580, 0.515, 0.450],
-    lip: [0.992, 0.985, 0.962],
+    fillLight: [0.986, 0.982, 0.974],
+    fillDark: [0.922, 0.916, 0.904],
+    shadow: [0.808, 0.794, 0.774],
+    lip: [0.998, 0.996, 0.988],
     ink: DEFAULT_PALETTE.ink,
-    fillAlpha: 0.92,
-    shadowAlpha: 0.68,
-    lipAlpha: 0.90,
-    inkAlpha: 0.18,
+    fillAlpha: 0.90,
+    shadowAlpha: 0.38,
+    lipAlpha: 0.88,
+    inkAlpha: 0.09,
     toneField
   });
 
-  // Domed rivets with lit top highlight and umber shadow
+  // Domed rivets with lit top highlight and soft pale shadow
   const rivetField = new Float32Array(size * size);
   rivetField.fill(64);
   for (const rv of rivetCenters) {
@@ -876,14 +876,14 @@ function rasterizeFactoryPlate(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, rivetField, {
-    fillLight: [0.955, 0.945, 0.920],
-    fillDark: [0.835, 0.822, 0.790],
-    shadow: [0.545, 0.480, 0.415],
-    lip: [0.994, 0.988, 0.968],
-    fillAlpha: 0.94,
-    shadowAlpha: 0.78,
+    fillLight: [0.992, 0.988, 0.980],
+    fillDark: [0.930, 0.924, 0.912],
+    shadow: [0.795, 0.782, 0.762],
+    lip: [1.0, 0.998, 0.990],
+    fillAlpha: 0.92,
+    shadowAlpha: 0.42,
     shadowRadius: 1.9,
-    lipAlpha: 0.95
+    lipAlpha: 0.90
   });
 }
 
@@ -894,7 +894,7 @@ function rasterizeArmorPlate(canvas: PaperCanvas, seed: number): void {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const brush = periodicNoise(x, y, size, 5, seed + 19, 19);
-      canvas.mulAt(y * size + x, 0.96 + brush * 0.05, 0.96 + brush * 0.05, 0.95 + brush * 0.05);
+      canvas.mulAt(y * size + x, 0.978 + brush * 0.022, 0.978 + brush * 0.022, 0.974 + brush * 0.022);
     }
   }
 
@@ -927,15 +927,15 @@ function rasterizeArmorPlate(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.958, 0.948, 0.924],
-    fillDark: [0.850, 0.836, 0.808],
-    shadow: [0.605, 0.542, 0.478],
-    lip: [0.992, 0.986, 0.965],
+    fillLight: [0.988, 0.984, 0.976],
+    fillDark: [0.932, 0.926, 0.915],
+    shadow: [0.818, 0.806, 0.786],
+    lip: [0.998, 0.996, 0.988],
     ink: DEFAULT_PALETTE.ink,
     fillAlpha: 0.88,
-    shadowAlpha: 0.62,
-    lipAlpha: 0.90,
-    inkAlpha: 0.14,
+    shadowAlpha: 0.36,
+    lipAlpha: 0.88,
+    inkAlpha: 0.07,
     toneField
   });
 
@@ -960,13 +960,13 @@ function rasterizeArmorPlate(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, rivetField, {
-    fillLight: [0.965, 0.955, 0.930],
-    fillDark: [0.840, 0.825, 0.795],
-    shadow: [0.560, 0.495, 0.430],
-    lip: [0.994, 0.988, 0.968],
+    fillLight: [0.992, 0.988, 0.980],
+    fillDark: [0.930, 0.924, 0.912],
+    shadow: [0.802, 0.788, 0.768],
+    lip: [1.0, 0.998, 0.990],
     fillAlpha: 0.92,
-    shadowAlpha: 0.72,
-    lipAlpha: 0.92
+    shadowAlpha: 0.40,
+    lipAlpha: 0.90
   });
 }
 
@@ -980,8 +980,8 @@ function rasterizeInfantryCard(canvas: PaperCanvas, seed: number): void {
       const weft = Math.sin(((x - y) / size) * Math.PI * 32) * 0.5 + 0.5;
       const twill = warp * 0.55 + weft * 0.45;
       const idx = y * size + x;
-      const k = 0.935 + twill * 0.065;
-      canvas.mulAt(idx, k, k, k * 0.996);
+      const k = 0.968 + twill * 0.032;
+      canvas.mulAt(idx, k, k, k * 0.998);
     }
   }
 
@@ -1010,13 +1010,13 @@ function rasterizeInfantryCard(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.952, 0.942, 0.912],
-    fillDark: [0.852, 0.836, 0.802],
-    shadow: [0.618, 0.556, 0.492],
-    lip: [0.992, 0.985, 0.960],
+    fillLight: [0.988, 0.984, 0.974],
+    fillDark: [0.935, 0.928, 0.914],
+    shadow: [0.825, 0.812, 0.790],
+    lip: [0.998, 0.996, 0.988],
     fillAlpha: 0.84,
-    shadowAlpha: 0.55,
-    lipAlpha: 0.88,
+    shadowAlpha: 0.34,
+    lipAlpha: 0.86,
     toneField
   });
 
@@ -1038,13 +1038,13 @@ function rasterizeInfantryCard(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, stitchField, {
-    fillLight: [0.988, 0.978, 0.948],
-    fillDark: [0.945, 0.930, 0.892],
-    shadow: [0.60, 0.535, 0.47],
-    lip: [0.995, 0.990, 0.972],
-    fillAlpha: 0.90,
-    shadowAlpha: 0.52,
-    lipAlpha: 0.72
+    fillLight: [0.996, 0.993, 0.982],
+    fillDark: [0.960, 0.954, 0.938],
+    shadow: [0.830, 0.818, 0.796],
+    lip: [1.0, 0.998, 0.990],
+    fillAlpha: 0.88,
+    shadowAlpha: 0.32,
+    lipAlpha: 0.78
   });
 
   // Two uniform button discs
@@ -1062,13 +1062,13 @@ function rasterizeInfantryCard(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, btnField, {
-    fillLight: [0.915, 0.895, 0.845],
-    fillDark: [0.775, 0.748, 0.695],
-    shadow: [0.555, 0.490, 0.425],
-    lip: [0.992, 0.985, 0.960],
-    fillAlpha: 0.92,
-    shadowAlpha: 0.70,
-    lipAlpha: 0.92
+    fillLight: [0.968, 0.962, 0.946],
+    fillDark: [0.906, 0.898, 0.880],
+    shadow: [0.798, 0.784, 0.764],
+    lip: [0.998, 0.996, 0.988],
+    fillAlpha: 0.90,
+    shadowAlpha: 0.38,
+    lipAlpha: 0.88
   });
 
   // Keep seed deterministically consumed for any future variations
@@ -1078,9 +1078,9 @@ function rasterizeInfantryCard(canvas: PaperCanvas, seed: number): void {
 function rasterizeRoadCobble(canvas: PaperCanvas, seed: number): void {
   const size = canvas.size;
 
-  // Warm packed dirt mortar under cobbles
+  // Soft pale recessed mortar under cobbles
   for (let i = 0; i < size * size; i++) {
-    canvas.mixAt(i, [0.735, 0.680, 0.608], 0.52);
+    canvas.mixAt(i, [0.890, 0.878, 0.858], 0.42);
   }
 
   // Periodic jittered Voronoi cobblestones
@@ -1140,15 +1140,15 @@ function rasterizeRoadCobble(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.945, 0.930, 0.892],
-    fillDark: [0.800, 0.775, 0.728],
-    shadow: [0.585, 0.518, 0.450],
-    lip: [0.992, 0.984, 0.958],
+    fillLight: [0.986, 0.980, 0.968],
+    fillDark: [0.922, 0.914, 0.898],
+    shadow: [0.812, 0.798, 0.776],
+    lip: [0.998, 0.995, 0.986],
     ink: DEFAULT_PALETTE.ink,
-    fillAlpha: 0.92,
-    shadowAlpha: 0.66,
-    lipAlpha: 0.92,
-    inkAlpha: 0.14,
+    fillAlpha: 0.90,
+    shadowAlpha: 0.38,
+    lipAlpha: 0.88,
+    inkAlpha: 0.07,
     toneField
   });
 
@@ -1159,7 +1159,7 @@ function rasterizeRoadCobble(canvas: PaperCanvas, seed: number): void {
       const rut2 = Math.exp(-Math.pow(wrapDelta(x, size * 0.72, size) / 7.5, 2));
       const rut = Math.max(rut1, rut2);
       if (rut > 0.05) {
-        canvas.mixAt(y * size + x, [0.76, 0.70, 0.62], rut * 0.16);
+        canvas.mixAt(y * size + x, [0.895, 0.882, 0.862], rut * 0.10);
       }
     }
   }
@@ -1199,15 +1199,15 @@ function rasterizeMudMarsh(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.875, 0.852, 0.808],
-    fillDark: [0.742, 0.712, 0.658],
-    shadow: [0.585, 0.518, 0.448],
-    lip: [0.985, 0.974, 0.942],
+    fillLight: [0.968, 0.962, 0.946],
+    fillDark: [0.904, 0.896, 0.876],
+    shadow: [0.810, 0.796, 0.772],
+    lip: [0.996, 0.992, 0.982],
     ink: DEFAULT_PALETTE.ink,
-    fillAlpha: 0.88,
-    shadowAlpha: 0.58,
-    lipAlpha: 0.82,
-    inkAlpha: 0.16,
+    fillAlpha: 0.84,
+    shadowAlpha: 0.34,
+    lipAlpha: 0.80,
+    inkAlpha: 0.07,
     toneField
   });
 
@@ -1250,13 +1250,13 @@ function rasterizeMudMarsh(canvas: PaperCanvas, seed: number): void {
   }
 
   compositeEmbossedSdf(canvas, reedField, {
-    fillLight: [0.825, 0.805, 0.745],
-    fillDark: [0.680, 0.652, 0.590],
-    shadow: [0.545, 0.482, 0.415],
-    lip: [0.988, 0.980, 0.952],
-    fillAlpha: 0.92,
-    shadowAlpha: 0.64,
-    lipAlpha: 0.86,
+    fillLight: [0.965, 0.958, 0.938],
+    fillDark: [0.900, 0.892, 0.870],
+    shadow: [0.798, 0.784, 0.760],
+    lip: [0.996, 0.993, 0.984],
+    fillAlpha: 0.88,
+    shadowAlpha: 0.36,
+    lipAlpha: 0.84,
     toneField: reedTone
   });
 }

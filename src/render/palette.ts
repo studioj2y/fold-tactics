@@ -114,10 +114,10 @@ export const PAPER_RGBA = {
 } as const;
 
 export const PAPER_LIGHTING = {
-  keyHex: 0xfff3dc,
-  hemiSkyHex: 0xfff8ec,
-  hemiGroundHex: 0xd9c2a3,
-  fillHex: 0xfbead2
+  keyHex: 0xfff5e4,
+  hemiSkyHex: 0xfffaf0,
+  hemiGroundHex: 0xdcc7a8,
+  fillHex: 0xf6ecdc
 } as const;
 
 export interface PaperWeatherMood {
@@ -135,58 +135,58 @@ export interface PaperWeatherMood {
  */
 export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
   clear: {
-    keyHex: 0xfff0d4,
-    keyIntensity: 1.46,
-    fillHex: 0xf7e3c6,
-    fillIntensity: 0.28,
-    hemiSkyHex: 0xfff5e4,
-    hemiGroundHex: 0xc9a980,
-    hemiIntensity: 0.56
+    keyHex: 0xfff5e4,
+    keyIntensity: 2.35,
+    fillHex: 0xf6ecdc,
+    fillIntensity: 0.58,
+    hemiSkyHex: 0xfffaf0,
+    hemiGroundHex: 0xdcc7a8,
+    hemiIntensity: 0.62
   },
   acid_rain: {
     keyHex: 0xd9e8e2,
-    keyIntensity: 1.18,
-    fillHex: 0x769c97,
-    fillIntensity: 0.28,
-    hemiSkyHex: 0xdceee9,
-    hemiGroundHex: 0x8ea9a4,
-    hemiIntensity: 0.56
+    keyIntensity: 1.78,
+    fillHex: 0x89afa9,
+    fillIntensity: 0.52,
+    hemiSkyHex: 0xe6f4ef,
+    hemiGroundHex: 0x9db7b2,
+    hemiIntensity: 0.72
   },
   thunderstorm: {
-    keyHex: 0xc2d4ef,
-    keyIntensity: 1.06,
-    fillHex: 0x627ea8,
-    fillIntensity: 0.34,
-    hemiSkyHex: 0xa4bce0,
-    hemiGroundHex: 0x6a7d99,
-    hemiIntensity: 0.58
+    keyHex: 0xc8daf4,
+    keyIntensity: 1.62,
+    fillHex: 0x7692bc,
+    fillIntensity: 0.58,
+    hemiSkyHex: 0xb6ccf0,
+    hemiGroundHex: 0x7c8fa9,
+    hemiIntensity: 0.74
   },
   smog: {
-    keyHex: 0xecd5bf,
-    keyIntensity: 1.14,
-    fillHex: 0x8a799a,
-    fillIntensity: 0.30,
-    hemiSkyHex: 0xd6c4b8,
-    hemiGroundHex: 0x907e8a,
-    hemiIntensity: 0.55
+    keyHex: 0xf2dcc8,
+    keyIntensity: 1.72,
+    fillHex: 0x9b8aa9,
+    fillIntensity: 0.54,
+    hemiSkyHex: 0xe2d2c6,
+    hemiGroundHex: 0xa08e9a,
+    hemiIntensity: 0.70
   },
   blizzard: {
-    keyHex: 0xf6f0e4,
-    keyIntensity: 1.24,
-    fillHex: 0xa4bbe0,
-    fillIntensity: 0.28,
-    hemiSkyHex: 0xeaf1fb,
-    hemiGroundHex: 0xadb8ca,
-    hemiIntensity: 0.56
+    keyHex: 0xfaf5eb,
+    keyIntensity: 1.88,
+    fillHex: 0xb4cae8,
+    fillIntensity: 0.52,
+    hemiSkyHex: 0xf0f6ff,
+    hemiGroundHex: 0xbdc8d8,
+    hemiIntensity: 0.74
   },
   sandstorm: {
-    keyHex: 0xffd7a4,
-    keyIntensity: 1.26,
-    fillHex: 0xc8a378,
-    fillIntensity: 0.28,
-    hemiSkyHex: 0xf7e4c5,
-    hemiGroundHex: 0xb6956c,
-    hemiIntensity: 0.54
+    keyHex: 0xffe0b5,
+    keyIntensity: 1.92,
+    fillHex: 0xd5b38a,
+    fillIntensity: 0.52,
+    hemiSkyHex: 0xfbe9cd,
+    hemiGroundHex: 0xc5a57d,
+    hemiIntensity: 0.70
   }
 };
 

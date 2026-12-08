@@ -83,15 +83,15 @@ export const MACRO_TABLETOP_SHADER = {
     cocRamp: { value: 1.75 },
     focusY: { value: 0.51 },
     focusHalfBand: { value: 0.30 },
-    maxBlurPx: { value: 7.0 },
-    sharpenStrength: { value: 0.52 },
-    outlineStrength: { value: 0.62 },
-    vignetteStrength: { value: 0.15 },
-    goboStrength: { value: 0.13 },
-    goboTint: { value: 0.06 },
+    maxBlurPx: { value: 6.8 },
+    sharpenStrength: { value: 0.46 },
+    outlineStrength: { value: 0.52 },
+    vignetteStrength: { value: 0.06 },
+    goboStrength: { value: 0.0 },
+    goboTint: { value: 0.03 },
     aoTintColor: { value: new THREE.Color(PAPER_PALETTE.ink) },
     paperCoreColor: { value: new THREE.Color(PAPER_PALETTE.ivory) },
-    aoStrength: { value: 0.64 },
+    aoStrength: { value: 0.38 },
     tiltShiftEnabled: { value: 1.0 }
   },
   vertexShader: /* glsl */ `
@@ -182,10 +182,10 @@ void main() {
     col = mix( col, bokehCol, smoothstep( 0.014, 0.22, coc ) );
   }
 
-  // 3) Warm Espresso (#3A2A1E) GTAO Crevice Occlusion
+  // 3) 干净暖羊皮纸 GTAO 接触阴影
   float ao = texture2D( tGtao, vUv ).r;
   float aoFactor = clamp( mix( 1.0, ao, aoStrength ), 0.0, 1.0 );
-  vec3 warmCrevice = clamp( aoTintColor + vec3( 0.24, 0.16, 0.11 ), vec3( 0.0 ), vec3( 1.0 ) );
+  vec3 warmCrevice = clamp( aoTintColor + vec3( 0.38, 0.28, 0.20 ), vec3( 0.0 ), vec3( 1.0 ) );
   col.rgb *= mix( warmCrevice, vec3( 1.0 ), aoFactor );
 
   // 4) Option B Illustrated Field-Journal Linework + Convex Paper-Core Edge (Lettier G-Buffer)
@@ -212,8 +212,11 @@ void main() {
     float curvature = ( nE.x - nW.x ) + ( nN.y - nS.y );
 
     float focusMask = 1.0 - coc * 0.72;
+    if ( curvature > 0.04 ) {
+      col.rgb = mix( col.rgb, paperCoreColor, clamp( creaseMask * 0.22 * outlineStrength * focusMask, 0.0, 0.22 ) );
+    }
     float tooth = 0.80 + 0.20 * fract( sin( dot( floor( vUv * resolution * 0.85 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-    float inkWeight = silLine * 0.68 + creaseMask * ( curvature <= 0.04 ? 0.40 : 0.14 );
+    float inkWeight = silLine * 0.44 + creaseMask * ( curvature <= 0.04 ? 0.24 : 0.0 );
     float inkAlpha = clamp( inkWeight * outlineStrength * tooth * focusMask, 0.0, 0.76 );
     vec3 penInkColor = clamp( aoTintColor + vec3( 0.032, 0.020, 0.014 ), 0.0, 1.0 );
     col.rgb = mix( col.rgb, col.rgb * 0.22 + penInkColor * 0.78, inkAlpha );

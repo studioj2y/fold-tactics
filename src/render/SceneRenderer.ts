@@ -459,7 +459,7 @@ export class SceneRenderer {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.88;
+    this.renderer.toneMappingExposure = 0.96;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(PAPER_PALETTE.deskOakBase);
@@ -2349,7 +2349,7 @@ export class SceneRenderer {
     this.transitionCamRateOverride = null;
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.88;
+    this.renderer.toneMappingExposure = 0.96;
 
     if (mode !== 'match') {
       this.zoom = 1;

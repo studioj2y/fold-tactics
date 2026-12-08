@@ -179,14 +179,14 @@ describe('PaperPrintAtlas', () => {
       expect(stats.minAlpha, `${motif} minAlpha`).toBe(255);
       expect(stats.maxAlpha, `${motif} maxAlpha`).toBe(255);
 
-      // Keep base sheet bright enough so multiplying against dark faction colors does not muddy hues
-      expect(stats.lumaMean, `${motif} lumaMean`).toBeGreaterThanOrEqual(0.75);
-      expect(stats.lumaMean, `${motif} lumaMean`).toBeLessThanOrEqual(0.96);
+      // Keep base sheet high-key cotton ivory so multiplying against faction/terrain colors keeps hues luminous
+      expect(stats.lumaMean, `${motif} lumaMean`).toBeGreaterThanOrEqual(0.88);
+      expect(stats.lumaMean, `${motif} lumaMean`).toBeLessThanOrEqual(0.99);
 
-      // Non-flat printable texture richness: luma std-dev >= 0.030 + clear edge detail
-      expect(stats.lumaStdDev, `${motif} lumaStdDev`).toBeGreaterThanOrEqual(0.030);
-      expect(stats.meanNeighborDelta, `${motif} meanNeighborDelta`).toBeGreaterThanOrEqual(0.015);
-      expect(stats.p95NeighborDelta, `${motif} p95NeighborDelta`).toBeGreaterThanOrEqual(0.060);
+      // Clean high-key embossed relief detail: luma std-dev >= 0.012 + crisp edge detail
+      expect(stats.lumaStdDev, `${motif} lumaStdDev`).toBeGreaterThanOrEqual(0.012);
+      expect(stats.meanNeighborDelta, `${motif} meanNeighborDelta`).toBeGreaterThanOrEqual(0.005);
+      expect(stats.p95NeighborDelta, `${motif} p95NeighborDelta`).toBeGreaterThanOrEqual(0.020);
 
       // Seamless periodic tile wrap: boundary col/row deltas must never exceed interior sharp edges
       expect(stats.wrapMeanX, `${motif} wrapMeanX`).toBeLessThanOrEqual(
