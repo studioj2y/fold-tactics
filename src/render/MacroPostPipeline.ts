@@ -83,13 +83,15 @@ export const MACRO_TABLETOP_SHADER = {
     cocRamp: { value: 1.75 },
     focusY: { value: 0.51 },
     focusHalfBand: { value: 0.30 },
-    maxBlurPx: { value: 6.8 },
+    maxBlurPx: { value: 8.2 },
     sharpenStrength: { value: 0.52 },
-    outlineStrength: { value: 0.88 },
-    vignetteStrength: { value: 0.11 },
+    outlineStrength: { value: 0.62 },
+    vignetteStrength: { value: 0.15 },
+    goboStrength: { value: 0.13 },
+    goboTint: { value: 0.06 },
     aoTintColor: { value: new THREE.Color(PAPER_PALETTE.ink) },
     paperCoreColor: { value: new THREE.Color(PAPER_PALETTE.ivory) },
-    aoStrength: { value: 0.52 },
+    aoStrength: { value: 0.64 },
     tiltShiftEnabled: { value: 1.0 }
   },
   vertexShader: /* glsl */ `
@@ -116,6 +118,8 @@ uniform float maxBlurPx;
 uniform float sharpenStrength;
 uniform float outlineStrength;
 uniform float vignetteStrength;
+uniform float goboStrength;
+uniform float goboTint;
 uniform vec3 aoTintColor;
 uniform vec3 paperCoreColor;
 uniform float aoStrength;
@@ -208,19 +212,19 @@ void main() {
     float curvature = ( nE.x - nW.x ) + ( nN.y - nS.y );
 
     float focusMask = 1.0 - coc * 0.72;
-    if ( curvature > 0.04 ) {
-      // 外凸折叠棱线：象牙白 #FBF7F0 纸芯高光
-      col.rgb = mix( col.rgb, paperCoreColor, clamp( creaseMask * 0.36 * outlineStrength * focusMask, 0.0, 0.36 ) );
-    }
-
     float tooth = 0.80 + 0.20 * fract( sin( dot( floor( vUv * resolution * 0.85 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-    float inkWeight = silLine * 0.68 + creaseMask * ( curvature <= 0.04 ? 0.44 : 0.16 );
+    float inkWeight = silLine * 0.68 + creaseMask * ( curvature <= 0.04 ? 0.40 : 0.14 );
     float inkAlpha = clamp( inkWeight * outlineStrength * tooth * focusMask, 0.0, 0.76 );
     vec3 penInkColor = clamp( aoTintColor + vec3( 0.032, 0.020, 0.014 ), 0.0, 1.0 );
     col.rgb = mix( col.rgb, col.rgb * 0.22 + penInkColor * 0.78, inkAlpha );
   }
 
-  // 5) Lettier Subtle Warm LUT Vibrance + Oak Vignette
+  // 5) Studio Gobo Vignetted Pool + Lettier Subtle Warm LUT Vibrance + Oak Vignette
+  vec2 goboDelta = ( vUv - vec2( 0.44, 0.54 ) ) * vec2( 1.0, 0.88 );
+  float goboEdge = smoothstep( 0.16, 0.72, length( goboDelta ) );
+  float goboDir = clamp( ( vUv.x - 0.44 ) * 1.35 - ( vUv.y - 0.54 ) * 0.55, -1.0, 1.0 );
+  col.rgb *= ( 1.0 - goboStrength * goboEdge ) * vec3( 1.0 - goboTint * 0.45 * goboDir, 1.0, 1.0 + goboTint * 0.75 * goboDir );
+
   float luma = dot( col.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
   col.rgb = max( vec3( 0.0 ), mix( vec3( luma ), col.rgb, 1.09 ) );
 

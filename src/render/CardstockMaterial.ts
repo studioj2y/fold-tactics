@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Coord } from '../core/types';
+import type { Coord, WeatherType } from '../core/types';
 import { hashTile } from './BoardPaperComposer';
 import { getBoardWorldBounds } from './hexGeometry';
 import { PAPER_PALETTE } from './palette';
@@ -20,6 +20,9 @@ export interface PaperMaterialOptions {
   readonly rimStrength?: number;
   readonly fogImmune?: boolean;
   readonly readyPulse?: boolean;
+  readonly map?: THREE.Texture | null;
+  readonly translucency?: number;
+  readonly toneJitter?: number;
 }
 
 export interface VertexCreviceAoOptions {
@@ -266,13 +269,36 @@ function createContactAoDataTexture(bucket: CardstockDisposableBucket, size = 64
   return tex;
 }
 
+interface PaperWeatherLightPreset {
+  readonly wrap: number;
+  readonly leakHex: string;
+  readonly trans: number;
+  readonly transTintHex: string;
+}
+
+const PAPER_WEATHER_LIGHT_PRESETS: Record<WeatherType, PaperWeatherLightPreset> = {
+  clear: { wrap: 0.30, leakHex: '#a0602c', trans: 1.0, transTintHex: '#ffb070' },
+  sandstorm: { wrap: 0.32, leakHex: '#9c622b', trans: 0.95, transTintHex: '#ffc27a' },
+  acid_rain: { wrap: 0.34, leakHex: '#6a7d72', trans: 0.72, transTintHex: '#c4dfd4' },
+  thunderstorm: { wrap: 0.38, leakHex: '#5a6c8c', trans: 0.58, transTintHex: '#9eb9df' },
+  smog: { wrap: 0.35, leakHex: '#7a6674', trans: 0.68, transTintHex: '#d4b0a2' },
+  blizzard: { wrap: 0.36, leakHex: '#7f8eab', trans: 0.78, transTintHex: '#d8e6fa' }
+};
+
 export class CardstockMaterialLibrary {
-  private readonly cache = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly cache = new Map<string, THREE.MeshLambertMaterial>();
+  private metalWireMat: THREE.MeshStandardMaterial | null = null;
   private readonly grainTex: THREE.DataTexture;
   private readonly normalTex: THREE.DataTexture;
   private readonly contactAoTex: THREE.DataTexture;
   private readonly sharedCameraPosUniform = { value: new THREE.Vector3(0, 10, 10) };
   private readonly sharedCoreColorUniform = { value: new THREE.Color(PAPER_PALETTE.ivory) };
+  private readonly sharedKeyDirUniform = { value: new THREE.Vector3(-10.5, 11.2, 6.2).normalize() };
+  private readonly sharedPaperWrap = { value: 0.30 };
+  private readonly sharedPaperLeak = { value: new THREE.Color('#a0602c') };
+  private readonly sharedPaperTrans = { value: 1.0 };
+  private readonly sharedPaperTransTint = { value: new THREE.Color('#ffb070') };
+  private readonly moodScratchColor = new THREE.Color();
   private defaultFogImmune = false;
   private defaultReadyPulse = false;
   private readonly sharedReadyPulseUniform = { value: 0 };
@@ -353,45 +379,80 @@ export class CardstockMaterialLibrary {
     this.sharedCameraPosUniform.value.copy(worldPos);
   }
 
+  public updateKeyDirection(dir: THREE.Vector3): void {
+    if (dir.lengthSq() > 1e-6) {
+      this.sharedKeyDirUniform.value.copy(dir).normalize();
+    }
+  }
+
+  public updateWeatherMood(weather: WeatherType, alpha = 1): void {
+    const preset = PAPER_WEATHER_LIGHT_PRESETS[weather];
+    const t = Math.max(0, Math.min(1, alpha));
+    if (t >= 0.999) {
+      this.sharedPaperWrap.value = preset.wrap;
+      this.sharedPaperLeak.value.set(preset.leakHex);
+      this.sharedPaperTrans.value = preset.trans;
+      this.sharedPaperTransTint.value.set(preset.transTintHex);
+      return;
+    }
+    this.sharedPaperWrap.value += (preset.wrap - this.sharedPaperWrap.value) * t;
+    this.moodScratchColor.set(preset.leakHex);
+    this.sharedPaperLeak.value.lerp(this.moodScratchColor, t);
+    this.sharedPaperTrans.value += (preset.trans - this.sharedPaperTrans.value) * t;
+    this.moodScratchColor.set(preset.transTintHex);
+    this.sharedPaperTransTint.value.lerp(this.moodScratchColor, t);
+  }
+
   public paper(
     colorHex: string,
     opts: PaperMaterialOptions = {}
-  ): THREE.MeshStandardMaterial {
+  ): THREE.MeshLambertMaterial {
     const flat = Boolean(opts.flat);
-    const roughness = opts.roughness ?? 0.93;
-    const metalness = opts.metalness ?? 0.0;
     const side = opts.side ?? THREE.FrontSide;
     const edgeStrength = opts.edgeStrength ?? 0.78;
     const grainScale = opts.grainScale ?? 1.45;
-    const rimStrength = opts.rimStrength ?? 0.22;
     const fogImmune = opts.fogImmune ?? this.defaultFogImmune;
     const readyPulse = opts.readyPulse ?? this.defaultReadyPulse;
+    const map = opts.map ?? null;
+    const translucency = Math.max(0, opts.translucency ?? 0);
+    const toneJitter = Math.max(-0.15, Math.min(0.15, opts.toneJitter ?? 0));
 
-    const key = `${colorHex}:${flat ? 1 : 0}:${roughness.toFixed(2)}:${metalness.toFixed(2)}:${side}:${edgeStrength.toFixed(2)}:${grainScale.toFixed(2)}:${rimStrength.toFixed(2)}:${fogImmune ? 1 : 0}:${readyPulse ? 1 : 0}`;
+    const key = `${colorHex}:${flat ? 1 : 0}:${side}:${edgeStrength.toFixed(2)}:${grainScale.toFixed(2)}:${fogImmune ? 1 : 0}:${readyPulse ? 1 : 0}:${map ? map.uuid : 'nomap'}:${translucency.toFixed(2)}:${toneJitter.toFixed(4)}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness,
-      metalness,
-      envMapIntensity: 0.68,
+    const baseColor = new THREE.Color(colorHex);
+    if (toneJitter !== 0) {
+      const k = 1 + toneJitter;
+      baseColor.r = Math.min(1, Math.max(0.01, baseColor.r * k * (1 + (k - 1) * 0.35)));
+      baseColor.g = Math.min(1, Math.max(0.01, baseColor.g * k));
+      baseColor.b = Math.min(1, Math.max(0.01, baseColor.b * k * (1 - (k - 1) * 0.5)));
+    }
+
+    const mat = new THREE.MeshLambertMaterial({
+      color: baseColor,
+      ...(map ? { map } : {}),
       flatShading: flat,
       side,
       vertexColors: true
     });
 
     mat.customProgramCacheKey = () =>
-      `ironstack-cardstock-v5-${fogImmune ? 'imm' : 'fog'}${readyPulse ? '-rdy' : ''}`;
+      `ironstack-cardstock-v5-${fogImmune ? 'imm' : 'fog'}${readyPulse ? '-rdy' : ''}${map ? '-map' : ''}`;
 
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uCardGrainTex = { value: this.grainTex };
       shader.uniforms.uCardNormalTex = { value: this.normalTex };
       shader.uniforms.uCardCameraPos = this.sharedCameraPosUniform;
       shader.uniforms.uCardCoreColor = this.sharedCoreColorUniform;
+      shader.uniforms.uCardKeyDir = this.sharedKeyDirUniform;
       shader.uniforms.uCardEdgeStrength = { value: edgeStrength };
       shader.uniforms.uCardGrainScale = { value: grainScale };
-      shader.uniforms.uCardRimStrength = { value: rimStrength };
+      shader.uniforms.uCardTransScale = { value: translucency };
+      shader.uniforms.uPaperWrap = this.sharedPaperWrap;
+      shader.uniforms.uPaperLeak = this.sharedPaperLeak;
+      shader.uniforms.uPaperTrans = this.sharedPaperTrans;
+      shader.uniforms.uPaperTransTint = this.sharedPaperTransTint;
       if (readyPulse) {
         shader.uniforms.uCardReadyPulse = this.sharedReadyPulseUniform;
       }
@@ -483,6 +544,35 @@ if ( uFogActive > 0.5 ) {
   }
 }`;
 
+      const lambertPaperPars = `
+#define LAMBERT_PAPER
+varying vec3 vViewPosition;
+uniform float uPaperWrap;
+uniform vec3 uPaperLeak;
+uniform float uPaperTrans;
+uniform vec3 uPaperTransTint;
+float gPaperShadow = 1.0;
+float gPaperShadowT = 1.0;
+struct LambertMaterial {
+  vec3 diffuseColor;
+  float specularStrength;
+};
+void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  float nl = dot( geometryNormal, directLight.direction );
+  float front = saturate( ( nl + uPaperWrap ) / ( 1.0 + uPaperWrap ) );
+  vec3 irradiance = front * directLight.color * mix( uPaperLeak, vec3( 1.0 ), gPaperShadow );
+  float back = saturate( ( - nl + 0.1 ) / 1.1 );
+  irradiance += back * ( uPaperTrans * uCardTransScale ) * uPaperTransTint * directLight.color * gPaperShadowT;
+  reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+  gPaperShadow = 1.0;
+  gPaperShadowT = 1.0;
+}
+void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+}
+#define RE_Direct RE_Direct_Lambert
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert`;
+
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
@@ -493,10 +583,12 @@ uniform sampler2D uCardGrainTex;
 uniform sampler2D uCardNormalTex;
 uniform vec3 uCardCameraPos;
 uniform vec3 uCardCoreColor;
+uniform vec3 uCardKeyDir;
 uniform float uCardEdgeStrength;
 uniform float uCardGrainScale;
-uniform float uCardRimStrength;${fogUniformDecls}${readyUniformDecl}`
+uniform float uCardTransScale;${fogUniformDecls}${readyUniformDecl}`
         )
+        .replace('#include <lights_lambert_pars_fragment>', lambertPaperPars)
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -507,19 +599,18 @@ vec3 cardGXZ = texture2D( uCardGrainTex, vCardWorldPos.xz * uCardGrainScale ).rg
 vec3 cardGXY = texture2D( uCardGrainTex, vCardWorldPos.xy * uCardGrainScale ).rgb;
 vec3 cardGYZ = texture2D( uCardGrainTex, vCardWorldPos.zy * uCardGrainScale ).rgb;
 vec3 cardGrainSample = cardGXZ * cardTriBlendC.y + cardGXY * cardTriBlendC.z + cardGYZ * cardTriBlendC.x;
-// 柔和冷压棉纸颗粒调制度 + 距离自适应浅白纸芯切边高光
+// 柔和冷压棉纸颗粒调制度 + 仅主光受光面触发的纸芯切边微亮（上限 0.22）与背光折痕暖棕加深
 float cardEdgeGrad = length( fwidth( cardWNormC ) );
 float cardCamDist = distance( uCardCameraPos, vCardWorldPos );
 float cardGrainFade = 1.0 - 0.45 * smoothstep( 8.0, 20.0, cardCamDist );
 diffuseColor.rgb *= mix( 1.0, mix( 0.915, 1.055, cardGrainSample.b ) * mix( 0.96, 1.03, cardGrainSample.g ), cardGrainFade );
 float cardNearFade = 1.0 - smoothstep( 5.5, 16.5, cardCamDist );
+float cardKeyFace = dot( cardWNormC, normalize( uCardKeyDir ) );
+float cardLitGate = smoothstep( 0.08, 0.35, cardKeyFace );
 float cardCoreMask = smoothstep( 0.08, 0.42, cardEdgeGrad ) * uCardEdgeStrength * cardNearFade;
-diffuseColor.rgb = mix( diffuseColor.rgb, uCardCoreColor, clamp( cardCoreMask * 0.54, 0.0, 0.54 ) );${fogColorBlock}`
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-roughnessFactor = clamp( roughnessFactor + ( cardGrainSample.g - 0.5 ) * 0.22, 0.72, 0.98 );`
+diffuseColor.rgb = mix( diffuseColor.rgb, uCardCoreColor, clamp( cardCoreMask * cardLitGate * 0.22, 0.0, 0.22 ) );
+float cardShadowCrease = cardCoreMask * smoothstep( 0.08, -0.35, cardKeyFace );
+diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.78, 0.68, 0.56 ), clamp( cardShadowCrease * 0.45, 0.0, 0.32 ) );${fogColorBlock}`
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -536,15 +627,7 @@ float cardFaceSign = gl_FrontFacing ? 1.0 : -1.0;
 vec3 cardPerturbV = normalize( ( viewMatrix * vec4( cardPerturbW * cardFaceSign, 0.0 ) ).xyz );
 normal = normalize( mix( normal, cardPerturbV, 0.88 ) );`
         )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
-// Lettier Wrapped Subsurface Paper Fill + Grazing Studio Rim Light
-reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 0.075, 0.058, 0.042 ) * clamp( cardWNormC.y * 0.35 + 0.65, 0.0, 1.0 );
-float cardNdotV = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
-float cardRimTerm = pow( 1.0 - cardNdotV, 3.0 ) * clamp( cardWNormC.y * 0.6 + 0.4, 0.0, 1.0 );
-reflectedLight.directDiffuse += mix( diffuseColor.rgb, uCardCoreColor, 0.55 ) * ( cardRimTerm * uCardRimStrength );${readyLightBoost}`
-        );
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${readyLightBoost}`);
     };
 
     this.cache.set(key, mat);
@@ -553,9 +636,7 @@ reflectedLight.directDiffuse += mix( diffuseColor.rgb, uCardCoreColor, 0.55 ) * 
   }
 
   public metalWire(): THREE.MeshStandardMaterial {
-    const key = '__metal_wire__';
-    const hit = this.cache.get(key);
-    if (hit) return hit;
+    if (this.metalWireMat) return this.metalWireMat;
 
     const mat = new THREE.MeshStandardMaterial({
       color: PAPER_PALETTE.clipSilver,
@@ -563,7 +644,7 @@ reflectedLight.directDiffuse += mix( diffuseColor.rgb, uCardCoreColor, 0.55 ) * 
       metalness: 0.72,
       vertexColors: false
     });
-    this.cache.set(key, mat);
+    this.metalWireMat = mat;
     this.bucket.materials.push(mat);
     return mat;
   }
@@ -630,7 +711,7 @@ export function createDualPassPeekClone(
         if (asMesh.userData?.skipGtao === true && srcMat?.transparent) {
           continue;
         }
-        const std = srcMat as THREE.MeshStandardMaterial | undefined;
+        const srcPaper = srcMat as THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | undefined;
 
         const preMesh = new THREE.Mesh(asMesh.geometry, depthPreMat);
         preMesh.position.copy(child.position);
@@ -642,12 +723,12 @@ export function createDualPassPeekClone(
         preMesh.userData.skipGtao = true;
         dstParent.add(preMesh);
 
-        const peekMat = std
-          ? std.clone()
-          : new THREE.MeshStandardMaterial({ color: PAPER_PALETTE.cream });
-        if (std) {
-          peekMat.onBeforeCompile = std.onBeforeCompile;
-          peekMat.customProgramCacheKey = std.customProgramCacheKey;
+        const peekMat = srcPaper
+          ? srcPaper.clone()
+          : new THREE.MeshLambertMaterial({ color: PAPER_PALETTE.cream });
+        if (srcPaper) {
+          peekMat.onBeforeCompile = srcPaper.onBeforeCompile;
+          peekMat.customProgramCacheKey = srcPaper.customProgramCacheKey;
         }
         peekMat.transparent = true;
         peekMat.opacity = opacity;

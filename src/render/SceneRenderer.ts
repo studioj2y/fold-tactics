@@ -61,6 +61,7 @@ import {
 import { MacroPostPipeline, computeEffectivePixelRatio } from './MacroPostPipeline';
 import { FlapSpring, flapProgressToRad } from './flapSpring';
 import { PAPER_LIGHTING, PAPER_PALETTE, PAPER_WEATHER_MOODS } from './palette';
+import { enablePaperSoftShadows } from './PaperSoftShadows';
 import { PaperFxPool } from './PaperFxPool';
 import {
   computePeekBuildingCoords,
@@ -452,12 +453,13 @@ export class SceneRenderer {
       computeEffectivePixelRatio(width, height, window.devicePixelRatio || 1)
     );
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    enablePaperSoftShadows();
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.88;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(PAPER_PALETTE.deskOakBase);
@@ -531,7 +533,7 @@ export class SceneRenderer {
     const spanZ = Math.max(7.5, bounds.depth * 0.78);
 
     const keyLight = new THREE.DirectionalLight(mood.keyHex, mood.keyIntensity);
-    keyLight.position.set(-8.6, 12.2, -5.2);
+    keyLight.position.set(-10.5, 11.2, 6.2);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.left = -spanX;
@@ -544,6 +546,10 @@ export class SceneRenderer {
     keyLight.shadow.normalBias = 0.012;
     target.add(keyLight);
     this.keyLight = keyLight;
+
+    const mats = this.ensureCardstockLibrary();
+    mats.updateKeyDirection(keyLight.position);
+    mats.updateWeatherMood(this.matchState?.weather ?? 'clear');
 
     const fillLight = new THREE.DirectionalLight(mood.fillHex, mood.fillIntensity);
     fillLight.position.set(7.5, 5.5, 8.2);
@@ -2342,7 +2348,7 @@ export class SceneRenderer {
     this.transitionCamRateOverride = null;
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.88;
 
     if (mode !== 'match') {
       this.zoom = 1;
@@ -2815,6 +2821,7 @@ export class SceneRenderer {
       // 去滤镜纸艺天气光照色温插值
       const targetMood = PAPER_WEATHER_MOODS[activeWeather];
       const moodAlpha = 1 - Math.exp(-8 * dt);
+      this.cardstockMats?.updateWeatherMood(activeWeather, moodAlpha);
       if (this.keyLight) {
         this.moodTargetColor.setHex(targetMood.keyHex);
         this.keyLight.color.lerp(this.moodTargetColor, moodAlpha);

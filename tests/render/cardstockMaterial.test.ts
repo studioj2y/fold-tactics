@@ -117,17 +117,21 @@ describe('CardstockMaterial', () => {
     expect(depthPre).toHaveLength(2);
     expect(colorPass).toHaveLength(2);
     expect(meshes.every((m) => m.castShadow === false && m.userData.skipGtao === true)).toBe(true);
-    const clonedStd = colorPass[0]!.material as THREE.MeshStandardMaterial;
-    expect(clonedStd.opacity).toBeCloseTo(0.52, 4);
-    expect(clonedStd.onBeforeCompile).toBe(mat1.onBeforeCompile);
-    expect(clonedStd.customProgramCacheKey).toBe(mat1.customProgramCacheKey);
+    const clonedPaper = colorPass[0]!.material as THREE.MeshLambertMaterial;
+    expect(clonedPaper).toBeInstanceOf(THREE.MeshLambertMaterial);
+    expect(clonedPaper.opacity).toBeCloseTo(0.52, 4);
+    expect(clonedPaper.onBeforeCompile).toBe(mat1.onBeforeCompile);
+    expect(clonedPaper.customProgramCacheKey).toBe(mat1.customProgramCacheKey);
   });
 
-  it('injects world-space crosshatch fog shader on terrain/board materials while excluding fogImmune unit/book materials', () => {
+  it('uses dead-matte MeshLambertMaterial LAMBERT_PAPER BRDF without Fresnel rim, supports map/translucency/jitter/mood, and injects fog shader cleanly', () => {
     const bucket = makeBucket();
     const lib = new CardstockMaterialLibrary(bucket);
 
     const fogMat = lib.paper(PAPER_PALETTE.sageBase);
+    expect(fogMat).toBeInstanceOf(THREE.MeshLambertMaterial);
+    expect(lib.metalWire()).toBeInstanceOf(THREE.MeshStandardMaterial);
+
     lib.setDefaultFogImmune(true);
     const immMat = lib.paper(PAPER_PALETTE.sageBase);
     lib.setDefaultFogImmune(false);
@@ -143,36 +147,70 @@ describe('CardstockMaterial', () => {
     lib.setDefaultFogImmune(false);
     expect(pulseMat.customProgramCacheKey!()).toBe('ironstack-cardstock-v5-imm-rdy');
     lib.updateReadyPulse(0.75);
-    const mockPulseShader: THREE.WebGLProgramParametersWithUniforms = {
-      uniforms: {},
-      vertexShader: '#include <common>\n#include <project_vertex>',
-      fragmentShader:
-        '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <lights_fragment_end>'
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+
+    const makeMockLambertShader = (): THREE.WebGLProgramParametersWithUniforms =>
+      ({
+        uniforms: {},
+        vertexShader: THREE.ShaderLib.lambert.vertexShader,
+        fragmentShader: THREE.ShaderLib.lambert.fragmentShader
+      }) as unknown as THREE.WebGLProgramParametersWithUniforms;
+
+    const mockPulseShader = makeMockLambertShader();
     pulseMat.onBeforeCompile(mockPulseShader, {} as THREE.WebGLRenderer);
     expect(mockPulseShader.uniforms.uCardReadyPulse?.value).toBeCloseTo(0.75, 4);
     expect(mockPulseShader.fragmentShader).toContain('uCardReadyPulse');
+    expect(mockPulseShader.fragmentShader).toContain('#define LAMBERT_PAPER');
+    expect(mockPulseShader.fragmentShader).toContain('RE_Direct_Lambert');
+    expect(mockPulseShader.fragmentShader).toContain('uPaperWrap');
+    expect(mockPulseShader.fragmentShader).toContain('uPaperLeak');
+    expect(mockPulseShader.fragmentShader).toContain('uCardKeyDir');
+    expect(mockPulseShader.fragmentShader).not.toContain('cardRimTerm');
+    expect(mockPulseShader.fragmentShader).not.toContain('uCardRimStrength');
+    expect(mockPulseShader.fragmentShader).not.toContain('roughnessFactor');
+    expect(mockPulseShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.3, 4);
+    expect((mockPulseShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).toBe('a0602c');
+    expect((mockPulseShader.uniforms.uPaperTransTint?.value as THREE.Color).getHexString()).toBe('ffb070');
+
+    // Optional map, translucency, flatShading, toneJitter, key direction & weather mood
+    const printData = new Uint8Array([220, 200, 180, 255, 190, 170, 150, 255, 200, 180, 160, 255, 210, 190, 170, 255]);
+    const printTex = new THREE.DataTexture(printData, 2, 2, THREE.RGBAFormat);
+    printTex.needsUpdate = true;
+    const canopyMat = lib.paper(PAPER_PALETTE.sageBase, {
+      map: printTex,
+      translucency: 0.32,
+      toneJitter: 0.045,
+      flat: true
+    });
+    expect(canopyMat.map).toBe(printTex);
+    expect(canopyMat.flatShading).toBe(true);
+    expect(canopyMat.color.getHex()).not.toBe(new THREE.Color(PAPER_PALETTE.sageBase).getHex());
+    expect(canopyMat.customProgramCacheKey!()).toBe('ironstack-cardstock-v5-fog-map');
+    const mockCanopyShader = makeMockLambertShader();
+    canopyMat.onBeforeCompile(mockCanopyShader, {} as THREE.WebGLRenderer);
+    expect(mockCanopyShader.uniforms.uCardTransScale?.value).toBeCloseTo(0.32, 4);
+
+    lib.updateKeyDirection(new THREE.Vector3(-10.5, 11.2, 6.2));
+    const keyDir = mockCanopyShader.uniforms.uCardKeyDir?.value as THREE.Vector3;
+    expect(keyDir.length()).toBeCloseTo(1.0, 4);
+    expect(keyDir.x).toBeLessThan(0);
+    expect(keyDir.z).toBeGreaterThan(0);
+
+    lib.updateWeatherMood('thunderstorm', 1);
+    expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeGreaterThan(0.3);
+    expect((mockCanopyShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).not.toBe('a0602c');
+    lib.updateWeatherMood('clear', 1);
+    expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.3, 4);
 
     lib.updateFogMask(4, 3, [{ x: 2, y: 1 }]);
 
-    const mockFogShader: THREE.WebGLProgramParametersWithUniforms = {
-      uniforms: {},
-      vertexShader: '#include <common>\n#include <project_vertex>',
-      fragmentShader:
-        '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <lights_fragment_end>'
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const mockFogShader = makeMockLambertShader();
     fogMat.onBeforeCompile(mockFogShader, {} as THREE.WebGLRenderer);
 
     expect(mockFogShader.uniforms.uFogActive?.value).toBe(1);
     expect(mockFogShader.fragmentShader).toContain('uFogMaskTex');
     expect(mockFogShader.fragmentShader).toContain('hatchLine1');
 
-    const mockImmShader: THREE.WebGLProgramParametersWithUniforms = {
-      uniforms: {},
-      vertexShader: '#include <common>\n#include <project_vertex>',
-      fragmentShader:
-        '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <lights_fragment_end>'
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const mockImmShader = makeMockLambertShader();
     immMat.onBeforeCompile(mockImmShader, {} as THREE.WebGLRenderer);
 
     expect(mockImmShader.uniforms.uFogMaskTex).toBeUndefined();

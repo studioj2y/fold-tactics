@@ -70,6 +70,11 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     expect(MACRO_TABLETOP_SHADER.uniforms.focalDistance).toBeDefined();
     expect(MACRO_TABLETOP_SHADER.uniforms.focusDepthRange).toBeDefined();
     expect(MACRO_TABLETOP_SHADER.uniforms.paperCoreColor).toBeDefined();
+    expect(MACRO_TABLETOP_SHADER.uniforms.goboStrength.value).toBeCloseTo(0.13, 4);
+    expect(MACRO_TABLETOP_SHADER.uniforms.goboTint.value).toBeCloseTo(0.06, 4);
+    expect(MACRO_TABLETOP_SHADER.uniforms.aoStrength.value).toBeCloseTo(0.64, 4);
+    expect(MACRO_TABLETOP_SHADER.fragmentShader).not.toContain('curvature > 0.04');
+    expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('goboStrength');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('tGtao');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('tNormal');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('tDepth');
