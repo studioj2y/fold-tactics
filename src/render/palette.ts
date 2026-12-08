@@ -136,12 +136,12 @@ export interface PaperWeatherMood {
 export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
   clear: {
     keyHex: 0xfff0d4,
-    keyIntensity: 1.42,
+    keyIntensity: 1.46,
     fillHex: 0xf7e3c6,
-    fillIntensity: 0.22,
+    fillIntensity: 0.28,
     hemiSkyHex: 0xfff5e4,
     hemiGroundHex: 0xc9a980,
-    hemiIntensity: 0.48
+    hemiIntensity: 0.56
   },
   acid_rain: {
     keyHex: 0xd9e8e2,

@@ -83,7 +83,7 @@ export const MACRO_TABLETOP_SHADER = {
     cocRamp: { value: 1.75 },
     focusY: { value: 0.51 },
     focusHalfBand: { value: 0.30 },
-    maxBlurPx: { value: 8.2 },
+    maxBlurPx: { value: 7.0 },
     sharpenStrength: { value: 0.52 },
     outlineStrength: { value: 0.62 },
     vignetteStrength: { value: 0.15 },

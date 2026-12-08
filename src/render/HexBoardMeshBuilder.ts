@@ -1360,6 +1360,10 @@ export function buildHexPopUpBookBoard(opts: {
       });
       const slab = new THREE.Mesh(slabGeo, slabMat);
       slab.position.set(wx, archY, wz);
+      if (!isBuildingRoadTarget(tile.terrain)) {
+        const rotSteps = Math.floor(hashTile(gx, gy, 131) * 6);
+        slab.rotation.y = rotSteps * (Math.PI / 3);
+      }
       slab.castShadow = true;
       slab.receiveShadow = true;
       slab.userData.hexKind = 'tile';

@@ -414,72 +414,71 @@ function rasterizePlainMeadow(canvas: PaperCanvas, seed: number): void {
     toneField
   });
 
-  // Jittered 4x4 grid of fat 3-blade grass tufts + wildflower stipple dots
+  // Organic watercolor paper wash & scattered botanical micro-flecks (no repetitive stamped grid)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const washA = periodicNoise(x, y, size, 3, seed + 101);
+      const washB = periodicNoise(x, y, size, 6, seed + 211);
+      const washC = periodicNoise(x, y, size, 12, seed + 307);
+      const mottling = washA * 0.52 + washB * 0.32 + washC * 0.16;
+      const idx = y * size + x;
+      if (mottling > 0.52) {
+        canvas.mixAt(idx, [0.978, 0.968, 0.922], (mottling - 0.52) * 0.45);
+      } else {
+        canvas.mixAt(idx, [0.768, 0.754, 0.692], (0.52 - mottling) * 0.46);
+      }
+    }
+  }
+
+  // Scattered random-orientation botanical wisps & tiny gouache flecks (embossed SDF with subtle lip)
   distField.fill(64);
   toneField.fill(0.5);
-  const cols = 4;
-  const cell = size / cols;
-  for (let gy = 0; gy < cols; gy++) {
-    for (let gx = 0; gx < cols; gx++) {
-      const h1 = hashInt2D(gx, gy, seed + 31);
-      const h2 = hashInt2D(gx, gy, seed + 53);
-      const h3 = hashInt2D(gx, gy, seed + 79);
-      const cx = (gx + 0.25 + h1 * 0.5) * cell;
-      const cy = (gy + 0.25 + h2 * 0.5) * cell;
-      const scale = 0.82 + h3 * 0.38;
-      const blades = [
-        { ox: -4.2 * scale, oy: -8.8 * scale, w: 1.55 * scale },
-        { ox: 0.3 * scale, oy: -10.5 * scale, w: 1.7 * scale },
-        { ox: 4.5 * scale, oy: -8.2 * scale, w: 1.5 * scale }
-      ];
-      const tuftTone = 0.22 + h1 * 0.68;
+  const dotField = new Float32Array(size * size);
+  dotField.fill(64);
 
-      const bound = Math.ceil(15 * scale);
-      for (let oy = -bound; oy <= 6; oy++) {
-        for (let ox = -bound; ox <= bound; ox++) {
-          const px = wrapInt(Math.round(cx) + ox, size);
-          const py = wrapInt(Math.round(cy) + oy, size);
-          const rx = wrapDelta(px, cx, size);
-          const ry = wrapDelta(py, cy, size);
-
-          let dTuft = 64;
-          for (const blade of blades) {
-            const seg = sdSegment(rx, ry, 0, 1.5, blade.ox, blade.oy);
-            const rAtT = blade.w * (1 - seg.t * 0.72);
-            dTuft = Math.min(dTuft, seg.dist - rAtT);
-          }
-          // Anchor mound at tuft foot
-          dTuft = Math.min(dTuft, sdRoundedBox(rx, ry - 1.5, 4.2 * scale, 1.4, 1.1));
-          const idx = py * size + px;
-          if (dTuft < distField[idx]!) {
-            distField[idx] = dTuft;
-            toneField[idx] = tuftTone;
-          }
+  for (let i = 0; i < 34; i++) {
+    const cx = rng() * size;
+    const cy = rng() * size;
+    const angle = rng() * Math.PI * 2;
+    const len = 3.2 + rng() * 3.4;
+    const dx = Math.cos(angle) * len * 0.5;
+    const dy = Math.sin(angle) * len * 0.5;
+    const wTone = 0.25 + rng() * 0.65;
+    const bound = Math.ceil(len + 4);
+    for (let oy = -bound; oy <= bound; oy++) {
+      for (let ox = -bound; ox <= bound; ox++) {
+        const px = wrapInt(Math.round(cx) + ox, size);
+        const py = wrapInt(Math.round(cy) + oy, size);
+        const rx = wrapDelta(px, cx, size);
+        const ry = wrapDelta(py, cy, size);
+        const seg = sdSegment(rx, ry, -dx, -dy, dx, dy);
+        const d = seg.dist - (0.95 + (1 - Math.abs(seg.t - 0.5) * 1.4) * 0.55);
+        const idx = py * size + px;
+        if (d < distField[idx]!) {
+          distField[idx] = d;
+          toneField[idx] = wTone;
         }
       }
     }
   }
 
   compositeEmbossedSdf(canvas, distField, {
-    fillLight: [0.855, 0.842, 0.788],
-    fillDark: [0.715, 0.704, 0.648],
-    shadow: [0.605, 0.542, 0.468],
+    fillLight: [0.875, 0.865, 0.812],
+    fillDark: [0.742, 0.728, 0.672],
+    shadow: [0.625, 0.562, 0.488],
     lip: [0.990, 0.982, 0.955],
     ink: DEFAULT_PALETTE.ink,
-    fillAlpha: 0.88,
-    shadowAlpha: 0.56,
-    lipAlpha: 0.86,
-    inkAlpha: 0.14,
+    fillAlpha: 0.76,
+    shadowAlpha: 0.48,
+    lipAlpha: 0.72,
+    inkAlpha: 0.12,
     toneField
   });
 
-  // Crisp clover/daisy dots
-  const dotField = new Float32Array(size * size);
-  dotField.fill(64);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 32; i++) {
     const dx = rng() * size;
     const dy = rng() * size;
-    const r = 1.6 + rng() * 1.1;
+    const r = 1.15 + rng() * 1.05;
     const bound = Math.ceil(r + 3);
     for (let oy = -bound; oy <= bound; oy++) {
       for (let ox = -bound; ox <= bound; ox++) {
@@ -492,13 +491,13 @@ function rasterizePlainMeadow(canvas: PaperCanvas, seed: number): void {
     }
   }
   compositeEmbossedSdf(canvas, dotField, {
-    fillLight: [0.985, 0.972, 0.928],
-    fillDark: [0.945, 0.925, 0.875],
-    shadow: [0.62, 0.56, 0.49],
+    fillLight: [0.982, 0.970, 0.925],
+    fillDark: [0.935, 0.916, 0.868],
+    shadow: [0.64, 0.58, 0.51],
     lip: [0.994, 0.988, 0.968],
-    fillAlpha: 0.92,
-    shadowAlpha: 0.50,
-    lipAlpha: 0.75
+    fillAlpha: 0.84,
+    shadowAlpha: 0.45,
+    lipAlpha: 0.68
   });
 }
 

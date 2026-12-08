@@ -16,8 +16,8 @@ const DEFAULT_OPTIONS: Required<PaperSoftShadowOptions> = {
   maxPenumbra: 0.44,
   minPenumbra: 0.012,
   sheet: 0.24,
-  blockerSamples: 16,
-  filterSamples: 24,
+  blockerSamples: 8,
+  filterSamples: 12,
   shadowWidth: 20,
   shadowRange: 28
 };

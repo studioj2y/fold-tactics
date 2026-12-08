@@ -10,7 +10,7 @@
 * **12 位指挥官（CO）与双将 Tag 系统**：包含 8 位常驻玩家 CO、隐藏折页参谋「爱芮尔（`ariel`，通关 `2-3` 解锁）」与 3 位辛迪加三首脑（`cinder` / `cog` / `zero`，通关 `2-4` 解锁）；支持 Day 3 / Day 5 HQ 机库免费出击、单一对标座驾 3D 徽章识别、主动 COP / SCOP 必杀，以及 Tag Power 连续行动额外回合。
 * **11 关折页战役 + 4 张遭遇战地图**：涵盖序章 `0-1 ~ 0-3`、正篇 `1-1 ~ 2-4` 铁道巨炮「雷鸣号」终极 Boss 决战（含 `WorldMapView` 千折大陆战区图、`ArchiveModal` 三页签战情档案馆、9 页带时代时间轴与第 9 页出击/档案馆分流的 `PrologueBookModal` 前情绘本、两阶段 `StoryTheaterModal` 军情卷宗 `HexBriefingMinimap` + 单侧精雕立绘对白与通联记录抽屉、`S/A/B/C` 热敏收据 300 分评价、战争迷雾与管线破壁），以及 `rivet_outpost` / `twin_crossings` / `skyline_airfield` / `brass_conduit` 遭遇战图；支持通过根目录 `vercel.json` 一键部署至 Vercel 在线试玩。
 * **2.5D 微距立体书沙盘 & 手账交互**：
-  * `MacroPostPipeline`（GTAO + 手账描边 + 真深度 16-Tap 圆盘景深 + 焦内微锐化）、`FlapSpring` 揭雾/折叠动效与水彩河道波纹，以及 `SoundBank` 15 项 Web Audio 柴油机械 × 纸艺程序化音效 + `BgmController` 三场景渐隐渐显 BGM。
+  * `CardstockMaterial`（`LAMBERT_PAPER` 全哑光棉纸 BRDF + 暖琥珀阴影溢色 + 迎光单向裁切微边）、`PaperSoftShadows`（Three.js `0.172.0` PCSS 接触硬化软影）、`PaperPrintAtlas`（10 类零 DOM 确定性印刷拼贴 `DataTexture` + 6 折六角防平铺与 `0.528` 连续路网）、`MacroPostPipeline`（暖褐 GTAO + Gobo 棚拍光池 + 手账描边 + 真深度景深）、`FlapSpring` 揭雾/折叠动效与水彩河道波纹，以及 `SoundBank` 15 项 Web Audio 柴油机械 × 纸艺程序化音效 + `BgmController` 三场景渐隐渐显 BGM。
   * **状态识别与回合节奏**：12 × 5 = 60 张 CO 表情与破框必杀立绘矩阵、9 张 `1280×720` Style C 势力全景与战役关键事件 CG 插画板（`faction_*_panorama`、`finale_foldland_curtain`、`cg_act1_mist_outpost`、`cg_act2_white_feather`、`cg_act2_rail_behemoth`）、FHD 自适应 HUD 与高清立体书立绘缩放、可折叠实时战役要务清单与左上角 `mission-briefing-pill` 恢复胶囊、各势力专属代表色待命底环/头部标记/快捷定位胶囊、精英星级角标、原地待命休整回血（野外 `+1 HP` / 己方兼容建筑 `+2 HP`），以及可点击跳过的全盘暂停回合交接横幅。
 
 ---

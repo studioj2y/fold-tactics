@@ -285,7 +285,7 @@ interface PaperWeatherLightPreset {
 }
 
 const PAPER_WEATHER_LIGHT_PRESETS: Record<WeatherType, PaperWeatherLightPreset> = {
-  clear: { wrap: 0.30, leakHex: '#a0602c', trans: 1.0, transTintHex: '#ffb070' },
+  clear: { wrap: 0.34, leakHex: '#b8763e', trans: 1.35, transTintHex: '#ffb070' },
   sandstorm: { wrap: 0.32, leakHex: '#9c622b', trans: 0.95, transTintHex: '#ffc27a' },
   acid_rain: { wrap: 0.34, leakHex: '#6a7d72', trans: 0.72, transTintHex: '#c4dfd4' },
   thunderstorm: { wrap: 0.38, leakHex: '#5a6c8c', trans: 0.58, transTintHex: '#9eb9df' },
@@ -303,9 +303,9 @@ export class CardstockMaterialLibrary {
   private readonly sharedCameraPosUniform = { value: new THREE.Vector3(0, 10, 10) };
   private readonly sharedCoreColorUniform = { value: new THREE.Color(PAPER_PALETTE.ivory) };
   private readonly sharedKeyDirUniform = { value: new THREE.Vector3(-10.5, 11.2, 6.2).normalize() };
-  private readonly sharedPaperWrap = { value: 0.30 };
-  private readonly sharedPaperLeak = { value: new THREE.Color('#a0602c') };
-  private readonly sharedPaperTrans = { value: 1.0 };
+  private readonly sharedPaperWrap = { value: 0.34 };
+  private readonly sharedPaperLeak = { value: new THREE.Color('#b8763e') };
+  private readonly sharedPaperTrans = { value: 1.35 };
   private readonly sharedPaperTransTint = { value: new THREE.Color('#ffb070') };
   private readonly moodScratchColor = new THREE.Color();
   private defaultFogImmune = false;

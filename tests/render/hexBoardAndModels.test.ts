@@ -114,11 +114,16 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     }
     expect(roadMeshes.length).toBeGreaterThan(0);
     expect(shoreFoamMeshes.length).toBeGreaterThan(0);
+    const slabOrientations = new Set<number>();
     for (const tm of tileMeshes) {
       expect(tm.geometry.getAttribute('uv')).toBeDefined();
       const mat = tm.material as THREE.MeshLambertMaterial;
       expect(mat.map).toBeInstanceOf(THREE.DataTexture);
+      const step = Math.round(tm.rotation.y / (Math.PI / 3));
+      expect(tm.rotation.y).toBeCloseTo(step * (Math.PI / 3), 5);
+      slabOrientations.add(((step % 6) + 6) % 6);
     }
+    expect(slabOrientations.size).toBeGreaterThanOrEqual(3);
     const roadWithPrintMap = roadMeshes.filter(
       (rm) => (rm.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture
     );
