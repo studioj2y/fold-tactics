@@ -219,4 +219,47 @@ describe('CardstockMaterial', () => {
     lib.updateFogMask(4, 3, []);
     expect(mockFogShader.uniforms.uFogActive?.value).toBe(0);
   });
+
+  it('lazily wires PaperPrintAtlas motifs, quantizes toneJitter cache buckets, and disposes cleanly', () => {
+    const bucket = makeBucket();
+    const lib = new CardstockMaterialLibrary(bucket);
+
+    const roofTexA = lib.printTexture('roof_shingles');
+    const roofTexB = lib.printTexture('roof_shingles');
+    expect(roofTexA).toBeInstanceOf(THREE.DataTexture);
+    expect(roofTexA).toBe(roofTexB);
+    expect(bucket.textures).toContain(roofTexA);
+
+    const armorA = lib.paper(PAPER_PALETTE.factions.crimson[1], {
+      motif: 'armor_plate',
+      repeatX: 2,
+      repeatY: 2,
+      toneJitter: 0.041,
+      edgeStrength: 0.18
+    });
+    const armorB = lib.paper(PAPER_PALETTE.factions.crimson[1], {
+      motif: 'armor_plate',
+      repeatX: 2,
+      repeatY: 2,
+      toneJitter: 0.043,
+      edgeStrength: 0.18
+    });
+    const armorNeg = lib.paper(PAPER_PALETTE.factions.crimson[1], {
+      motif: 'armor_plate',
+      repeatX: 2,
+      repeatY: 2,
+      toneJitter: -0.041,
+      edgeStrength: 0.18
+    });
+
+    expect(armorA.map).toBeInstanceOf(THREE.DataTexture);
+    expect(armorA.map?.repeat.x).toBe(2);
+    expect(armorA).toBe(armorB);
+    expect(armorA).not.toBe(armorNeg);
+
+    lib.dispose();
+    const roofAfterDispose = lib.printTexture('roof_shingles');
+    expect(roofAfterDispose).not.toBe(roofTexA);
+    lib.dispose();
+  });
 });

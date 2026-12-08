@@ -689,6 +689,7 @@ export class SceneRenderer {
       this.macroPost.dispose();
       this.macroPost = null;
     }
+    this.cardstockMats?.dispose();
     this.cardstockMats = null;
     disposeBucket(this.materialDisposables);
     this.markShadowDirty();

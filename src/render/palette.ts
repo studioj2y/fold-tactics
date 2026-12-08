@@ -75,6 +75,7 @@ export const PAPER_PALETTE = {
   washiLemon: '#EFE4A6',
   clipSilver: '#9A9389',
   tileCrevice: '#4A3728',
+  kraftCrease: '#6D5944',
   riverDeep: '#7FB3B2',
   windowShadow: '#2E221B',
   rainPaper: '#7EAEC2',

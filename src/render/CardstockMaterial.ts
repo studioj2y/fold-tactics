@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import type { Coord, WeatherType } from '../core/types';
 import { hashTile } from './BoardPaperComposer';
 import { getBoardWorldBounds } from './hexGeometry';
+import {
+  PaperPrintAtlas,
+  type PaperPrintMotif,
+  type PaperPrintRepeatOptions
+} from './PaperPrintAtlas';
 import { PAPER_PALETTE } from './palette';
 
 export interface CardstockDisposableBucket {
@@ -21,6 +26,9 @@ export interface PaperMaterialOptions {
   readonly fogImmune?: boolean;
   readonly readyPulse?: boolean;
   readonly map?: THREE.Texture | null;
+  readonly motif?: PaperPrintMotif;
+  readonly repeatX?: number;
+  readonly repeatY?: number;
   readonly translucency?: number;
   readonly toneJitter?: number;
 }
@@ -288,6 +296,7 @@ const PAPER_WEATHER_LIGHT_PRESETS: Record<WeatherType, PaperWeatherLightPreset> 
 export class CardstockMaterialLibrary {
   private readonly cache = new Map<string, THREE.MeshLambertMaterial>();
   private metalWireMat: THREE.MeshStandardMaterial | null = null;
+  private printAtlas: PaperPrintAtlas | null = null;
   private readonly grainTex: THREE.DataTexture;
   private readonly normalTex: THREE.DataTexture;
   private readonly contactAoTex: THREE.DataTexture;
@@ -403,6 +412,23 @@ export class CardstockMaterialLibrary {
     this.sharedPaperTransTint.value.lerp(this.moodScratchColor, t);
   }
 
+  public printTexture(
+    motif: PaperPrintMotif,
+    repeat?: PaperPrintRepeatOptions
+  ): THREE.DataTexture {
+    if (!this.printAtlas) {
+      this.printAtlas = new PaperPrintAtlas({ bucket: this.bucket });
+    }
+    return this.printAtlas.get(motif, repeat);
+  }
+
+  public dispose(): void {
+    this.printAtlas?.dispose();
+    this.printAtlas = null;
+    this.cache.clear();
+    this.metalWireMat = null;
+  }
+
   public paper(
     colorHex: string,
     opts: PaperMaterialOptions = {}
@@ -413,11 +439,22 @@ export class CardstockMaterialLibrary {
     const grainScale = opts.grainScale ?? 1.45;
     const fogImmune = opts.fogImmune ?? this.defaultFogImmune;
     const readyPulse = opts.readyPulse ?? this.defaultReadyPulse;
-    const map = opts.map ?? null;
+    const map =
+      opts.map ??
+      (opts.motif
+        ? this.printTexture(
+            opts.motif,
+            opts.repeatX !== undefined || opts.repeatY !== undefined
+              ? { repeatX: opts.repeatX, repeatY: opts.repeatY }
+              : undefined
+          )
+        : null);
     const translucency = Math.max(0, opts.translucency ?? 0);
-    const toneJitter = Math.max(-0.15, Math.min(0.15, opts.toneJitter ?? 0));
+    const rawToneJitter = Math.max(-0.15, Math.min(0.15, opts.toneJitter ?? 0));
+    const jitterStep = rawToneJitter === 0 ? 0 : Math.round(rawToneJitter * 80);
+    const toneJitter = jitterStep / 80;
 
-    const key = `${colorHex}:${flat ? 1 : 0}:${side}:${edgeStrength.toFixed(2)}:${grainScale.toFixed(2)}:${fogImmune ? 1 : 0}:${readyPulse ? 1 : 0}:${map ? map.uuid : 'nomap'}:${translucency.toFixed(2)}:${toneJitter.toFixed(4)}`;
+    const key = `${colorHex}:${flat ? 1 : 0}:${side}:${edgeStrength.toFixed(2)}:${grainScale.toFixed(2)}:${fogImmune ? 1 : 0}:${readyPulse ? 1 : 0}:${map ? map.uuid : 'nomap'}:${translucency.toFixed(2)}:j${jitterStep}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 

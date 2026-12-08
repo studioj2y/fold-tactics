@@ -39,7 +39,10 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     const geo = buildBeveledHexTileGeometry();
     geo.computeBoundingBox();
     expect(geo.boundingBox!.max.y - geo.boundingBox!.min.y).toBeCloseTo(HEX_SLAB_HEIGHT + 0.018, 2);
+    expect(geo.boundingBox!.max.z).toBeGreaterThanOrEqual(0.974 * HEX_RADIUS);
+    expect(geo.boundingBox!.max.x).toBeLessThanOrEqual(0.499);
     expect(geo.getAttribute('color')).toBeDefined();
+    expect(geo.getAttribute('uv')).toBeDefined();
 
     const bucket = makeBucket();
     const mats = new CardstockMaterialLibrary(bucket);
@@ -93,8 +96,52 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     // col 3 has 3 river + 1 drawbridge over open river bed -> 28 - 4 = 24 solid land slabs
     expect(tileMeshes.length).toBe(24);
     expect(bridgeMeshes.length).toBeGreaterThan(0);
+    for (const bm of bridgeMeshes) {
+      const uv = bm.geometry.getAttribute('uv');
+      if (!uv) continue;
+      let minU = Infinity;
+      let maxU = -Infinity;
+      let minV = Infinity;
+      let maxV = -Infinity;
+      for (let i = 0; i < uv.count; i++) {
+        minU = Math.min(minU, uv.getX(i));
+        maxU = Math.max(maxU, uv.getX(i));
+        minV = Math.min(minV, uv.getY(i));
+        maxV = Math.max(maxV, uv.getY(i));
+      }
+      expect(maxU - minU).toBeGreaterThan(0.25);
+      expect(maxV - minV).toBeGreaterThan(0.25);
+    }
     expect(roadMeshes.length).toBeGreaterThan(0);
     expect(shoreFoamMeshes.length).toBeGreaterThan(0);
+    for (const tm of tileMeshes) {
+      expect(tm.geometry.getAttribute('uv')).toBeDefined();
+      const mat = tm.material as THREE.MeshLambertMaterial;
+      expect(mat.map).toBeInstanceOf(THREE.DataTexture);
+    }
+    const roadWithPrintMap = roadMeshes.filter(
+      (rm) => (rm.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture
+    );
+    expect(roadWithPrintMap.length).toBeGreaterThan(0);
+    // Straight horizontal road (row 2, col 1..2) spans >= 2 * 0.525 across X and dead-end road spans 0.528 + 0.146 = 0.674
+    let maxRoadSpanX = 0;
+    for (const rm of roadWithPrintMap) {
+      rm.geometry.computeBoundingBox();
+      maxRoadSpanX = Math.max(maxRoadSpanX, rm.geometry.boundingBox!.max.x - rm.geometry.boundingBox!.min.x);
+    }
+    expect(maxRoadSpanX).toBeGreaterThanOrEqual(1.05);
+    roadWithPrintMap[0]!.geometry.computeBoundingBox();
+    expect(roadWithPrintMap[0]!.geometry.boundingBox!.max.x - roadWithPrintMap[0]!.geometry.boundingBox!.min.x).toBeGreaterThan(0.66);
+    // Backing crevice uses warm kraft (#6D5944), never pure black
+    const kraftCreaseHex = new THREE.Color(PAPER_PALETTE.kraftCrease).getHex();
+    let foundWarmBacking = false;
+    res.boardGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && (m.material as THREE.MeshLambertMaterial).color?.getHex() === kraftCreaseHex) {
+        foundWarmBacking = true;
+      }
+    });
+    expect(foundWarmBacking).toBe(true);
     for (const fm of shoreFoamMeshes) {
       expect(fm.userData.skipGtao).toBe(true);
     }
@@ -292,12 +339,28 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
       const maxGroundR = measureMaxGroundR(built.root, built.contactDecal);
       expect(built.contactDecal.userData.skipGtao).toBe(true);
       expect(maxGroundR).toBeLessThanOrEqual(0.72 * HEX_RADIUS);
+      let printedMeshCount = 0;
+      built.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m !== built.contactDecal && (m.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture) {
+          printedMeshCount++;
+        }
+      });
+      expect(printedMeshCount).toBeGreaterThan(0);
     }
 
     for (const kind of props) {
       const built = buildCardstockTerrainProp(kind, 'neutral', mats, bucket);
       expect(built.contactDecal.userData.skipGtao).toBe(true);
       expect(measureMaxGroundR(built.root, built.contactDecal)).toBeLessThanOrEqual(0.75 * HEX_RADIUS);
+      let printedMeshCount = 0;
+      built.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m !== built.contactDecal && (m.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture) {
+          printedMeshCount++;
+        }
+      });
+      expect(printedMeshCount).toBeGreaterThan(0);
     }
 
     for (const kind of naturals) {
@@ -306,6 +369,14 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
       expect(built.contactDecal.userData.skipGtao).toBe(true);
       expect(maxGroundR).toBeGreaterThan(0.68 * HEX_RADIUS);
       expect(maxGroundR).toBeLessThanOrEqual(0.82 * HEX_RADIUS);
+      let printedMeshCount = 0;
+      built.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m !== built.contactDecal && (m.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture) {
+          printedMeshCount++;
+        }
+      });
+      expect(printedMeshCount).toBeGreaterThan(0);
     }
 
     // Same-terrain adjacency bridging extends across shared border (maxR > 0.46)
@@ -332,11 +403,27 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
       const unit = buildCardstockUnitModel(kind, 'azure', mats, bucket);
       expect(unit.turretPivot).not.toBeNull();
       expect(unit.turretPivot).not.toBe(unit.hullPivot);
+      let printedCount = 0;
+      unit.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m !== unit.contactDecal && (m.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture) {
+          printedCount++;
+        }
+      });
+      expect(printedCount).toBeGreaterThan(0);
     }
     const nonTurreted: CardstockUnitModelKind[] = ['INF', 'EXO', 'SUP', 'WLK', 'GUN'];
     for (const kind of nonTurreted) {
       const unit = buildCardstockUnitModel(kind, 'verdant', mats, bucket);
       expect(unit.turretPivot).toBeNull();
+      let printedCount = 0;
+      unit.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m !== unit.contactDecal && (m.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture) {
+          printedCount++;
+        }
+      });
+      expect(printedCount).toBeGreaterThan(0);
     }
 
     // INF and EXO scale squad silhouettes (1 / 2 / 3) cleanly & acted mutes colors
@@ -417,6 +504,10 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
     expect(res.rows).toBe(8);
     expect(res.animatedItems.length).toBeGreaterThanOrEqual(4);
     expect(unitsGroup.children.length).toBeGreaterThanOrEqual(9);
+    const dioramaKeyLight = stageGroup.children.find(
+      (c) => (c as THREE.DirectionalLight).isDirectionalLight && (c as THREE.DirectionalLight).castShadow
+    ) as THREE.DirectionalLight | undefined;
+    expect(dioramaKeyLight?.position.toArray()).toEqual([-10.5, 11.2, 6.2]);
 
     for (const grp of [stageGroup, terrainGroup, overlayGroup, unitsGroup]) {
       grp.traverse((obj) => {
@@ -450,6 +541,23 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
     expect(res.rows).toBe(8);
     expect(overlayGroup.children.length).toBe(0);
     expect(unitsGroup.children.length).toBeGreaterThanOrEqual(11);
+    const welcomeKeyLight = stageGroup.children.find(
+      (c) => (c as THREE.DirectionalLight).isDirectionalLight && (c as THREE.DirectionalLight).castShadow
+    ) as THREE.DirectionalLight | undefined;
+    expect(welcomeKeyLight?.position.toArray()).toEqual([-10.5, 11.2, 6.2]);
+    // Quantized toneJitter material reuse: 96 plain/forest/mountain tiles share far fewer materials than tile count
+    const reuseBucket = makeBucket();
+    const reuseMats = new CardstockMaterialLibrary(reuseBucket);
+    buildHexPopUpBookBoard({
+      cols: 12,
+      rows: 8,
+      tiles: getWelcomeBookTiles(),
+      overlay: { reachableCoords: [], attackableCoords: [], zocCoords: [], pathCoords: [] },
+      mats: reuseMats,
+      bucket: reuseBucket,
+      includeDeskProps: false
+    });
+    expect(reuseBucket.materials.length).toBeLessThan(65);
     expect(res.riverAnimItems.length).toBeGreaterThan(0);
     expect(res.animatedItems.some((a) => a.kind === 'smoke_drift')).toBe(true);
     expect(res.animatedItems.some((a) => a.kind === 'air_hover')).toBe(true);
@@ -614,6 +722,16 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
     expect(turretBuilt.turretPivot).not.toBeNull();
     expect(turretWreck.turretPivot).toBeNull();
     expect(engineBuilt.contactDecal.userData.skipGtao).toBe(true);
+    for (const bossBuilt of [engineBuilt, boilerBuilt, turretBuilt]) {
+      let bossPrintedCount = 0;
+      bossBuilt.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m !== bossBuilt.contactDecal && (m.material as THREE.MeshLambertMaterial).map instanceof THREE.DataTexture) {
+          bossPrintedCount++;
+        }
+      });
+      expect(bossPrintedCount).toBeGreaterThan(0);
+    }
 
     // Path arrows never cast shadows so hover arrows cannot leave ghost shadows; move overlays include crisp rim/borders
     const navOverlay = buildHexTacticalOverlay({

@@ -182,7 +182,7 @@ export function buildWelcomeBookShowcase(
   stageGroup.add(hemi);
 
   const keyLight = new THREE.DirectionalLight(PAPER_LIGHTING.keyHex, 1.38);
-  keyLight.position.set(-8.6, 12.2, -5.2);
+  keyLight.position.set(-10.5, 11.2, 6.2);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.left = -10.2;
@@ -194,6 +194,7 @@ export function buildWelcomeBookShowcase(
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.012;
   stageGroup.add(keyLight);
+  mats.updateKeyDirection(keyLight.position);
 
   const fillLight = new THREE.DirectionalLight(PAPER_LIGHTING.fillHex, 0.18);
   fillLight.position.set(7.5, 5.5, 8.2);

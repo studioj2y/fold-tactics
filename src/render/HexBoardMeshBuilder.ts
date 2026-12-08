@@ -6,6 +6,7 @@ import {
   type CardstockDisposableBucket,
   type CardstockMaterialLibrary
 } from './CardstockMaterial';
+import type { PaperPrintMotif } from './PaperPrintAtlas';
 import {
   HEX_DIR_ANGLES_RAD,
   HEX_RADIUS,
@@ -175,8 +176,50 @@ export function isHexBridgeTile(
   return false;
 }
 
+function applyPlanarTileUVs<T extends THREE.BufferGeometry>(geo: T, scale = 0.58): T {
+  const pos = geo.getAttribute('position');
+  if (!pos) return geo;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uvs[i * 2] = pos.getX(i) * scale + 0.5;
+    uvs[i * 2 + 1] = pos.getZ(i) * scale + 0.5;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function applyBoxTileUVs<T extends THREE.BufferGeometry>(geo: T, scale = 1.15): T {
+  const pos = geo.getAttribute('position');
+  if (!pos) return geo;
+  if (!geo.getAttribute('normal')) {
+    geo.computeVertexNormals();
+  }
+  const norm = geo.getAttribute('normal');
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = norm ? Math.abs(norm.getX(i)) : 1;
+    const ny = norm ? Math.abs(norm.getY(i)) : 0;
+    const nz = norm ? Math.abs(norm.getZ(i)) : 0;
+    if (ny >= nx && ny >= nz) {
+      uvs[i * 2] = x * scale + 0.5;
+      uvs[i * 2 + 1] = z * scale + 0.5;
+    } else if (nx >= nz) {
+      uvs[i * 2] = z * scale + 0.5;
+      uvs[i * 2 + 1] = y * scale + 0.5;
+    } else {
+      uvs[i * 2] = x * scale + 0.5;
+      uvs[i * 2 + 1] = y * scale + 0.5;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
 export function buildBeveledHexTileGeometry(
-  outerRadius = 0.966 * HEX_RADIUS,
+  outerRadius = 0.974 * HEX_RADIUS,
   height = HEX_SLAB_HEIGHT
 ): THREE.ExtrudeGeometry {
   const verts = getPointyHexVertices2D(outerRadius);
@@ -201,6 +244,7 @@ export function buildBeveledHexTileGeometry(
     geo.translate(0, -geo.boundingBox.min.y, 0);
   }
   geo.computeVertexNormals();
+  applyPlanarTileUVs(geo, 0.58);
   return applyVertexCreviceAO(geo, {
     bottomY: 0,
     topY: height + 0.018,
@@ -308,6 +352,28 @@ function tileSurfaceColor(terrain: TerrainId, gx: number, gy: number): string {
       return PAPER_PALETTE.ivory;
     default:
       return n > 0.65 ? PAPER_PALETTE.ivory : n < 0.25 ? PAPER_PALETTE.creamAlt : PAPER_PALETTE.cream;
+  }
+}
+
+function tileSurfaceMotif(terrain: TerrainId): PaperPrintMotif {
+  switch (terrain) {
+    case 'forest':
+      return 'forest_boughs';
+    case 'mountain':
+      return 'mountain_strata';
+    case 'mud':
+      return 'mud_marsh';
+    case 'factory':
+    case 'airport':
+    case 'pipe_wall':
+    case 'pipe_seam':
+      return 'factory_plate';
+    case 'city':
+    case 'hq':
+    case 'com_tower':
+      return 'wall_facade';
+    default:
+      return 'plain_meadow';
   }
 }
 
@@ -421,7 +487,7 @@ function buildSmoothHexRoadRibbon(
   height: number,
   stopDist = 0
 ): THREE.BufferGeometry {
-  const L = 0.500;
+  const L = 0.528;
   const shape = new THREE.Shape();
 
   if (anglesRad.length === 0) {
@@ -485,6 +551,7 @@ function buildSmoothHexRoadRibbon(
   const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 16 });
   geo.rotateX(-Math.PI * 0.5);
   geo.computeVertexNormals();
+  applyPlanarTileUVs(geo, 0.72);
   return applyVertexCreviceAO(geo, { bottomY: 0, topY: height, minAo: 0.88, concaveBias: 0.04 });
 }
 
@@ -493,7 +560,7 @@ function buildMultiSpokeRoadRibbon(
   halfWidth: number,
   height: number
 ): THREE.BufferGeometry {
-  const L = 0.500;
+  const L = 0.528;
   const spokes = [...anglesRad]
     .map((a) => {
       let phi = a - Math.PI * 0.5;
@@ -546,6 +613,7 @@ function buildMultiSpokeRoadRibbon(
   const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 16 });
   geo.rotateX(-Math.PI * 0.5);
   geo.computeVertexNormals();
+  applyPlanarTileUVs(geo, 0.72);
   return applyVertexCreviceAO(geo, { bottomY: 0, topY: height, minAo: 0.88, concaveBias: 0.04 });
 }
 
@@ -565,6 +633,7 @@ function buildFlatHexGeometry(radius: number): THREE.BufferGeometry {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  applyPlanarTileUVs(geo, 0.58);
   return applyVertexCreviceAO(geo, { bottomY: 0, topY: 0.01, minAo: 0.96 });
 }
 
@@ -584,10 +653,15 @@ function buildHexArchBridge(
   parent.add(g);
 
   const railMat = mats.paper(isFixedIronBridge ? PAPER_PALETTE.slateLight : PAPER_PALETTE.ivory, {
-    roughness: 0.9
+    roughness: 0.9,
+    motif: isFixedIronBridge ? 'factory_plate' : 'wall_facade',
+    edgeStrength: 0.20,
+    translucency: isFixedIronBridge ? 0 : 0.20
   });
   const kraftMat = mats.paper(isFixedIronBridge ? PAPER_PALETTE.slateBase : PAPER_PALETTE.kraft, {
-    roughness: 0.92
+    roughness: 0.92,
+    motif: isFixedIronBridge ? 'factory_plate' : 'road_cobble',
+    edgeStrength: 0.20
   });
   const span = 1.18;
   const steps = 14;
@@ -623,6 +697,8 @@ function buildHexArchBridge(
     { minAo: 0.84 }
   );
   railGeo.rotateY(Math.PI * 0.5);
+  railGeo.computeVertexNormals();
+  applyBoxTileUVs(railGeo, 1.15);
   bucket.geometries.push(railGeo);
 
   for (const rx of [-0.21, 0.182]) {
@@ -775,11 +851,31 @@ function buildRailTrackAndStationGroup(opts: {
     return { wx, wy, wz };
   };
 
-  const sleeperMat = mats.paper(PAPER_PALETTE.bookCover, { roughness: 0.92, edgeStrength: 0.38 });
-  const ballastMat = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.95, edgeStrength: 0.30 });
-  const steelMat = mats.paper(PAPER_PALETTE.slateBase, { roughness: 0.74, edgeStrength: 0.45 });
-  const bumperRedMat = mats.paper(PAPER_PALETTE.stampRed, { roughness: 0.85, edgeStrength: 0.4 });
-  const amberMat = mats.paper(PAPER_PALETTE.factions.amber[1], { roughness: 0.82, edgeStrength: 0.35 });
+  const sleeperMat = mats.paper(PAPER_PALETTE.bookCover, {
+    roughness: 0.92,
+    edgeStrength: 0.20,
+    motif: 'wall_facade'
+  });
+  const ballastMat = mats.paper(PAPER_PALETTE.kraft, {
+    roughness: 0.95,
+    edgeStrength: 0.18,
+    motif: 'road_cobble'
+  });
+  const steelMat = mats.paper(PAPER_PALETTE.slateBase, {
+    roughness: 0.74,
+    edgeStrength: 0.22,
+    motif: 'factory_plate'
+  });
+  const bumperRedMat = mats.paper(PAPER_PALETTE.stampRed, {
+    roughness: 0.85,
+    edgeStrength: 0.20,
+    motif: 'armor_plate'
+  });
+  const amberMat = mats.paper(PAPER_PALETTE.factions.amber[1], {
+    roughness: 0.82,
+    edgeStrength: 0.20,
+    motif: 'factory_plate'
+  });
 
   const markRailMesh = (mesh: THREE.Mesh, shadow = false): void => {
     mesh.castShadow = shadow;
@@ -892,10 +988,10 @@ export function buildHexPopUpBookBoard(opts: {
   // 2. 双页精装牛皮硬壳封面与书页叠层切边 + 书脊两端（绝不穿出中央水彩河道，且免受棋盘迷雾着色）
   mats.setDefaultFogImmune(true);
   try {
-    const coverMat = mats.paper(PAPER_PALETTE.bookCover, { roughness: 0.9 });
-    const spineDarkMat = mats.paper(PAPER_PALETTE.bookSpineDark, { roughness: 0.92 });
-    const pageEdgeMat = mats.paper(PAPER_PALETTE.pageEdgeShade, { roughness: 0.94 });
-    const pageSideMat = mats.paper(PAPER_PALETTE.creamAlt, { roughness: 0.93 });
+    const coverMat = mats.paper(PAPER_PALETTE.bookCover, { roughness: 0.9, edgeStrength: 0.22 });
+    const spineDarkMat = mats.paper(PAPER_PALETTE.bookSpineDark, { roughness: 0.92, edgeStrength: 0.20 });
+    const pageEdgeMat = mats.paper(PAPER_PALETTE.pageEdgeShade, { roughness: 0.94, edgeStrength: 0.18 });
+    const pageSideMat = mats.paper(PAPER_PALETTE.creamAlt, { roughness: 0.93, edgeStrength: 0.18 });
 
     const leftCover = addPaperMesh(
       boardGroup,
@@ -970,14 +1066,14 @@ export function buildHexPopUpBookBoard(opts: {
     tileMap.set(`${t.gx},${t.gy}`, t);
   }
 
-  // 3. 共享几何体：3mm 倒角厚卡纸六角拼块 + 深棕暖木缝隙衬底 + 连续水彩河床片 + 扇贝波浪岸线白沫
-  const slabGeo = buildBeveledHexTileGeometry(0.966 * HEX_RADIUS, HEX_SLAB_HEIGHT);
+  // 3. 共享几何体：3mm 倒角厚卡纸六角拼块 + 暖牛皮纸缝隙衬底 + 连续水彩河床片 + 扇贝波浪岸线白沫
+  const slabGeo = buildBeveledHexTileGeometry(0.974 * HEX_RADIUS, HEX_SLAB_HEIGHT);
   const backingGeo = buildBeveledHexTileGeometry(0.984 * HEX_RADIUS, 0.020);
   const riverHexGeo = buildFlatHexGeometry(1.06 * HEX_RADIUS);
   const shoreFoamBaseGeo = buildScallopedFoamStripGeometry(0.57, 0.044, 0.003);
   bucket.geometries.push(slabGeo, backingGeo, riverHexGeo, shoreFoamBaseGeo);
 
-  const creviceMat = mats.paper(PAPER_PALETTE.tileCrevice, { roughness: 0.96 });
+  const creviceMat = mats.paper(PAPER_PALETTE.kraftCrease, { roughness: 0.96, edgeStrength: 0.16 });
   const riverMat = mats.paper(PAPER_PALETTE.river, { roughness: 0.88, edgeStrength: 0.15 });
   const riverShoalMat = mats.paper(PAPER_PALETTE.riverShoal, { roughness: 0.90, edgeStrength: 0.08 });
   const riverRippleMat = mats.paper(PAPER_PALETTE.riverDeep, { roughness: 0.9, edgeStrength: 0.12 });
@@ -992,10 +1088,20 @@ export function buildHexPopUpBookBoard(opts: {
     polygonOffsetUnits: -2
   });
   bucket.materials.push(foamMat);
-  const bankWallMat = mats.paper(PAPER_PALETTE.creamAlt, { roughness: 0.92, side: THREE.DoubleSide });
-  const roadKraftMat = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
-  const roadCoreMat = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
-  const roadInkMat = mats.paper(PAPER_PALETTE.inkSoft, { roughness: 0.95 });
+  const bankWallMat = mats.paper(PAPER_PALETTE.creamAlt, {
+    roughness: 0.92,
+    side: THREE.DoubleSide,
+    edgeStrength: 0.18
+  });
+  const roadKraftMat = mats.paper(PAPER_PALETTE.kraft, {
+    roughness: 0.92,
+    motif: 'road_cobble',
+    repeatX: 1.5,
+    repeatY: 1.5,
+    edgeStrength: 0.20
+  });
+  const roadCoreMat = mats.paper(PAPER_PALETTE.creamAlt, { roughness: 0.9, edgeStrength: 0.22 });
+  const roadInkMat = mats.paper(PAPER_PALETTE.inkSoft, { roughness: 0.95, edgeStrength: 0.14 });
 
   let riverYAccumulator = 0;
   let riverCount = 0;
@@ -1248,7 +1354,9 @@ export function buildHexPopUpBookBoard(opts: {
 
       const slabMat = mats.paper(tileSurfaceColor(tile.terrain, gx, gy), {
         roughness: 0.94,
-        edgeStrength: 0.85
+        edgeStrength: 0.22,
+        motif: tileSurfaceMotif(tile.terrain),
+        toneJitter: (hashTile(gx, gy, 97) - 0.5) * 0.09
       });
       const slab = new THREE.Mesh(slabGeo, slabMat);
       slab.position.set(wx, archY, wz);
@@ -1260,6 +1368,7 @@ export function buildHexPopUpBookBoard(opts: {
       boardGroup.add(slab);
 
       const topSurfaceY = archY + SLAB_TOTAL_H;
+      const roadZBias = ((gx + gy) & 1) * 0.0005;
 
       // 光滑 Bezier 曲线与凹角内倒角一体挤出 #C9A87C 牛皮纸公路（+ 建筑唯一主入口引桥）
       if (tile.terrain === 'road') {
@@ -1267,13 +1376,13 @@ export function buildHexPopUpBookBoard(opts: {
         const rimGeo = buildSmoothHexRoadRibbon(angles, 0.182, HEX_ROAD_RISE * 0.74);
         conformGeometryToBookArch(rimGeo, wx, archY, spreadHalfW);
         const rimMesh = addPaperMesh(boardGroup, rimGeo, roadCoreMat, bucket, true, true);
-        rimMesh.position.set(wx, topSurfaceY, wz);
+        rimMesh.position.set(wx, topSurfaceY + roadZBias, wz);
         rimMesh.userData.hexKind = 'road';
 
         const kraftGeo = buildSmoothHexRoadRibbon(angles, 0.146, HEX_ROAD_RISE);
         conformGeometryToBookArch(kraftGeo, wx, archY, spreadHalfW);
         const kraftMesh = addPaperMesh(boardGroup, kraftGeo, roadKraftMat, bucket, true, true);
-        kraftMesh.position.set(wx, topSurfaceY, wz);
+        kraftMesh.position.set(wx, topSurfaceY + roadZBias, wz);
         kraftMesh.userData.hexKind = 'road';
 
         let useBezierDashes = false;
@@ -1284,10 +1393,10 @@ export function buildHexPopUpBookBoard(opts: {
           if (dPhi > Math.PI) dPhi = Math.PI * 2 - dPhi;
           if (dPhi >= (110 * Math.PI) / 180) {
             useBezierDashes = true;
-            const p0x = Math.cos(phi0) * 0.500;
-            const p0y = Math.sin(phi0) * 0.500;
-            const p2x = Math.cos(phi1) * 0.500;
-            const p2y = Math.sin(phi1) * 0.500;
+            const p0x = Math.cos(phi0) * 0.528;
+            const p0y = Math.sin(phi0) * 0.528;
+            const p2x = Math.cos(phi1) * 0.528;
+            const p2y = Math.sin(phi1) * 0.528;
             for (const t of [0.18, 0.50, 0.82]) {
               const mt = 1 - t;
               const cx = mt * mt * p0x + t * t * p2x;
@@ -1344,13 +1453,13 @@ export function buildHexPopUpBookBoard(opts: {
           const rimGeo = buildSmoothHexRoadRibbon(apronAngles, 0.182, HEX_ROAD_RISE * 0.74, 0.24);
           conformGeometryToBookArch(rimGeo, wx, archY, spreadHalfW);
           const rimMesh = addPaperMesh(boardGroup, rimGeo, roadCoreMat, bucket, true, true);
-          rimMesh.position.set(wx, topSurfaceY, wz);
+          rimMesh.position.set(wx, topSurfaceY + roadZBias, wz);
           rimMesh.userData.hexKind = 'road';
 
           const kraftGeo = buildSmoothHexRoadRibbon(apronAngles, 0.146, HEX_ROAD_RISE, 0.24);
           conformGeometryToBookArch(kraftGeo, wx, archY, spreadHalfW);
           const kraftMesh = addPaperMesh(boardGroup, kraftGeo, roadKraftMat, bucket, true, true);
-          kraftMesh.position.set(wx, topSurfaceY, wz);
+          kraftMesh.position.set(wx, topSurfaceY + roadZBias, wz);
           kraftMesh.userData.hexKind = 'road';
         }
       }

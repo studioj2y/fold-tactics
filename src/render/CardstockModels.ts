@@ -6,6 +6,7 @@ import {
   type CardstockDisposableBucket,
   type CardstockMaterialLibrary
 } from './CardstockMaterial';
+import type { PaperPrintMotif } from './PaperPrintAtlas';
 import { HEX_DIR_ANGLES_RAD, HEX_PROP_MAX_RADIUS } from './hexGeometry';
 import type { BossPartId, CoId, FactionId, UnitTypeId } from '../core/types';
 import { PAPER_ACTED_TINT_HEX, PAPER_PALETTE } from './palette';
@@ -71,6 +72,42 @@ export interface BuiltCardstockUnit {
   readonly animatedParts: readonly THREE.Group[];
 }
 
+function partToneJitter(seedKey: number, amplitude = 0.036): number {
+  const s = Math.sin(seedKey * 12.9898 + 78.233) * 43758.5453;
+  const frac = s - Math.floor(s);
+  return (frac - 0.5) * 2 * amplitude;
+}
+
+function applyBoxPrintUVs<T extends THREE.BufferGeometry>(geo: T, scale = 1.85): T {
+  const pos = geo.getAttribute('position');
+  if (!pos) return geo;
+  if (!geo.getAttribute('normal')) {
+    geo.computeVertexNormals();
+  }
+  const norm = geo.getAttribute('normal');
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = norm ? Math.abs(norm.getX(i)) : 0;
+    const ny = norm ? Math.abs(norm.getY(i)) : 1;
+    const nz = norm ? Math.abs(norm.getZ(i)) : 0;
+    if (ny >= nx && ny >= nz) {
+      uvs[i * 2] = x * scale + 0.5;
+      uvs[i * 2 + 1] = z * scale + 0.5;
+    } else if (nx >= nz) {
+      uvs[i * 2] = z * scale + 0.5;
+      uvs[i * 2 + 1] = y * scale + 0.5;
+    } else {
+      uvs[i * 2] = x * scale + 0.5;
+      uvs[i * 2 + 1] = y * scale + 0.5;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
 function addPart<T extends THREE.BufferGeometry>(
   parent: THREE.Object3D,
   geo: T,
@@ -78,6 +115,9 @@ function addPart<T extends THREE.BufferGeometry>(
   bucket: CardstockDisposableBucket,
   opts?: { readonly minAo?: number; readonly cast?: boolean; readonly receive?: boolean }
 ): THREE.Mesh {
+  if (geo instanceof THREE.ExtrudeGeometry) {
+    applyBoxPrintUVs(geo, 1.85);
+  }
   applyVertexCreviceAO(geo, { minAo: opts?.minAo ?? 0.78, concaveBias: 0.08 });
   ensurePaperGeometryAO(geo);
   const mesh = new THREE.Mesh(geo, mat);
@@ -150,10 +190,32 @@ export function buildCardstockTerrainProp(
   }
 
   if (kind === 'mud') {
-    const mudDark = mats.paper(PAPER_PALETTE.woodPaper, { roughness: 0.95, edgeStrength: 0.35 });
-    const mudTop = mats.paper(PAPER_PALETTE.mud, { roughness: 0.92, edgeStrength: 0.4 });
-    const reedMat = mats.paper(PAPER_PALETTE.sageDark, { roughness: 0.94 });
-    const kraftReed = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.93 });
+    const mudDark = mats.paper(PAPER_PALETTE.woodPaper, {
+      roughness: 0.95,
+      edgeStrength: 0.16,
+      motif: 'mud_marsh',
+      toneJitter: partToneJitter(101, 0.03)
+    });
+    const mudTop = mats.paper(PAPER_PALETTE.mud, {
+      roughness: 0.92,
+      edgeStrength: 0.18,
+      motif: 'mud_marsh',
+      toneJitter: partToneJitter(102, 0.03)
+    });
+    const reedMat = mats.paper(PAPER_PALETTE.sageDark, {
+      roughness: 0.94,
+      edgeStrength: 0.16,
+      motif: 'forest_boughs',
+      translucency: 0.30,
+      toneJitter: partToneJitter(103, 0.035)
+    });
+    const kraftReed = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.93,
+      edgeStrength: 0.16,
+      motif: 'plain_meadow',
+      translucency: 0.28,
+      toneJitter: partToneJitter(104, 0.035)
+    });
 
     const mainPool = addPart(
       root,
@@ -211,13 +273,50 @@ export function buildCardstockTerrainProp(
   }
 
   if (kind === 'pipe_wall' || kind === 'pipe_seam') {
-    const pipeSteel = mats.paper(PAPER_PALETTE.slateDark, { flat: true, roughness: 0.91 });
-    const pipeLight = mats.paper(PAPER_PALETTE.slateLight, { flat: true, roughness: 0.9 });
-    const pierKraft = mats.paper(PAPER_PALETTE.kraftDeep, { roughness: 0.93 });
-    const flangeIvory = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
-    const seamBrass = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.91 });
-    const seamHazard = mats.paper(PAPER_PALETTE.stampRed, { roughness: 0.92 });
-    const steamLight = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.92 });
+    const pipeSteel = mats.paper(PAPER_PALETTE.slateDark, {
+      flat: true,
+      roughness: 0.91,
+      edgeStrength: 0.18,
+      motif: 'factory_plate',
+      toneJitter: partToneJitter(201, 0.025)
+    });
+    const pipeLight = mats.paper(PAPER_PALETTE.slateLight, {
+      flat: true,
+      roughness: 0.9,
+      edgeStrength: 0.18,
+      motif: 'factory_plate',
+      toneJitter: partToneJitter(202, 0.025)
+    });
+    const pierKraft = mats.paper(PAPER_PALETTE.kraftDeep, {
+      roughness: 0.93,
+      edgeStrength: 0.18,
+      motif: 'wall_facade',
+      toneJitter: partToneJitter(203, 0.03)
+    });
+    const flangeIvory = mats.paper(PAPER_PALETTE.ivory, {
+      roughness: 0.9,
+      edgeStrength: 0.16,
+      motif: 'factory_plate',
+      toneJitter: partToneJitter(204, 0.02)
+    });
+    const seamBrass = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.91,
+      edgeStrength: 0.20,
+      motif: 'factory_plate',
+      toneJitter: partToneJitter(205, 0.025)
+    });
+    const seamHazard = mats.paper(PAPER_PALETTE.stampRed, {
+      roughness: 0.92,
+      edgeStrength: 0.18,
+      motif: 'armor_plate',
+      toneJitter: partToneJitter(206, 0.025)
+    });
+    const steamLight = mats.paper(PAPER_PALETTE.ivory, {
+      roughness: 0.92,
+      edgeStrength: 0.14,
+      translucency: 0.38,
+      toneJitter: partToneJitter(207, 0.02)
+    });
 
     const baseRot =
       sameTerrainDirs.length > 0 ? HEX_DIR_ANGLES_RAD[sameTerrainDirs[0]!] ?? Math.PI * 0.5 : Math.PI * 0.5;
@@ -328,12 +427,48 @@ export function buildCardstockTerrainProp(
   }
 
   if (kind === 'mountain_a' || kind === 'mountain_b') {
-    const slateDark = mats.paper(PAPER_PALETTE.slateDark, { flat: true, roughness: 0.94 });
-    const slateBase = mats.paper(PAPER_PALETTE.slateBase, { flat: true, roughness: 0.94 });
-    const slateLight = mats.paper(PAPER_PALETTE.slateLight, { flat: true, roughness: 0.93 });
-    const slateFoot = mats.paper(PAPER_PALETTE.slateFoot, { flat: true, roughness: 0.94 });
-    const kraftDeckMat = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
-    const snowMat = mats.paper(PAPER_PALETTE.ivory, { flat: true, roughness: 0.9 });
+    const slateDark = mats.paper(PAPER_PALETTE.slateDark, {
+      flat: true,
+      roughness: 0.94,
+      edgeStrength: 0.16,
+      motif: 'mountain_strata',
+      toneJitter: partToneJitter(301, 0.035)
+    });
+    const slateBase = mats.paper(PAPER_PALETTE.slateBase, {
+      flat: true,
+      roughness: 0.94,
+      edgeStrength: 0.18,
+      motif: 'mountain_strata',
+      toneJitter: partToneJitter(302, 0.035)
+    });
+    const slateLight = mats.paper(PAPER_PALETTE.slateLight, {
+      flat: true,
+      roughness: 0.93,
+      edgeStrength: 0.20,
+      motif: 'mountain_strata',
+      toneJitter: partToneJitter(303, 0.035)
+    });
+    const slateFoot = mats.paper(PAPER_PALETTE.slateFoot, {
+      flat: true,
+      roughness: 0.94,
+      edgeStrength: 0.16,
+      motif: 'mountain_strata',
+      toneJitter: partToneJitter(304, 0.03)
+    });
+    const kraftDeckMat = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.18,
+      motif: 'wall_facade',
+      toneJitter: partToneJitter(305, 0.03)
+    });
+    const snowMat = mats.paper(PAPER_PALETTE.ivory, {
+      flat: true,
+      roughness: 0.9,
+      edgeStrength: 0.18,
+      motif: 'mountain_strata',
+      translucency: 0.22,
+      toneJitter: partToneJitter(306, 0.02)
+    });
 
     const plinthR = occupied ? 0.43 : 0.44;
     const baseContour = addPart(
@@ -433,8 +568,18 @@ export function buildCardstockTerrainProp(
   }
 
   if (kind === 'forest_a' || kind === 'forest_b') {
-    const kraftDisc = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
-    const mossDiscMat = mats.paper(PAPER_PALETTE.mossPad, { roughness: 0.94 });
+    const kraftDisc = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.16,
+      motif: 'plain_meadow',
+      toneJitter: partToneJitter(401, 0.03)
+    });
+    const mossDiscMat = mats.paper(PAPER_PALETTE.mossPad, {
+      roughness: 0.94,
+      edgeStrength: 0.16,
+      motif: 'plain_meadow',
+      toneJitter: partToneJitter(402, 0.035)
+    });
     const kraftGeo = new THREE.CylinderGeometry(0.42, 0.43, 0.012, 16);
     kraftGeo.translate(0, 0.006, 0);
     addPart(root, kraftGeo, kraftDisc, bucket, { minAo: 0.86 });
@@ -443,10 +588,34 @@ export function buildCardstockTerrainProp(
     mossGeo.translate(0, 0.010, 0);
     addPart(root, mossGeo, mossDiscMat, bucket, { minAo: 0.86 });
 
-    const matDeep = mats.paper(PAPER_PALETTE.forestDeep, { roughness: 0.93 });
-    const matDark = mats.paper(PAPER_PALETTE.sageDark, { roughness: 0.93 });
-    const matBase = mats.paper(PAPER_PALETTE.sageBase, { roughness: 0.93 });
-    const matLight = mats.paper(PAPER_PALETTE.sageLight, { roughness: 0.92 });
+    const matDeep = mats.paper(PAPER_PALETTE.forestDeep, {
+      roughness: 0.93,
+      edgeStrength: 0.16,
+      motif: 'forest_boughs',
+      translucency: 0.28,
+      toneJitter: partToneJitter(403, 0.04)
+    });
+    const matDark = mats.paper(PAPER_PALETTE.sageDark, {
+      roughness: 0.93,
+      edgeStrength: 0.18,
+      motif: 'forest_boughs',
+      translucency: 0.32,
+      toneJitter: partToneJitter(404, 0.04)
+    });
+    const matBase = mats.paper(PAPER_PALETTE.sageBase, {
+      roughness: 0.93,
+      edgeStrength: 0.18,
+      motif: 'forest_boughs',
+      translucency: 0.34,
+      toneJitter: partToneJitter(405, 0.04)
+    });
+    const matLight = mats.paper(PAPER_PALETTE.sageLight, {
+      roughness: 0.92,
+      edgeStrength: 0.20,
+      motif: 'forest_boughs',
+      translucency: 0.36,
+      toneJitter: partToneJitter(406, 0.04)
+    });
 
     const makeTreeGeo = (isPine: boolean): THREE.BufferGeometry => {
       const s = new THREE.Shape();
@@ -485,6 +654,7 @@ export function buildCardstockTerrainProp(
         bevelSegments: 1
       });
       geo.translate(0, 0, -0.008);
+      applyBoxPrintUVs(geo, 2.0);
       applyVertexCreviceAO(geo, { minAo: 0.78 });
       bucket.geometries.push(geo);
       return geo;
@@ -600,8 +770,16 @@ export function buildCardstockTerrainProp(
   const buildOccupiedForecourt = (): void => {
     bldgBody.scale.setScalar(0.72);
     bldgBody.position.set(0, 0, -0.14);
-    const ivoryTrim = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
-    const kraftPad = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
+    const ivoryTrim = mats.paper(PAPER_PALETTE.ivory, {
+      roughness: 0.9,
+      edgeStrength: 0.18,
+      motif: 'wall_facade'
+    });
+    const kraftPad = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.18,
+      motif: 'road_cobble'
+    });
     const courtRim = addPart(
       root,
       new RoundedBoxGeometry(0.38, 0.012, 0.20, 1, 0.004),
@@ -621,11 +799,40 @@ export function buildCardstockTerrainProp(
   };
 
   if (kind === 'city') {
-    const wallMain = mats.paper(ramp[2], { flat: true, roughness: 0.93 });
-    const wallShade = mats.paper(ramp[1], { flat: true, roughness: 0.94 });
-    const roofKraft = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
-    const trimIvory = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
-    const darkWin = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.15 });
+    const wallMain = mats.paper(ramp[2], {
+      flat: true,
+      roughness: 0.93,
+      edgeStrength: 0.18,
+      motif: 'wall_facade',
+      toneJitter: partToneJitter(501, 0.03)
+    });
+    const wallShade = mats.paper(ramp[1], {
+      flat: true,
+      roughness: 0.94,
+      edgeStrength: 0.16,
+      motif: 'wall_facade',
+      toneJitter: partToneJitter(502, 0.03)
+    });
+    const roofKraft = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.20,
+      motif: 'roof_shingles',
+      translucency: 0.24,
+      toneJitter: partToneJitter(503, 0.03)
+    });
+    const awningMat = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.20,
+      motif: 'roof_shingles',
+      translucency: 0.34,
+      toneJitter: partToneJitter(504, 0.03)
+    });
+    const trimIvory = mats.paper(PAPER_PALETTE.ivory, {
+      roughness: 0.9,
+      edgeStrength: 0.18,
+      motif: 'wall_facade'
+    });
+    const darkWin = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.14 });
 
     // 主钟楼公寓（底盘角距严格 <= 0.39 <= 0.72 * R）
     const tallBlock = addPart(
@@ -682,7 +889,7 @@ export function buildCardstockTerrainProp(
     const awning = addPart(
       bldgBody,
       new RoundedBoxGeometry(0.16, 0.02, 0.07, 1, 0.004),
-      roofKraft,
+      awningMat,
       bucket,
       { minAo: 0.88 }
     );
@@ -716,11 +923,34 @@ export function buildCardstockTerrainProp(
   }
 
   if (kind === 'airport') {
-    const hangarMain = mats.paper(ramp[2], { flat: true, roughness: 0.93 });
-    const hangarTrim = mats.paper(ramp[1], { flat: true, roughness: 0.94 });
-    const roofKraft = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
-    const ivoryTrim = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
-    const darkBay = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.15 });
+    const hangarMain = mats.paper(ramp[2], {
+      flat: true,
+      roughness: 0.93,
+      edgeStrength: 0.18,
+      motif: 'factory_plate',
+      translucency: 0.22,
+      toneJitter: partToneJitter(601, 0.03)
+    });
+    const hangarTrim = mats.paper(ramp[1], {
+      flat: true,
+      roughness: 0.94,
+      edgeStrength: 0.18,
+      motif: 'wall_facade',
+      toneJitter: partToneJitter(602, 0.03)
+    });
+    const roofKraft = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.20,
+      motif: 'roof_shingles',
+      translucency: 0.24,
+      toneJitter: partToneJitter(603, 0.03)
+    });
+    const ivoryTrim = mats.paper(PAPER_PALETTE.ivory, {
+      roughness: 0.9,
+      edgeStrength: 0.18,
+      motif: 'factory_plate'
+    });
+    const darkBay = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.14 });
 
     // 折纸弧顶机库 + 塔台与旋转雷达
     const archShape = new THREE.Shape();
@@ -799,12 +1029,39 @@ export function buildCardstockTerrainProp(
   }
 
   if (kind === 'factory') {
-    const wallMain = mats.paper(ramp[2], { flat: true, roughness: 0.93 });
-    const wallShade = mats.paper(ramp[1], { flat: true, roughness: 0.94 });
-    const stackKraft = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.92 });
-    const darkWin = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.15 });
-    const smokeDark = mats.paper(PAPER_PALETTE.kraft, { roughness: 0.94 });
-    const smokeLight = mats.paper(PAPER_PALETTE.creamAlt, { roughness: 0.94 });
+    const wallMain = mats.paper(ramp[2], {
+      flat: true,
+      roughness: 0.93,
+      edgeStrength: 0.18,
+      motif: 'factory_plate',
+      toneJitter: partToneJitter(701, 0.03)
+    });
+    const wallShade = mats.paper(ramp[1], {
+      flat: true,
+      roughness: 0.94,
+      edgeStrength: 0.16,
+      motif: 'wall_facade',
+      toneJitter: partToneJitter(702, 0.03)
+    });
+    const stackKraft = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.18,
+      motif: 'factory_plate',
+      toneJitter: partToneJitter(703, 0.03)
+    });
+    const darkWin = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.14 });
+    const smokeDark = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.94,
+      edgeStrength: 0.14,
+      translucency: 0.36,
+      toneJitter: partToneJitter(704, 0.025)
+    });
+    const smokeLight = mats.paper(PAPER_PALETTE.creamAlt, {
+      roughness: 0.94,
+      edgeStrength: 0.14,
+      translucency: 0.38,
+      toneJitter: partToneJitter(705, 0.02)
+    });
 
     // 锯齿工厂主楼（底面占地严格 <= 0.37 <= 0.72 * R，拔高体量至 ~1.0）
     const hallShape = new THREE.Shape();
@@ -833,8 +1090,23 @@ export function buildCardstockTerrainProp(
     });
     annex.position.set(-0.20, 0.125, 0.14);
 
-    const ivoryTrim = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
-    const kraftCollar = mats.paper(PAPER_PALETTE.kraftDeep, { roughness: 0.92 });
+    const ivoryTrim = mats.paper(PAPER_PALETTE.ivory, {
+      roughness: 0.9,
+      edgeStrength: 0.18,
+      motif: 'wall_facade'
+    });
+    const kraftCollar = mats.paper(PAPER_PALETTE.kraftDeep, {
+      roughness: 0.92,
+      edgeStrength: 0.18,
+      motif: 'factory_plate'
+    });
+    const awningRoofMat = mats.paper(PAPER_PALETTE.kraft, {
+      roughness: 0.92,
+      edgeStrength: 0.20,
+      motif: 'roof_shingles',
+      translucency: 0.32,
+      toneJitter: partToneJitter(706, 0.03)
+    });
 
     // 凸出象牙白窗框 + 大门牛皮纸斜雨棚 + 锯齿屋脊盖条 + 烟囱顶箍
     for (const wx of [-0.03, 0.08, 0.19]) {
@@ -853,7 +1125,7 @@ export function buildCardstockTerrainProp(
       cast: false
     });
     door.position.set(-0.20, 0.075, 0.245);
-    const awning = addPart(bldgBody, new RoundedBoxGeometry(0.13, 0.022, 0.06, 1, 0.004), stackKraft, bucket, {
+    const awning = addPart(bldgBody, new RoundedBoxGeometry(0.13, 0.022, 0.06, 1, 0.004), awningRoofMat, bucket, {
       minAo: 0.88
     });
     awning.position.set(-0.20, 0.165, 0.258);
@@ -914,21 +1186,38 @@ export function buildCardstockTerrainProp(
   // hq / com_tower 阶梯纸塔（底座 0.46 × 0.46 -> 角距 0.325 <= 0.415）
   const bodyMat = mats.paper(kind === 'hq' ? PAPER_PALETTE.kraft : ramp[1], {
     flat: true,
-    roughness: 0.92
+    roughness: 0.92,
+    edgeStrength: 0.18,
+    motif: 'wall_facade',
+    toneJitter: partToneJitter(801, 0.03)
   });
   const capMat = mats.paper(kind === 'hq' ? PAPER_PALETTE.kraftDeep : ramp[0], {
     flat: true,
-    roughness: 0.93
+    roughness: 0.93,
+    edgeStrength: 0.20,
+    motif: 'roof_shingles',
+    translucency: 0.24,
+    toneJitter: partToneJitter(802, 0.03)
   });
-  const slitMat = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.15 });
+  const slitMat = mats.paper(PAPER_PALETTE.windowShadow, { roughness: 0.96, edgeStrength: 0.14 });
 
   const tiers: ReadonlyArray<readonly [number, number, number]> = [
     [0.50, 0.32, 0.16],
     [0.37, 0.26, 0.45],
     [0.25, 0.22, 0.69]
   ];
-  const factionBandMat = mats.paper(ramp[1], { flat: true, roughness: 0.92 });
-  const ivorySillMat = mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 });
+  const factionBandMat = mats.paper(ramp[1], {
+    flat: true,
+    roughness: 0.92,
+    edgeStrength: 0.20,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(803, 0.025)
+  });
+  const ivorySillMat = mats.paper(PAPER_PALETTE.ivory, {
+    roughness: 0.9,
+    edgeStrength: 0.18,
+    motif: 'wall_facade'
+  });
 
   for (const [w, h, cy] of tiers) {
     const tier = addPart(bldgBody, new RoundedBoxGeometry(w, h, w, 2, 0.014), bodyMat, bucket, {
@@ -979,7 +1268,12 @@ export function buildCardstockTerrainProp(
     const dish = addPart(
       bldgBody,
       new THREE.CylinderGeometry(0.11, 0.04, 0.05, 10),
-      mats.paper(PAPER_PALETTE.ivory, { roughness: 0.9 }),
+      mats.paper(PAPER_PALETTE.ivory, {
+        roughness: 0.9,
+        edgeStrength: 0.20,
+        motif: 'factory_plate',
+        translucency: 0.26
+      }),
       bucket,
       { minAo: 0.88 }
     );
@@ -1012,16 +1306,58 @@ function attachCoVehicleSignatureKit(
   const ramp = PAPER_PALETTE.factions[faction] ?? PAPER_PALETTE.factions.crimson;
   const goldMat = mats.paper(muteActedHex(PAPER_PALETTE.factions.amber[1], acted), {
     roughness: 0.88,
-    rimStrength: acted ? 0.1 : 0.28
+    edgeStrength: acted ? 0.14 : 0.22,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(901, 0.025)
   });
-  const ivoryMat = mats.paper(muteActedHex(PAPER_PALETTE.ivory, acted), { roughness: 0.9 });
-  const accentMat = mats.paper(muteActedHex(ramp[2], acted), { flat: true, roughness: 0.9 });
-  const darkMat = mats.paper(muteActedHex(ramp[0], acted), { flat: true, roughness: 0.94 });
-  const kraftMat = mats.paper(muteActedHex(PAPER_PALETTE.kraft, acted), { roughness: 0.92 });
-  const redMat = mats.paper(muteActedHex(PAPER_PALETTE.stampRed, acted), { roughness: 0.9 });
-  const greenMat = mats.paper(muteActedHex(PAPER_PALETTE.factions.verdant[2], acted), { roughness: 0.9 });
-  const azureMat = mats.paper(muteActedHex(PAPER_PALETTE.factions.azure[2], acted), { roughness: 0.9 });
-  const sootMat = mats.paper(muteActedHex(PAPER_PALETTE.trackCharcoal, acted), { roughness: 0.95 });
+  const ivoryMat = mats.paper(muteActedHex(PAPER_PALETTE.ivory, acted), {
+    roughness: 0.9,
+    edgeStrength: 0.18,
+    motif: 'wall_facade',
+    translucency: 0.24
+  });
+  const accentMat = mats.paper(muteActedHex(ramp[2], acted), {
+    flat: true,
+    roughness: 0.9,
+    edgeStrength: acted ? 0.14 : 0.20,
+    motif: 'armor_plate',
+    translucency: 0.32,
+    toneJitter: partToneJitter(902, 0.03)
+  });
+  const darkMat = mats.paper(muteActedHex(ramp[0], acted), {
+    flat: true,
+    roughness: 0.94,
+    edgeStrength: 0.16,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(903, 0.03)
+  });
+  const kraftMat = mats.paper(muteActedHex(PAPER_PALETTE.kraft, acted), {
+    roughness: 0.92,
+    edgeStrength: 0.18,
+    motif: 'factory_plate',
+    toneJitter: partToneJitter(904, 0.03)
+  });
+  const redMat = mats.paper(muteActedHex(PAPER_PALETTE.stampRed, acted), {
+    roughness: 0.9,
+    edgeStrength: 0.20,
+    motif: 'armor_plate'
+  });
+  const greenMat = mats.paper(muteActedHex(PAPER_PALETTE.factions.verdant[2], acted), {
+    roughness: 0.9,
+    edgeStrength: 0.20,
+    motif: 'armor_plate'
+  });
+  const azureMat = mats.paper(muteActedHex(PAPER_PALETTE.factions.azure[2], acted), {
+    roughness: 0.9,
+    edgeStrength: 0.20,
+    motif: 'armor_plate',
+    translucency: coId === 'noah' ? 0.34 : 0.24
+  });
+  const sootMat = mats.paper(muteActedHex(PAPER_PALETTE.trackCharcoal, acted), {
+    roughness: 0.95,
+    edgeStrength: 0.16,
+    motif: 'factory_plate'
+  });
 
   // 1. 双层六角指挥官勋章底座（地面单位）或金边指挥翼标（空中 GUN）
   if (!isAir) {
@@ -1387,7 +1723,11 @@ function addTankTreads(
     readonly wheelCount: number;
   }
 ): void {
-  const trackMat = mats.paper(PAPER_PALETTE.trackCharcoal, { roughness: 0.96, edgeStrength: 0.5 });
+  const trackMat = mats.paper(PAPER_PALETTE.trackCharcoal, {
+    roughness: 0.96,
+    edgeStrength: 0.16,
+    motif: 'armor_plate'
+  });
   const { trackOffsetX, trackWidth, trackHeight, trackLength, wheelCount } = opts;
   for (const sx of [-trackOffsetX, trackOffsetX]) {
     const track = addPart(
@@ -1419,17 +1759,56 @@ function buildBaseCardstockUnitModel(
   const countOverride = typeof countOrOpts === 'number' ? countOrOpts : countOrOpts.countOverride ?? 3;
   const acted = typeof countOrOpts === 'number' ? false : Boolean(countOrOpts.acted);
   const ramp = PAPER_PALETTE.factions[faction] ?? PAPER_PALETTE.factions.crimson;
-  const matOpts = acted ? { flat: true, roughness: 0.96, rimStrength: 0.08 } : { flat: true, roughness: 0.93 };
-  const armorLight = mats.paper(muteActedHex(ramp[2], acted), { ...matOpts, roughness: acted ? 0.96 : 0.92 });
-  const armorBase = mats.paper(muteActedHex(ramp[1], acted), matOpts);
-  const armorDark = mats.paper(muteActedHex(ramp[0], acted), { ...matOpts, roughness: acted ? 0.97 : 0.94 });
+  const isInfantry = kind === 'INF' || kind === 'EXO';
+  const isIndustrial = kind === 'HOW' || kind === 'KAT' || kind === 'SUP';
+  const kindSeed = kind.charCodeAt(0) * 31 + kind.charCodeAt(1) * 7;
+  const unitMotif: PaperPrintMotif = isInfantry
+    ? 'infantry_card'
+    : isIndustrial
+      ? 'factory_plate'
+      : 'armor_plate';
+  const edgeBase = acted ? 0.14 : 0.20;
+  const matOpts = acted
+    ? { flat: true, roughness: 0.96, edgeStrength: edgeBase, motif: unitMotif }
+    : { flat: true, roughness: 0.93, edgeStrength: edgeBase, motif: unitMotif };
+  const armorLight = mats.paper(muteActedHex(ramp[2], acted), {
+    ...matOpts,
+    roughness: acted ? 0.96 : 0.92,
+    translucency: isInfantry ? 0.22 : 0,
+    toneJitter: partToneJitter(kindSeed + 1, 0.03)
+  });
+  const armorBase = mats.paper(muteActedHex(ramp[1], acted), {
+    ...matOpts,
+    translucency: isInfantry ? 0.22 : 0,
+    toneJitter: partToneJitter(kindSeed + 2, 0.03)
+  });
+  const armorDark = mats.paper(muteActedHex(ramp[0], acted), {
+    ...matOpts,
+    roughness: acted ? 0.97 : 0.94,
+    toneJitter: partToneJitter(kindSeed + 3, 0.03)
+  });
   const kraftBarrel = mats.paper(muteActedHex(PAPER_PALETTE.kraft, acted), {
     roughness: acted ? 0.95 : 0.92,
-    rimStrength: acted ? 0.08 : 0.22
+    edgeStrength: acted ? 0.14 : 0.18,
+    motif: isInfantry ? 'plain_meadow' : 'factory_plate',
+    toneJitter: partToneJitter(kindSeed + 4, 0.025)
   });
-  const trackMat = mats.paper(PAPER_PALETTE.trackCharcoal, { roughness: 0.96, edgeStrength: 0.5 });
-  const ivoryMat = mats.paper(muteActedHex(PAPER_PALETTE.ivory, acted), { roughness: 0.9 });
-  const rocketTipMat = mats.paper(muteActedHex(PAPER_PALETTE.stampRed, acted), { roughness: 0.92 });
+  const trackMat = mats.paper(PAPER_PALETTE.trackCharcoal, {
+    roughness: 0.96,
+    edgeStrength: 0.16,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(kindSeed + 5, 0.02)
+  });
+  const ivoryMat = mats.paper(muteActedHex(PAPER_PALETTE.ivory, acted), {
+    roughness: 0.9,
+    edgeStrength: 0.18,
+    motif: 'wall_facade'
+  });
+  const rocketTipMat = mats.paper(muteActedHex(PAPER_PALETTE.stampRed, acted), {
+    roughness: 0.92,
+    edgeStrength: 0.20,
+    motif: 'armor_plate'
+  });
 
   const root = new THREE.Group();
   const hullPivot = new THREE.Group();
@@ -1500,7 +1879,8 @@ function buildBaseCardstockUnitModel(
     if (heavy) {
       const eliteGoldMat = mats.paper(muteActedHex(PAPER_PALETTE.factions.amber[1], acted), {
         roughness: 0.88,
-        rimStrength: acted ? 0.1 : 0.26
+        edgeStrength: acted ? 0.14 : 0.22,
+        motif: 'armor_plate'
       });
       const blade = addPart(
         hullPivot,
@@ -1561,7 +1941,8 @@ function buildBaseCardstockUnitModel(
         new THREE.BoxGeometry(0.068, 0.014, 0.24),
         mats.paper(muteActedHex(PAPER_PALETTE.factions.amber[1], acted), {
           roughness: 0.88,
-          rimStrength: acted ? 0.1 : 0.26
+          edgeStrength: acted ? 0.14 : 0.22,
+          motif: 'armor_plate'
         }),
         bucket,
         { minAo: 0.9 }
@@ -1689,6 +2070,7 @@ function buildBaseCardstockUnitModel(
     });
     figGeo.translate(0, 0, -0.012);
     figGeo.rotateY(-Math.PI * 0.5); // 使枪口指向 +Z 前方
+    applyBoxPrintUVs(figGeo, 2.2);
     applyVertexCreviceAO(figGeo, { minAo: 0.78 });
     bucket.geometries.push(figGeo);
 
@@ -2130,7 +2512,26 @@ function buildBaseCardstockUnitModel(
     bucket,
     { minAo: 0.84 }
   );
-  const canopy = addPart(gunGroup, new THREE.BoxGeometry(0.12, 0.08, 0.18), trackMat, bucket, {
+  const canopyMat = mats.paper(PAPER_PALETTE.trackCharcoal, {
+    roughness: 0.96,
+    edgeStrength: 0.16,
+    motif: 'armor_plate',
+    translucency: 0.24
+  });
+  const wingMat = mats.paper(muteActedHex(ramp[1], acted), {
+    ...matOpts,
+    translucency: 0.28,
+    toneJitter: partToneJitter(kindSeed + 6, 0.03)
+  });
+  const rotorMat = mats.paper(muteActedHex(PAPER_PALETTE.kraft, acted), {
+    roughness: acted ? 0.95 : 0.92,
+    edgeStrength: acted ? 0.14 : 0.18,
+    motif: 'factory_plate',
+    translucency: 0.34,
+    toneJitter: partToneJitter(kindSeed + 7, 0.025)
+  });
+
+  const canopy = addPart(gunGroup, new THREE.BoxGeometry(0.12, 0.08, 0.18), canopyMat, bucket, {
     minAo: 0.9
   });
   canopy.position.set(0, 0.035, 0.14);
@@ -2154,7 +2555,7 @@ function buildBaseCardstockUnitModel(
   });
   chinPod.position.set(0, -0.055, 0.22);
 
-  const wing = addPart(gunGroup, new RoundedBoxGeometry(0.42, 0.028, 0.11, 2, 0.008), armorBase, bucket, {
+  const wing = addPart(gunGroup, new RoundedBoxGeometry(0.42, 0.028, 0.11, 2, 0.008), wingMat, bucket, {
     minAo: 0.86
   });
   wing.position.set(0, 0.0, 0.02);
@@ -2176,11 +2577,11 @@ function buildBaseCardstockUnitModel(
   });
   hub.position.set(0, 0.08, 0.02);
 
-  const bladeA = addPart(gunGroup, new THREE.BoxGeometry(0.56, 0.01, 0.042), kraftBarrel, bucket, {
+  const bladeA = addPart(gunGroup, new THREE.BoxGeometry(0.56, 0.01, 0.042), rotorMat, bucket, {
     minAo: 0.92
   });
   bladeA.position.set(0, 0.105, 0.02);
-  const bladeB = addPart(gunGroup, new THREE.BoxGeometry(0.042, 0.01, 0.56), kraftBarrel, bucket, {
+  const bladeB = addPart(gunGroup, new THREE.BoxGeometry(0.042, 0.01, 0.56), rotorMat, bucket, {
     minAo: 0.92
   });
   bladeB.position.set(0, 0.105, 0.02);
@@ -2231,14 +2632,66 @@ export function buildCardstockBossCarModel(
   contactDecal.position.set(0, 0.002, 0);
   root.add(contactDecal);
 
-  const chassisMat = mats.paper(PAPER_PALETTE.slateDark, { roughness: 0.82, edgeStrength: 0.4 });
-  const sootBaseMat = mats.paper(PAPER_PALETTE.factions.soot[0], { roughness: 0.86, edgeStrength: 0.42 });
-  const sootMidMat = mats.paper(PAPER_PALETTE.factions.soot[1], { roughness: 0.85, edgeStrength: 0.4 });
-  const crimsonMat = mats.paper(PAPER_PALETTE.factions.crimson[1], { roughness: 0.84, edgeStrength: 0.4 });
-  const brassMat = mats.paper(PAPER_PALETTE.factions.amber[1], { roughness: 0.76, edgeStrength: 0.38 });
-  const kraftMat = mats.paper(PAPER_PALETTE.kraftDeep, { roughness: 0.90, edgeStrength: 0.35 });
-  const wreckMat = mats.paper(PAPER_PALETTE.sootAsh, { roughness: 0.94, edgeStrength: 0.32 });
-  const scorchMat = mats.paper(PAPER_PALETTE.inkSoft, { roughness: 0.92, edgeStrength: 0.3 });
+  const chassisMat = mats.paper(PAPER_PALETTE.slateDark, {
+    roughness: 0.82,
+    edgeStrength: 0.18,
+    motif: 'factory_plate',
+    toneJitter: partToneJitter(1001, 0.025)
+  });
+  const sootBaseMat = mats.paper(PAPER_PALETTE.factions.soot[0], {
+    roughness: 0.86,
+    edgeStrength: 0.18,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(1002, 0.025)
+  });
+  const sootMidMat = mats.paper(PAPER_PALETTE.factions.soot[1], {
+    roughness: 0.85,
+    edgeStrength: 0.18,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(1003, 0.025)
+  });
+  const crimsonMat = mats.paper(PAPER_PALETTE.factions.crimson[1], {
+    roughness: 0.84,
+    edgeStrength: 0.20,
+    motif: 'armor_plate',
+    toneJitter: partToneJitter(1004, 0.025)
+  });
+  const roofMat = mats.paper(PAPER_PALETTE.factions.crimson[1], {
+    roughness: 0.84,
+    edgeStrength: 0.20,
+    motif: 'roof_shingles',
+    translucency: 0.22,
+    toneJitter: partToneJitter(1005, 0.025)
+  });
+  const brassMat = mats.paper(PAPER_PALETTE.factions.amber[1], {
+    roughness: 0.76,
+    edgeStrength: 0.20,
+    motif: 'factory_plate',
+    toneJitter: partToneJitter(1006, 0.02)
+  });
+  const kraftMat = mats.paper(PAPER_PALETTE.kraftDeep, {
+    roughness: 0.90,
+    edgeStrength: 0.18,
+    motif: 'factory_plate',
+    toneJitter: partToneJitter(1007, 0.025)
+  });
+  const wreckMat = mats.paper(PAPER_PALETTE.sootAsh, {
+    roughness: 0.94,
+    edgeStrength: 0.16,
+    motif: 'factory_plate',
+    toneJitter: partToneJitter(1008, 0.025)
+  });
+  const smokePuffMat = mats.paper(PAPER_PALETTE.sootAsh, {
+    roughness: 0.94,
+    edgeStrength: 0.14,
+    translucency: 0.36,
+    toneJitter: partToneJitter(1009, 0.025)
+  });
+  const scorchMat = mats.paper(PAPER_PALETTE.inkSoft, {
+    roughness: 0.92,
+    edgeStrength: 0.16,
+    motif: 'factory_plate'
+  });
 
   // 共享双轴铁道底盘 + 4 对车轮
   const chassis = addPart(bodyPivot, new THREE.BoxGeometry(1.78, 0.09, 0.54), chassisMat, bucket, {
@@ -2291,7 +2744,7 @@ export function buildCardstockBossCarModel(
     });
     body.position.set(0.10, 0.29, 0);
 
-    const roof = addPart(bodyPivot, new THREE.BoxGeometry(0.76, 0.14, 0.52), crimsonMat, bucket, {
+    const roof = addPart(bodyPivot, new THREE.BoxGeometry(0.76, 0.14, 0.52), roofMat, bucket, {
       minAo: 0.88
     });
     roof.position.set(0.40, 0.50, 0);
@@ -2327,7 +2780,7 @@ export function buildCardstockBossCarModel(
       addPart(
         puffGroup,
         new THREE.DodecahedronGeometry(0.08 - pIdx * 0.015, 0),
-        wreckMat,
+        smokePuffMat,
         bucket,
         { minAo: 0.90 }
       );
