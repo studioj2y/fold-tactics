@@ -38,6 +38,7 @@ export interface VertexCreviceAoOptions {
   readonly topY?: number;
   readonly minAo?: number;
   readonly concaveBias?: number;
+  readonly toneJitter?: number;
 }
 
 /**
@@ -210,6 +211,13 @@ export function applyVertexCreviceAO<T extends THREE.BufferGeometry>(
   const spanY = Math.max(0.001, topY - bottomY);
   const minAo = Math.max(0.55, Math.min(0.98, opts.minAo ?? 0.76));
   const concaveBias = opts.concaveBias ?? 0.08;
+  const rawJitter = opts.toneJitter ?? 0;
+  const hasJitter = Math.abs(rawJitter) > 1e-4;
+  const clampedJitter = Math.max(-0.15, Math.min(0.15, rawJitter));
+  const k = 1 + clampedJitter;
+  const tintR = hasJitter ? k * (1 + (k - 1) * 0.35) : 1;
+  const tintG = hasJitter ? k : 1;
+  const tintB = hasJitter ? k * (1 - (k - 1) * 0.5) : 1;
 
   const count = pos.count;
   const colors = new Float32Array(count * 3);
@@ -227,9 +235,18 @@ export function applyVertexCreviceAO<T extends THREE.BufferGeometry>(
     const gLow = minAo;
     const bLow = Math.max(0.45, minAo - 0.045);
 
-    colors[i * 3] = rLow + (1 - rLow) * t;
-    colors[i * 3 + 1] = gLow + (1 - gLow) * t;
-    colors[i * 3 + 2] = bLow + (1 - bLow) * t;
+    let r = rLow + (1 - rLow) * t;
+    let g = gLow + (1 - gLow) * t;
+    let b = bLow + (1 - bLow) * t;
+    if (hasJitter) {
+      r = Math.max(0.01, Math.min(1, r * tintR));
+      g = Math.max(0.01, Math.min(1, g * tintG));
+      b = Math.max(0.01, Math.min(1, b * tintB));
+    }
+
+    colors[i * 3] = r;
+    colors[i * 3 + 1] = g;
+    colors[i * 3 + 2] = b;
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
