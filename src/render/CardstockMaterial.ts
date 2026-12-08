@@ -530,9 +530,16 @@ varying vec3 vCardWorldNormal;`
         .replace(
           '#include <project_vertex>',
           `#include <project_vertex>
-vec4 cardWorldPos4 = modelMatrix * vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+vec4 cardInstPos = instanceMatrix * vec4( transformed, 1.0 );
+vec3 cardInstNorm = mat3( instanceMatrix ) * objectNormal;
+#else
+vec4 cardInstPos = vec4( transformed, 1.0 );
+vec3 cardInstNorm = objectNormal;
+#endif
+vec4 cardWorldPos4 = modelMatrix * cardInstPos;
 vCardWorldPos = cardWorldPos4.xyz;
-vCardWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
+vCardWorldNormal = normalize( mat3( modelMatrix ) * cardInstNorm );`
         );
 
       const fogUniformDecls = fogImmune

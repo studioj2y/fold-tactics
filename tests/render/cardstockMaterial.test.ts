@@ -207,6 +207,8 @@ describe('CardstockMaterial', () => {
     fogMat.onBeforeCompile(mockFogShader, {} as THREE.WebGLRenderer);
 
     expect(mockFogShader.uniforms.uFogActive?.value).toBe(1);
+    expect(mockFogShader.vertexShader).toContain('#ifdef USE_INSTANCING');
+    expect(mockFogShader.vertexShader).toContain('instanceMatrix');
     expect(mockFogShader.fragmentShader).toContain('uFogMaskTex');
     expect(mockFogShader.fragmentShader).toContain('hatchLine1');
 

@@ -6,6 +6,7 @@ import {
   type CardstockDisposableBucket,
   type CardstockMaterialLibrary
 } from './CardstockMaterial';
+import { mergeStaticMeshesInGroup } from './geometryBatch';
 import type { PaperPrintMotif } from './PaperPrintAtlas';
 import {
   HEX_DIR_ANGLES_RAD,
@@ -64,6 +65,9 @@ export interface RiverRippleAnimItem {
   readonly travelSpan: number;
   readonly speedHz: number;
   readonly phaseOffset: number;
+  readonly instIndex?: number;
+  readonly ripInst?: THREE.InstancedMesh;
+  readonly crestInst?: THREE.InstancedMesh;
 }
 
 export interface RiverShoreLapAnimItem {
@@ -78,6 +82,8 @@ export interface RiverShoreLapAnimItem {
   readonly speedRad: number;
   readonly phase: number;
   readonly breatheScaleZ: number;
+  readonly instIndex?: number;
+  readonly instMesh?: THREE.InstancedMesh;
 }
 
 export type RiverAnimatedItem = RiverRippleAnimItem | RiverShoreLapAnimItem;
@@ -96,6 +102,7 @@ export function updateRiverAnimItems(
   items: readonly RiverAnimatedItem[],
   timeSec: number
 ): void {
+  const dirtyInsts = new Set<THREE.InstancedMesh>();
   for (const item of items) {
     if (item.kind === 'ripple_glide') {
       const t = (((timeSec * item.speedHz + item.phaseOffset) % 1) + 1) % 1;
@@ -107,6 +114,17 @@ export function updateRiverAnimItems(
       const scaleXZ = 0.34 + 0.66 * env;
       item.group.position.set(wx, wy, wz);
       item.group.scale.set(scaleXZ, 1, scaleXZ);
+      if (item.instIndex !== undefined && (item.ripInst || item.crestInst)) {
+        item.group.updateMatrix();
+        if (item.ripInst) {
+          item.ripInst.setMatrixAt(item.instIndex, item.group.matrix);
+          dirtyInsts.add(item.ripInst);
+        }
+        if (item.crestInst) {
+          item.crestInst.setMatrixAt(item.instIndex, item.group.matrix);
+          dirtyInsts.add(item.crestInst);
+        }
+      }
     } else {
       const wave = Math.sin(timeSec * item.speedRad + item.phase);
       const shift = wave * item.amplitude;
@@ -116,7 +134,15 @@ export function updateRiverAnimItems(
         item.baseZ - item.normalZ * shift
       );
       item.mesh.scale.set(1, 1, 1 + wave * item.breatheScaleZ);
+      if (item.instMesh && item.instIndex !== undefined) {
+        item.mesh.updateMatrix();
+        item.instMesh.setMatrixAt(item.instIndex, item.mesh.matrix);
+        dirtyInsts.add(item.instMesh);
+      }
     }
+  }
+  for (const inst of dirtyInsts) {
+    inst.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -457,6 +483,40 @@ function conformGeometryToBookArch(
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
+}
+
+function buildRippleChevronGeometry(
+  w: number,
+  h: number,
+  d: number,
+  offsetX: number,
+  offsetY: number,
+  offsetZ: number,
+  bucket: CardstockDisposableBucket,
+  withPaperAo: boolean
+): THREE.BufferGeometry {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial();
+  const baseGeo = new THREE.BoxGeometry(w, h, d);
+  if (withPaperAo) {
+    ensurePaperGeometryAO(baseGeo);
+  }
+  for (const armSign of [-1, 1] as const) {
+    const m = new THREE.Mesh(baseGeo, mat);
+    m.position.set(armSign * offsetX, offsetY, offsetZ);
+    m.rotation.y = armSign * 0.48;
+    g.add(m);
+  }
+  const tmpBucket: CardstockDisposableBucket = { geometries: [], materials: [], textures: [] };
+  mergeStaticMeshesInGroup(g, tmpBucket);
+  baseGeo.dispose();
+  mat.dispose();
+  const merged = (g.children[0] as THREE.Mesh).geometry;
+  if (withPaperAo) {
+    ensurePaperGeometryAO(merged);
+  }
+  bucket.geometries.push(merged);
+  return merged;
 }
 
 function buildScallopedFoamStripGeometry(
@@ -1106,9 +1166,50 @@ export function buildHexPopUpBookBoard(opts: {
   let riverYAccumulator = 0;
   let riverCount = 0;
   const riverAnimItems: RiverAnimatedItem[] = [];
-  const sharedRipGeo = ensurePaperGeometryAO(new THREE.BoxGeometry(0.115, 0.002, 0.018));
-  const sharedCrestGeo = new THREE.BoxGeometry(0.105, 0.002, 0.010);
-  bucket.geometries.push(sharedRipGeo, sharedCrestGeo);
+  const boardSkipSet = new Set<THREE.Object3D>();
+
+  interface LandTilePlacement {
+    readonly gx: number;
+    readonly gy: number;
+    readonly wx: number;
+    readonly archY: number;
+    readonly wz: number;
+    readonly terrain: TerrainId;
+  }
+  interface RoadDashPlacement {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly yawY: number;
+    readonly isMainRoad: boolean;
+  }
+  interface RippleAnimDraft {
+    readonly group: THREE.Group;
+    readonly anchorX: number;
+    readonly anchorZ: number;
+    readonly flowDirX: number;
+    readonly flowDirZ: number;
+    readonly speedHz: number;
+    readonly phaseOffset: number;
+  }
+  interface ShoreLapDraft {
+    readonly mesh: THREE.Mesh;
+    readonly baseX: number;
+    readonly baseY: number;
+    readonly baseZ: number;
+    readonly normalX: number;
+    readonly normalZ: number;
+    readonly amplitude: number;
+    readonly speedRad: number;
+    readonly phase: number;
+    readonly breatheScaleZ: number;
+  }
+
+  const landTiles: LandTilePlacement[] = [];
+  const roadDashes: RoadDashPlacement[] = [];
+  const rippleDrafts: RippleAnimDraft[] = [];
+  const tideDrafts: ShoreLapDraft[] = [];
+  const foamDrafts: ShoreLapDraft[] = [];
 
   const computeDownstreamFlow = (
     gx: number,
@@ -1186,32 +1287,12 @@ export function buildHexPopUpBookBoard(opts: {
             flowBaseYaw + (hashTile(gx, gy, 31 + slot * 5) - 0.5) * 0.14;
           rippleGroup.userData.skipGtao = true;
 
-          for (const armSign of [-1, 1] as const) {
-            const armAngle = armSign * 0.48;
-            const rip = new THREE.Mesh(sharedRipGeo, riverRippleMat);
-            rip.castShadow = false;
-            rip.receiveShadow = true;
-            rip.position.set(armSign * 0.044, 0.0022, 0);
-            rip.rotation.y = armAngle;
-            rip.userData.skipGtao = true;
-
-            const crest = new THREE.Mesh(sharedCrestGeo, foamMat);
-            crest.position.set(armSign * 0.044, 0.0036, 0.010);
-            crest.rotation.y = armAngle;
-            crest.userData.skipGtao = true;
-            rippleGroup.add(rip, crest);
-          }
-
-          boardGroup.add(rippleGroup);
-          riverAnimItems.push({
-            kind: 'ripple_glide',
+          rippleDrafts.push({
             group: rippleGroup,
             anchorX,
             anchorZ,
-            spreadHalfW,
             flowDirX: flow.dx,
             flowDirZ: flow.dz,
-            travelSpan: 0.42,
             speedHz: slotSpeedHz,
             phaseOffset: (basePhase + slot * 0.5) % 1
           });
@@ -1247,31 +1328,33 @@ export function buildHexPopUpBookBoard(opts: {
           );
           wall.rotation.y = angle;
 
-          // Layer 1: 浅青水彩浅滩带（#C4E5E1）
+          // Layer 1: 浅青水彩浅滩带（#C4E5E1）— 先标注 hexKind='river_shoal' 以便批合并后统一恢复 skipGtao
           const shoalDist = 0.415;
           const shoalGeo = new THREE.BoxGeometry(0.57, 0.002, 0.145);
           conformGeometryToBookArch(shoalGeo, wx, archY, spreadHalfW, normalX * shoalDist, angle);
           const shoal = addPaperMesh(boardGroup, shoalGeo, riverShoalMat, bucket, false, true);
           shoal.position.set(wx + normalX * shoalDist, riverY + 0.0016, wz + normalZ * shoalDist);
           shoal.rotation.y = angle;
-          shoal.userData.skipGtao = true;
+          shoal.userData.hexKind = 'river_shoal';
+
+          const cosA = Math.cos(angle);
 
           // Layer 2: Lettier 颜料沉边细深青水线（#689D9D，置于浅滩内沿避开阴影覆盖）
           const tideDist = 0.345;
           const tideX = wx + normalX * tideDist;
-          const tideY = riverY + 0.0028;
           const tideZ = wz + normalZ * tideDist;
-          const tideGeo = new THREE.BoxGeometry(0.56, 0.0025, 0.022);
-          conformGeometryToBookArch(tideGeo, wx, archY, spreadHalfW, normalX * tideDist, angle);
-          const tide = addPaperMesh(boardGroup, tideGeo, riverPoolMat, bucket, false, true);
-          tide.position.set(tideX, tideY, tideZ);
-          tide.rotation.y = angle;
-          tide.userData.skipGtao = true;
+          const halfTideSpan = 0.28;
+          const tLeftY = sampleMildBookArchY(tideX - cosA * halfTideSpan, spreadHalfW);
+          const tRightY = sampleMildBookArchY(tideX + cosA * halfTideSpan, spreadHalfW);
+          const tCenterY = sampleMildBookArchY(tideX, spreadHalfW);
+          const tideSlopeZ = Math.atan2(tRightY - tLeftY, halfTideSpan * 2);
+          const tideY = Math.max(tCenterY, (tLeftY + tRightY) * 0.5) + HEX_RIVER_DROP + 0.0028;
+          const tideProxy = new THREE.Mesh();
+          tideProxy.rotation.set(0, angle, tideSlopeZ, 'YXZ');
 
           const edgePhase = gx * 0.7 + gy * 0.9 + n.dir * 0.8;
-          riverAnimItems.push({
-            kind: 'shore_lap',
-            mesh: tide,
+          tideDrafts.push({
+            mesh: tideProxy,
             baseX: tideX,
             baseY: tideY,
             baseZ: tideZ,
@@ -1286,21 +1369,18 @@ export function buildHexPopUpBookBoard(opts: {
           // Layer 3: 扇贝波浪剪纸白沫丝带（#FFFDF8）
           const foamDist = 0.452;
           const foamX = wx + normalX * foamDist;
-          const foamY = riverY + 0.0042;
           const foamZ = wz + normalZ * foamDist;
-          const foamGeo = shoreFoamBaseGeo.clone();
-          conformGeometryToBookArch(foamGeo, wx, archY, spreadHalfW, normalX * foamDist, angle);
-          const foam = new THREE.Mesh(foamGeo, foamMat);
-          foam.position.set(foamX, foamY, foamZ);
-          foam.rotation.y = angle;
-          foam.userData.hexKind = 'shoreFoam';
-          foam.userData.skipGtao = true;
-          boardGroup.add(foam);
-          bucket.geometries.push(foamGeo);
+          const halfFoamSpan = 0.285;
+          const fLeftY = sampleMildBookArchY(foamX - cosA * halfFoamSpan, spreadHalfW);
+          const fRightY = sampleMildBookArchY(foamX + cosA * halfFoamSpan, spreadHalfW);
+          const fCenterY = sampleMildBookArchY(foamX, spreadHalfW);
+          const foamSlopeZ = Math.atan2(fRightY - fLeftY, halfFoamSpan * 2);
+          const foamY = Math.max(fCenterY, (fLeftY + fRightY) * 0.5) + HEX_RIVER_DROP + 0.0042;
+          const foamProxy = new THREE.Mesh();
+          foamProxy.rotation.set(0, angle, foamSlopeZ, 'YXZ');
 
-          riverAnimItems.push({
-            kind: 'shore_lap',
-            mesh: foam,
+          foamDrafts.push({
+            mesh: foamProxy,
             baseX: foamX,
             baseY: foamY,
             baseZ: foamZ,
@@ -1345,31 +1425,15 @@ export function buildHexPopUpBookBoard(opts: {
         continue;
       }
 
-      // 非河道格：深棕砖缝衬底 + 统一 3mm 倒角厚卡纸六角拼块
-      const backing = new THREE.Mesh(backingGeo, creviceMat);
-      backing.position.set(wx, archY - 0.020, wz);
-      backing.castShadow = false;
-      backing.receiveShadow = true;
-      boardGroup.add(backing);
-
-      const slabMat = mats.paper(tileSurfaceColor(tile.terrain, gx, gy), {
-        roughness: 0.94,
-        edgeStrength: 0.22,
-        motif: tileSurfaceMotif(tile.terrain),
-        toneJitter: (hashTile(gx, gy, 97) - 0.5) * 0.09
+      // 非河道格：收集砖缝衬底与厚卡纸六角拼块（循环后按 motif InstancedMesh 批渲染）
+      landTiles.push({
+        gx,
+        gy,
+        wx,
+        archY,
+        wz,
+        terrain: tile.terrain
       });
-      const slab = new THREE.Mesh(slabGeo, slabMat);
-      slab.position.set(wx, archY, wz);
-      if (!isBuildingRoadTarget(tile.terrain)) {
-        const rotSteps = Math.floor(hashTile(gx, gy, 131) * 6);
-        slab.rotation.y = rotSteps * (Math.PI / 3);
-      }
-      slab.castShadow = true;
-      slab.receiveShadow = true;
-      slab.userData.hexKind = 'tile';
-      slab.userData.gx = gx;
-      slab.userData.gy = gy;
-      boardGroup.add(slab);
 
       const topSurfaceY = archY + SLAB_TOTAL_H;
       const roadZBias = ((gx + gy) & 1) * 0.0005;
@@ -1411,16 +1475,13 @@ export function buildHexPopUpBookBoard(opts: {
               const tz = -ty;
               const dashYaw = Math.atan2(tx, tz);
               const dashArchY = sampleMildBookArchY(wx + cx, spreadHalfW);
-              const dash = addPaperMesh(
-                boardGroup,
-                new THREE.BoxGeometry(0.026, 0.004, 0.095),
-                roadInkMat,
-                bucket,
-                false,
-                true
-              );
-              dash.position.set(wx + cx, dashArchY + SLAB_TOTAL_H + HEX_ROAD_RISE + 0.002, wz + dz);
-              dash.rotation.y = dashYaw;
+              roadDashes.push({
+                x: wx + cx,
+                y: dashArchY + SLAB_TOTAL_H + HEX_ROAD_RISE + 0.002,
+                z: wz + dz,
+                yawY: dashYaw,
+                isMainRoad: true
+              });
             }
           }
         }
@@ -1430,16 +1491,13 @@ export function buildHexPopUpBookBoard(opts: {
               const dx = Math.sin(angle) * dDist;
               const dz = Math.cos(angle) * dDist;
               const dashArchY = sampleMildBookArchY(wx + dx, spreadHalfW);
-              const dash = addPaperMesh(
-                boardGroup,
-                new THREE.BoxGeometry(0.024, 0.004, 0.095),
-                roadInkMat,
-                bucket,
-                false,
-                true
-              );
-              dash.position.set(wx + dx, dashArchY + SLAB_TOTAL_H + HEX_ROAD_RISE + 0.002, wz + dz);
-              dash.rotation.y = angle;
+              roadDashes.push({
+                x: wx + dx,
+                y: dashArchY + SLAB_TOTAL_H + HEX_ROAD_RISE + 0.002,
+                z: wz + dz,
+                yawY: angle,
+                isMainRoad: false
+              });
             }
           }
         }
@@ -1470,6 +1528,201 @@ export function buildHexPopUpBookBoard(opts: {
     }
   }
 
+  const instDummy = new THREE.Object3D();
+
+  // 3a. 砖缝衬底 InstancedMesh (276 -> 1 draw call)
+  if (landTiles.length > 0) {
+    const backingInst = new THREE.InstancedMesh(backingGeo, creviceMat, landTiles.length);
+    backingInst.castShadow = false;
+    backingInst.receiveShadow = true;
+    for (let i = 0; i < landTiles.length; i++) {
+      const lt = landTiles[i]!;
+      instDummy.position.set(lt.wx, lt.archY - 0.020, lt.wz);
+      instDummy.rotation.set(0, 0, 0);
+      instDummy.scale.set(1, 1, 1);
+      instDummy.updateMatrix();
+      backingInst.setMatrixAt(i, instDummy.matrix);
+    }
+    backingInst.instanceMatrix.needsUpdate = true;
+    backingInst.computeBoundingSphere();
+    boardGroup.add(backingInst);
+    boardSkipSet.add(backingInst);
+
+    // 3b. 地形卡纸六角拼块按 motif 分组 InstancedMesh (276 -> <= 6 draw calls)
+    const motifGroups = new Map<PaperPrintMotif, LandTilePlacement[]>();
+    for (const lt of landTiles) {
+      const motif = tileSurfaceMotif(lt.terrain);
+      let list = motifGroups.get(motif);
+      if (!list) {
+        list = [];
+        motifGroups.set(motif, list);
+      }
+      list.push(lt);
+    }
+
+    const slabColor = new THREE.Color();
+    for (const [motif, motifTiles] of motifGroups) {
+      const sharedMotifMat = mats.paper('#FFFFFF', {
+        roughness: 0.94,
+        edgeStrength: 0.22,
+        motif
+      });
+      const slabInst = new THREE.InstancedMesh(slabGeo, sharedMotifMat, motifTiles.length);
+      slabInst.castShadow = true;
+      slabInst.receiveShadow = true;
+      slabInst.userData.hexKind = 'tile';
+
+      for (let i = 0; i < motifTiles.length; i++) {
+        const lt = motifTiles[i]!;
+        const rotY = !isBuildingRoadTarget(lt.terrain)
+          ? Math.floor(hashTile(lt.gx, lt.gy, 131) * 6) * (Math.PI / 3)
+          : 0;
+        instDummy.position.set(lt.wx, lt.archY, lt.wz);
+        instDummy.rotation.set(0, rotY, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        slabInst.setMatrixAt(i, instDummy.matrix);
+
+        slabColor.set(tileSurfaceColor(lt.terrain, lt.gx, lt.gy));
+        const toneJitter = (hashTile(lt.gx, lt.gy, 97) - 0.5) * 0.09;
+        const k = 1 + toneJitter;
+        slabColor.r = Math.min(1, Math.max(0.01, slabColor.r * k * (1 + (k - 1) * 0.35)));
+        slabColor.g = Math.min(1, Math.max(0.01, slabColor.g * k));
+        slabColor.b = Math.min(1, Math.max(0.01, slabColor.b * k * (1 - (k - 1) * 0.5)));
+        slabInst.setColorAt(i, slabColor);
+      }
+      slabInst.instanceMatrix.needsUpdate = true;
+      if (slabInst.instanceColor) {
+        slabInst.instanceColor.needsUpdate = true;
+      }
+      slabInst.computeBoundingSphere();
+      boardGroup.add(slabInst);
+      boardSkipSet.add(slabInst);
+    }
+  }
+
+  // 3c. 公路中线墨条 InstancedMesh (~250 -> 1 draw call)
+  if (roadDashes.length > 0) {
+    const dashGeo = ensurePaperGeometryAO(new THREE.BoxGeometry(0.025, 0.004, 0.095));
+    bucket.geometries.push(dashGeo);
+    const dashInst = new THREE.InstancedMesh(dashGeo, roadInkMat, roadDashes.length);
+    dashInst.castShadow = false;
+    dashInst.receiveShadow = true;
+    for (let i = 0; i < roadDashes.length; i++) {
+      const d = roadDashes[i]!;
+      instDummy.position.set(d.x, d.y, d.z);
+      instDummy.rotation.set(0, d.yawY, 0);
+      instDummy.scale.set(1, 1, 1);
+      instDummy.updateMatrix();
+      dashInst.setMatrixAt(i, instDummy.matrix);
+    }
+    dashInst.instanceMatrix.needsUpdate = true;
+    dashInst.computeBoundingSphere();
+    boardGroup.add(dashInst);
+    boardSkipSet.add(dashInst);
+  }
+
+  // 3d. 水流波纹与岸线 InstancedMesh（保持动画零创建并大幅降低 river draw call）
+  if (rippleDrafts.length > 0) {
+    const sharedRipVGeo = buildRippleChevronGeometry(0.115, 0.002, 0.018, 0.044, 0.0022, 0, bucket, true);
+    const sharedCrestVGeo = buildRippleChevronGeometry(0.105, 0.002, 0.010, 0.044, 0.0036, 0.010, bucket, false);
+    const ripInst = new THREE.InstancedMesh(sharedRipVGeo, riverRippleMat, rippleDrafts.length);
+    ripInst.castShadow = false;
+    ripInst.receiveShadow = true;
+    ripInst.userData.skipGtao = true;
+    ripInst.frustumCulled = false;
+
+    const crestInst = new THREE.InstancedMesh(sharedCrestVGeo, foamMat, rippleDrafts.length);
+    crestInst.castShadow = false;
+    crestInst.receiveShadow = false;
+    crestInst.userData.skipGtao = true;
+    crestInst.frustumCulled = false;
+
+    boardGroup.add(ripInst, crestInst);
+    boardSkipSet.add(ripInst);
+    boardSkipSet.add(crestInst);
+
+    for (let i = 0; i < rippleDrafts.length; i++) {
+      const rd = rippleDrafts[i]!;
+      riverAnimItems.push({
+        kind: 'ripple_glide',
+        group: rd.group,
+        anchorX: rd.anchorX,
+        anchorZ: rd.anchorZ,
+        spreadHalfW,
+        flowDirX: rd.flowDirX,
+        flowDirZ: rd.flowDirZ,
+        travelSpan: 0.42,
+        speedHz: rd.speedHz,
+        phaseOffset: rd.phaseOffset,
+        instIndex: i,
+        ripInst,
+        crestInst
+      });
+    }
+  }
+
+  if (tideDrafts.length > 0) {
+    const tideGeo = ensurePaperGeometryAO(new THREE.BoxGeometry(0.56, 0.0025, 0.022));
+    bucket.geometries.push(tideGeo);
+    const tideInst = new THREE.InstancedMesh(tideGeo, riverPoolMat, tideDrafts.length);
+    tideInst.castShadow = false;
+    tideInst.receiveShadow = true;
+    tideInst.userData.skipGtao = true;
+    tideInst.frustumCulled = false;
+    boardGroup.add(tideInst);
+    boardSkipSet.add(tideInst);
+
+    for (let i = 0; i < tideDrafts.length; i++) {
+      const td = tideDrafts[i]!;
+      riverAnimItems.push({
+        kind: 'shore_lap',
+        mesh: td.mesh,
+        baseX: td.baseX,
+        baseY: td.baseY,
+        baseZ: td.baseZ,
+        normalX: td.normalX,
+        normalZ: td.normalZ,
+        amplitude: td.amplitude,
+        speedRad: td.speedRad,
+        phase: td.phase,
+        breatheScaleZ: td.breatheScaleZ,
+        instIndex: i,
+        instMesh: tideInst
+      });
+    }
+  }
+
+  if (foamDrafts.length > 0) {
+    const foamInst = new THREE.InstancedMesh(shoreFoamBaseGeo, foamMat, foamDrafts.length);
+    foamInst.castShadow = false;
+    foamInst.receiveShadow = false;
+    foamInst.userData.hexKind = 'shoreFoam';
+    foamInst.userData.skipGtao = true;
+    foamInst.frustumCulled = false;
+    boardGroup.add(foamInst);
+    boardSkipSet.add(foamInst);
+
+    for (let i = 0; i < foamDrafts.length; i++) {
+      const fd = foamDrafts[i]!;
+      riverAnimItems.push({
+        kind: 'shore_lap',
+        mesh: fd.mesh,
+        baseX: fd.baseX,
+        baseY: fd.baseY,
+        baseZ: fd.baseZ,
+        normalX: fd.normalX,
+        normalZ: fd.normalZ,
+        amplitude: fd.amplitude,
+        speedRad: fd.speedRad,
+        phase: fd.phase,
+        breatheScaleZ: fd.breatheScaleZ,
+        instIndex: i,
+        instMesh: foamInst
+      });
+    }
+  }
+
   if (opts.railSpec) {
     boardGroup.add(
       buildRailTrackAndStationGroup({
@@ -1483,6 +1736,14 @@ export function buildHexPopUpBookBoard(opts: {
       })
     );
   }
+
+  // 3e. 合并静态棋盘子网格（封面/书页/文具/河床/河岸壁/浅滩/公路/拱桥等按材质+阴影+hexKind合并）
+  mergeStaticMeshesInGroup(boardGroup, bucket, boardSkipSet);
+  boardGroup.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && obj.userData?.hexKind === 'river_shoal') {
+      obj.userData.skipGtao = true;
+    }
+  });
 
   // 4. 实体桌游配件态战术提示（支持独立局部更新）
   const overlayGroup = buildHexTacticalOverlay({

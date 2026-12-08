@@ -81,20 +81,24 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     expect(res.riverSurfaceY).toBeLessThan(0);
     expect(res.riverSurfaceY).toBeGreaterThanOrEqual(HEX_RIVER_DROP - 0.06);
 
-    const tileMeshes: THREE.Mesh[] = [];
+    const tileMeshes: THREE.InstancedMesh[] = [];
     const bridgeMeshes: THREE.Mesh[] = [];
     const roadMeshes: THREE.Mesh[] = [];
     const shoreFoamMeshes: THREE.Mesh[] = [];
     res.boardGroup.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
-        if (o.userData.hexKind === 'tile') tileMeshes.push(o as THREE.Mesh);
+        if (o.userData.hexKind === 'tile' && (o as THREE.InstancedMesh).isInstancedMesh) {
+          tileMeshes.push(o as THREE.InstancedMesh);
+        }
         if (o.userData.hexKind === 'bridge') bridgeMeshes.push(o as THREE.Mesh);
         if (o.userData.hexKind === 'road') roadMeshes.push(o as THREE.Mesh);
         if (o.userData.hexKind === 'shoreFoam') shoreFoamMeshes.push(o as THREE.Mesh);
       }
     });
-    // col 3 has 3 river + 1 drawbridge over open river bed -> 28 - 4 = 24 solid land slabs
-    expect(tileMeshes.length).toBe(24);
+    // col 3 has 3 river + 1 drawbridge over open river bed -> 28 - 4 = 24 solid land slabs collapsed by motif (<= 6 InstancedMeshes)
+    expect(tileMeshes.length).toBeGreaterThan(0);
+    expect(tileMeshes.length).toBeLessThanOrEqual(6);
+    expect(tileMeshes.reduce((sum, im) => sum + im.count, 0)).toBe(24);
     expect(bridgeMeshes.length).toBeGreaterThan(0);
     for (const bm of bridgeMeshes) {
       const uv = bm.geometry.getAttribute('uv');
@@ -115,13 +119,23 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     expect(roadMeshes.length).toBeGreaterThan(0);
     expect(shoreFoamMeshes.length).toBeGreaterThan(0);
     const slabOrientations = new Set<number>();
+    const instMat = new THREE.Matrix4();
+    const instPos = new THREE.Vector3();
+    const instQuat = new THREE.Quaternion();
+    const instScale = new THREE.Vector3();
+    const instEuler = new THREE.Euler();
     for (const tm of tileMeshes) {
       expect(tm.geometry.getAttribute('uv')).toBeDefined();
       const mat = tm.material as THREE.MeshLambertMaterial;
       expect(mat.map).toBeInstanceOf(THREE.DataTexture);
-      const step = Math.round(tm.rotation.y / (Math.PI / 3));
-      expect(tm.rotation.y).toBeCloseTo(step * (Math.PI / 3), 5);
-      slabOrientations.add(((step % 6) + 6) % 6);
+      for (let idx = 0; idx < tm.count; idx++) {
+        tm.getMatrixAt(idx, instMat);
+        instMat.decompose(instPos, instQuat, instScale);
+        instEuler.setFromQuaternion(instQuat, 'YXZ');
+        const step = Math.round(instEuler.y / (Math.PI / 3));
+        expect(instEuler.y).toBeCloseTo(step * (Math.PI / 3), 5);
+        slabOrientations.add(((step % 6) + 6) % 6);
+      }
     }
     expect(slabOrientations.size).toBeGreaterThanOrEqual(3);
     const roadWithPrintMap = roadMeshes.filter(
@@ -175,8 +189,11 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     // Bridge endpoints align with raised bank road surface (archY + SLAB + HEX_ROAD_RISE), not river hex archY
     const eastBankX = hexToWorld(4, 2, cols, rows).wx;
     const expectedRoadSurfaceY = sampleMildBookArchY(eastBankX, 7 * 0.5 + 0.48) + HEX_SLAB_HEIGHT + 0.018 + HEX_ROAD_RISE;
-    const bridgeGroup = bridgeMeshes[0]!.parent!;
-    expect(bridgeGroup.position.y).toBeGreaterThanOrEqual(expectedRoadSurfaceY - 0.025);
+    const bridgeBox = new THREE.Box3();
+    for (const bm of bridgeMeshes) {
+      bridgeBox.expandByObject(bm);
+    }
+    expect(bridgeBox.min.y).toBeGreaterThanOrEqual(expectedRoadSurfaceY - 0.025);
 
     // Desk DataTexture stays subtle straight natural warm oak in sRGB (never over-wavy or dark/flat)
     let deskMesh: THREE.Mesh | null = null;
@@ -550,19 +567,26 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
       (c) => (c as THREE.DirectionalLight).isDirectionalLight && (c as THREE.DirectionalLight).castShadow
     ) as THREE.DirectionalLight | undefined;
     expect(welcomeKeyLight?.position.toArray()).toEqual([-10.5, 11.2, 6.2]);
-    // Quantized toneJitter material reuse: 96 plain/forest/mountain tiles share far fewer materials than tile count
+    // Quantized toneJitter & motif InstancedMesh reuse: 96 tiles collapse into <= 80 board draw calls
     const reuseBucket = makeBucket();
     const reuseMats = new CardstockMaterialLibrary(reuseBucket);
-    buildHexPopUpBookBoard({
+    const reuseBoard = buildHexPopUpBookBoard({
       cols: 12,
       rows: 8,
       tiles: getWelcomeBookTiles(),
       overlay: { reachableCoords: [], attackableCoords: [], zocCoords: [], pathCoords: [] },
       mats: reuseMats,
       bucket: reuseBucket,
-      includeDeskProps: false
+      includeDeskProps: true
     });
     expect(reuseBucket.materials.length).toBeLessThan(65);
+    let boardDrawCalls = 0;
+    reuseBoard.boardGroup.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh || (o as THREE.InstancedMesh).isInstancedMesh) {
+        boardDrawCalls += 1;
+      }
+    });
+    expect(boardDrawCalls).toBeLessThanOrEqual(80);
     expect(res.riverAnimItems.length).toBeGreaterThan(0);
     expect(res.animatedItems.some((a) => a.kind === 'smoke_drift')).toBe(true);
     expect(res.animatedItems.some((a) => a.kind === 'air_hover')).toBe(true);
