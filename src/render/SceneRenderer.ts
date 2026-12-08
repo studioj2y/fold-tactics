@@ -355,6 +355,7 @@ export class SceneRenderer {
   private cardstockMats: CardstockMaterialLibrary | null = null;
   private macroPost: MacroPostPipeline | null = null;
   private macroPostEnabled = true;
+  private renderPaused = false;
   private focalOverrideCoord: Coord | null = null;
   private currentFocalDist = 0;
   private readonly g0CamMode: boolean;
@@ -2580,6 +2581,16 @@ export class SceneRenderer {
     this.updateCameraTransform();
   }
 
+  public setRenderPaused(paused: boolean): void {
+    if (this.renderPaused === paused) {
+      return;
+    }
+    this.renderPaused = paused;
+    if (!paused) {
+      this.macroPost?.markGtaoDirty();
+    }
+  }
+
   public panByPixels(dxPx: number, dyPx: number): void {
     if (this.attractActive) {
       return;
@@ -2716,7 +2727,7 @@ export class SceneRenderer {
     const tick = (now: number): void => {
       const dt = Math.min(0.05, (now - this.lastTime) / 1000);
       this.lastTime = now;
-      if (typeof document !== 'undefined' && document.hidden) {
+      if (this.renderPaused || (typeof document !== 'undefined' && document.hidden)) {
         this.rafId = requestAnimationFrame(tick);
         return;
       }

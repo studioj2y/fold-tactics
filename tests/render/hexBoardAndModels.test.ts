@@ -10,8 +10,10 @@ import {
   HEX_RIVER_DROP,
   HEX_ROAD_RISE,
   HEX_SLAB_HEIGHT,
+  getBoardWorldBounds,
   hexToWorld,
-  sampleMildBookArchY
+  sampleMildBookArchY,
+  worldToHex
 } from '../../src/render/hexGeometry';
 import { pickPaperGrid } from '../../src/render/PaperPicking';
 import { listActionableTargets } from '../../src/render/tacticalFocus';
@@ -151,6 +153,23 @@ describe('HexBoardMeshBuilder (Stage A)', () => {
     expect(maxRoadSpanX).toBeGreaterThanOrEqual(1.05);
     roadWithPrintMap[0]!.geometry.computeBoundingBox();
     expect(roadWithPrintMap[0]!.geometry.boundingBox!.max.x - roadWithPrintMap[0]!.geometry.boundingBox!.min.x).toBeGreaterThan(0.66);
+    // Road ends near book spine must never dip below rigid flat hex slab top under each hex
+    const spineBounds = getBoardWorldBounds(cols, rows);
+    const spineHalfW = spineBounds.width * 0.5 + 0.48;
+    for (const rm of roadMeshes) {
+      const posAttr = rm.geometry.getAttribute('position');
+      for (let vi = 0; vi < posAttr.count; vi++) {
+        const vx = posAttr.getX(vi) + rm.position.x;
+        const vz = posAttr.getZ(vi) + rm.position.z;
+        const vy = posAttr.getY(vi) + rm.position.y;
+        const hexCoord = worldToHex(vx, vz, cols, rows);
+        if (!hexCoord) continue;
+        const center = hexToWorld(hexCoord.x, hexCoord.y, cols, rows);
+        if (Math.hypot(vx - center.wx, vz - center.wz) > 0.45) continue;
+        const slabArch = sampleMildBookArchY(center.wx, spineHalfW);
+        expect(vy).toBeGreaterThanOrEqual(slabArch + HEX_SLAB_HEIGHT + 0.018 - 0.003);
+      }
+    }
     // Backing crevice uses warm kraft (#6D5944), never pure black
     const kraftCreaseHex = new THREE.Color(PAPER_PALETTE.kraftCrease).getHex();
     let foundWarmBacking = false;

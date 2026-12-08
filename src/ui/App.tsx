@@ -2777,6 +2777,10 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    rendererRef.current?.setRenderPaused(Boolean(prologueOpen || archiveOpen));
+  }, [prologueOpen, archiveOpen]);
+
   const replayCampaignStory = (targetMapId: string, hasClearedOutro: boolean): void => {
     const spec = getBuiltinMap(targetMapId);
     const stages: Array<'intro' | 'outro'> = [];

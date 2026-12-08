@@ -469,7 +469,8 @@ function conformGeometryToBookArch(
   baseArchY: number,
   spreadHalfW: number,
   localOffsetX = 0,
-  rotY = 0
+  rotY = 0,
+  minDy = -Infinity
 ): void {
   const pos = geo.getAttribute('position');
   const cosR = Math.cos(rotY);
@@ -478,7 +479,7 @@ function conformGeometryToBookArch(
     const lx = pos.getX(i);
     const lz = pos.getZ(i);
     const worldX = centerWx + localOffsetX + lx * cosR + lz * sinR;
-    const dy = sampleMildBookArchY(worldX, spreadHalfW) - baseArchY;
+    const dy = Math.max(minDy, sampleMildBookArchY(worldX, spreadHalfW) - baseArchY);
     pos.setY(i, pos.getY(i) + dy);
   }
   pos.needsUpdate = true;
@@ -1442,13 +1443,13 @@ export function buildHexPopUpBookBoard(opts: {
       if (tile.terrain === 'road') {
         const angles = getConnectedRoadAngles(gx, gy, cols, rows, tileMap);
         const rimGeo = buildSmoothHexRoadRibbon(angles, 0.182, HEX_ROAD_RISE * 0.74);
-        conformGeometryToBookArch(rimGeo, wx, archY, spreadHalfW);
+        conformGeometryToBookArch(rimGeo, wx, archY, spreadHalfW, 0, 0, -0.002);
         const rimMesh = addPaperMesh(boardGroup, rimGeo, roadCoreMat, bucket, true, true);
         rimMesh.position.set(wx, topSurfaceY + roadZBias, wz);
         rimMesh.userData.hexKind = 'road';
 
         const kraftGeo = buildSmoothHexRoadRibbon(angles, 0.146, HEX_ROAD_RISE);
-        conformGeometryToBookArch(kraftGeo, wx, archY, spreadHalfW);
+        conformGeometryToBookArch(kraftGeo, wx, archY, spreadHalfW, 0, 0, -0.002);
         const kraftMesh = addPaperMesh(boardGroup, kraftGeo, roadKraftMat, bucket, true, true);
         kraftMesh.position.set(wx, topSurfaceY + roadZBias, wz);
         kraftMesh.userData.hexKind = 'road';
@@ -1474,7 +1475,7 @@ export function buildHexPopUpBookBoard(opts: {
               const dz = -cy;
               const tz = -ty;
               const dashYaw = Math.atan2(tx, tz);
-              const dashArchY = sampleMildBookArchY(wx + cx, spreadHalfW);
+              const dashArchY = Math.max(archY - 0.002, sampleMildBookArchY(wx + cx, spreadHalfW));
               roadDashes.push({
                 x: wx + cx,
                 y: dashArchY + SLAB_TOTAL_H + HEX_ROAD_RISE + 0.002,
@@ -1490,7 +1491,7 @@ export function buildHexPopUpBookBoard(opts: {
             for (const dDist of [0.25, 0.41]) {
               const dx = Math.sin(angle) * dDist;
               const dz = Math.cos(angle) * dDist;
-              const dashArchY = sampleMildBookArchY(wx + dx, spreadHalfW);
+              const dashArchY = Math.max(archY - 0.002, sampleMildBookArchY(wx + dx, spreadHalfW));
               roadDashes.push({
                 x: wx + dx,
                 y: dashArchY + SLAB_TOTAL_H + HEX_ROAD_RISE + 0.002,
@@ -1513,13 +1514,13 @@ export function buildHexPopUpBookBoard(opts: {
         if (primaryRoad) {
           const apronAngles = [HEX_DIR_ANGLES_RAD[primaryRoad.dir]!];
           const rimGeo = buildSmoothHexRoadRibbon(apronAngles, 0.182, HEX_ROAD_RISE * 0.74, 0.24);
-          conformGeometryToBookArch(rimGeo, wx, archY, spreadHalfW);
+          conformGeometryToBookArch(rimGeo, wx, archY, spreadHalfW, 0, 0, -0.002);
           const rimMesh = addPaperMesh(boardGroup, rimGeo, roadCoreMat, bucket, true, true);
           rimMesh.position.set(wx, topSurfaceY + roadZBias, wz);
           rimMesh.userData.hexKind = 'road';
 
           const kraftGeo = buildSmoothHexRoadRibbon(apronAngles, 0.146, HEX_ROAD_RISE, 0.24);
-          conformGeometryToBookArch(kraftGeo, wx, archY, spreadHalfW);
+          conformGeometryToBookArch(kraftGeo, wx, archY, spreadHalfW, 0, 0, -0.002);
           const kraftMesh = addPaperMesh(boardGroup, kraftGeo, roadKraftMat, bucket, true, true);
           kraftMesh.position.set(wx, topSurfaceY + roadZBias, wz);
           kraftMesh.userData.hexKind = 'road';
