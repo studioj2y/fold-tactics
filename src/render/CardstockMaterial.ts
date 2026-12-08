@@ -654,12 +654,11 @@ uniform float uCardTransScale;${fogUniformDecls}${readyUniformDecl}`
           '#include <color_fragment>',
           `#include <color_fragment>
 vec3 cardWNormC = normalize( vCardWorldNormal );
-vec3 cardTriBlendC = pow( abs( cardWNormC ), vec3( 4.0 ) );
-cardTriBlendC /= max( cardTriBlendC.x + cardTriBlendC.y + cardTriBlendC.z, 0.0001 );
-vec3 cardGXZ = texture2D( uCardGrainTex, vCardWorldPos.xz * uCardGrainScale ).rgb;
-vec3 cardGXY = texture2D( uCardGrainTex, vCardWorldPos.xy * uCardGrainScale ).rgb;
-vec3 cardGYZ = texture2D( uCardGrainTex, vCardWorldPos.zy * uCardGrainScale ).rgb;
-vec3 cardGrainSample = cardGXZ * cardTriBlendC.y + cardGXY * cardTriBlendC.z + cardGYZ * cardTriBlendC.x;
+vec3 cardAbsN = abs( cardWNormC );
+vec2 cardPlaneUv = cardAbsN.y >= cardAbsN.x && cardAbsN.y >= cardAbsN.z
+  ? vCardWorldPos.xz
+  : ( cardAbsN.z >= cardAbsN.x ? vCardWorldPos.xy : vCardWorldPos.zy );
+vec3 cardGrainSample = texture2D( uCardGrainTex, cardPlaneUv * uCardGrainScale ).rgb;
 // 柔和冷压棉纸颗粒调制度 + 仅主光受光面触发的纸芯切边微亮（上限 0.22）与背光折痕暖棕加深
 float cardEdgeGrad = length( fwidth( cardWNormC ) );
 float cardCamDist = distance( uCardCameraPos, vCardWorldPos );
@@ -674,14 +673,12 @@ diffuseColor.rgb = mix( diffuseColor.rgb, uCardCoreColor, clamp( cardCoreMask * 
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-// Lettier True Sobel Triplanar Normal Mapping（温和细棉纸压纹，避免粗糙噪点感）
-vec3 cardN1 = texture2D( uCardNormalTex, vCardWorldPos.xz * uCardGrainScale ).xyz * 2.0 - 1.0;
-vec3 cardN2 = texture2D( uCardNormalTex, vCardWorldPos.xy * uCardGrainScale ).xyz * 2.0 - 1.0;
-vec3 cardN3 = texture2D( uCardNormalTex, vCardWorldPos.zy * uCardGrainScale ).xyz * 2.0 - 1.0;
-vec3 cardMacroXZ = texture2D( uCardNormalTex, vCardWorldPos.xz * ( uCardGrainScale * 0.34 ) ).xyz * 2.0 - 1.0;
-vec2 cardTriSlope = cardN1.xy * cardTriBlendC.y + cardN2.xy * cardTriBlendC.z + cardN3.xy * cardTriBlendC.x;
-cardTriSlope += cardMacroXZ.xy * ( 0.24 * cardTriBlendC.y );
-vec3 cardPerturbW = normalize( cardWNormC + vec3( cardTriSlope.x, ( cardTriSlope.x + cardTriSlope.y ) * 0.22, cardTriSlope.y ) * 0.34 );
+// Dominant-axis 2-tap Sobel Normal Mapping (top: xz -> X/Z, front: xy -> X/Y, side: zy -> Z/Y)
+vec3 cardN1 = texture2D( uCardNormalTex, cardPlaneUv * uCardGrainScale ).xyz * 2.0 - 1.0;
+vec3 cardPlanePerturb = cardAbsN.y >= cardAbsN.x && cardAbsN.y >= cardAbsN.z
+  ? vec3( cardN1.x, 0.0, cardN1.y )
+  : ( cardAbsN.z >= cardAbsN.x ? vec3( cardN1.x, cardN1.y, 0.0 ) : vec3( 0.0, cardN1.y, cardN1.x ) );
+vec3 cardPerturbW = normalize( cardWNormC + cardPlanePerturb * 0.34 );
 float cardFaceSign = gl_FrontFacing ? 1.0 : -1.0;
 vec3 cardPerturbV = normalize( ( viewMatrix * vec4( cardPerturbW * cardFaceSign, 0.0 ) ).xyz );
 normal = normalize( mix( normal, cardPerturbV, 0.48 ) );`

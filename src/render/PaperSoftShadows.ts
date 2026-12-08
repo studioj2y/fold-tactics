@@ -16,8 +16,8 @@ const DEFAULT_OPTIONS: Required<PaperSoftShadowOptions> = {
   maxPenumbra: 0.44,
   minPenumbra: 0.012,
   sheet: 0.24,
-  blockerSamples: 8,
-  filterSamples: 12,
+  blockerSamples: 4,
+  filterSamples: 6,
   shadowWidth: 20,
   shadowRange: 28
 };
@@ -41,8 +41,21 @@ export function enablePaperSoftShadows(opts: PaperSoftShadowOptions = {}): boole
     const safeWidth = Math.max(1, cfg.shadowWidth);
     const safeRange = Math.max(1, cfg.shadowRange);
     const blockerSamples = Math.max(4, Math.round(cfg.blockerSamples));
-    const filterSamples = Math.max(8, Math.round(cfg.filterSamples));
+    const filterSamples = Math.max(6, Math.round(cfg.filterSamples));
     const f = (v: number): string => v.toFixed(6);
+    const vogelOffset = (i: number, n: number, phaseOffset: number): string => {
+      const r = Math.sqrt((i + 0.5) / n);
+      const t = i * 2.39996323 + phaseOffset;
+      return `vec2( ${f(r * Math.cos(t))}, ${f(r * Math.sin(t))} )`;
+    };
+    const blockerTapGlsl = Array.from({ length: blockerSamples }, (_, i) => {
+      const ofs = vogelOffset(i, blockerSamples, 0);
+      return `  { float d = unpackRGBAToDepth( texture2D( sm, uv + ( rot * ${ofs} ) * OR_SEARCH_UV ) ); if ( d < zr ) { blk += d; n += 1.0; maxBlk = max( maxBlk, d ); } }`;
+    }).join('\n');
+    const filterTapGlsl = Array.from({ length: filterSamples }, (_, i) => {
+      const ofs = vogelOffset(i, filterSamples, 1.7);
+      return `  { float d = unpackRGBAToDepth( texture2D( sm, uv + ( rot * ${ofs} ) * rad ) ); sum += step( zr, d ); st += step( zr - OR_THICK, d ); }`;
+    }).join('\n');
 
     const pcssHeader = /* glsl */ `
 #define PAPERCRAFT_PCSS
@@ -52,31 +65,24 @@ export function enablePaperSoftShadows(opts: PaperSoftShadowOptions = {}): boole
 #define OR_THICK ${f(cfg.sheet / safeRange)}
 float orLitT = 1.0;
 float orIGN( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-vec2 orVogel( int i, int n, float phi ) {
-  float r = sqrt( ( float( i ) + 0.5 ) / float( n ) );
-  float t = float( i ) * 2.39996323 + phi;
-  return vec2( cos( t ), sin( t ) ) * r;
-}
 float papercraftPCSS( sampler2D sm, vec2 uv, float zr ) {
   float phi = orIGN( gl_FragCoord.xy ) * 6.2831853;
+  float c = cos( phi );
+  float s = sin( phi );
+  mat2 rot = mat2( c, -s, s, c );
   float blk = 0.0;
   float n = 0.0;
-  for ( int i = 0; i < ${blockerSamples}; i ++ ) {
-    float d = unpackRGBAToDepth( texture2D( sm, uv + orVogel( i, ${blockerSamples}, phi ) * OR_SEARCH_UV ) );
-    if ( d < zr ) { blk += d; n += 1.0; }
-  }
+  float maxBlk = 0.0;
+${blockerTapGlsl}
   if ( n < 0.5 ) { orLitT = 1.0; return 1.0; }
+  if ( n > ${(blockerSamples - 0.5).toFixed(1)} && ( zr - maxBlk ) > OR_THICK ) { orLitT = 0.0; return 0.0; }
   blk /= n;
   float rad = clamp( ( zr - blk ) * OR_PENUMBRA, OR_MIN_UV, OR_SEARCH_UV );
-  float s = 0.0;
+  float sum = 0.0;
   float st = 0.0;
-  for ( int i = 0; i < ${filterSamples}; i ++ ) {
-    float d = unpackRGBAToDepth( texture2D( sm, uv + orVogel( i, ${filterSamples}, phi + 1.7 ) * rad ) );
-    s += step( zr, d );
-    st += step( zr - OR_THICK, d );
-  }
-  orLitT = st / float( ${filterSamples} );
-  return s / float( ${filterSamples} );
+${filterTapGlsl}
+  orLitT = st / ${filterSamples.toFixed(1)};
+  return sum / ${filterSamples.toFixed(1)};
 }
 `;
 

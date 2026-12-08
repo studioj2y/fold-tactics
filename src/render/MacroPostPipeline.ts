@@ -1,8 +1,6 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { computeMacroApertureParams } from './attractTour';
@@ -11,10 +9,14 @@ import { PAPER_PALETTE } from './palette';
 export function computeSafeMsaaSamples(
   maxSamples: number,
   isNarrowViewport: boolean,
-  isSoftwareRenderer = false
+  isSoftwareRenderer = false,
+  pixelCount = 0
 ): number {
   if (isNarrowViewport || isSoftwareRenderer || maxSamples <= 0) {
     return 0;
+  }
+  if (pixelCount > 1_400_000) {
+    return Math.min(2, maxSamples);
   }
   return Math.min(4, maxSamples);
 }
@@ -135,51 +137,50 @@ vec3 readViewNormal( vec2 uv ) {
   return normalize( texture2D( tNormal, uv ).rgb * 2.0 - 1.0 );
 }
 
+void accumBokehTap( vec2 uv, vec2 offset, mat2 rot, vec2 radius, float centerDepth, float safeRamp, inout vec4 acc, inout float wSum ) {
+  vec2 u = clamp( uv + ( rot * offset ) * radius, vec2( 0.001 ), vec2( 0.999 ) );
+  float d = readLinearDepth( u );
+  float tapCoc = tiltShiftEnabled * smoothstep( focusDepthRange, focusDepthRange + safeRamp, abs( d - focalDistance ) );
+  float w = ( d >= centerDepth - 0.12 ) ? 1.0 : clamp( tapCoc * 1.6, 0.08, 1.0 );
+  acc += texture2D( tDiffuse, u ) * w;
+  wSum += w;
+}
+
 void main() {
   vec2 texel = 1.0 / max( resolution, vec2( 1.0 ) );
   float centerDepth = readLinearDepth( vUv );
   float safeRamp = max( cocRamp, 0.001 );
   float coc = tiltShiftEnabled * smoothstep( focusDepthRange, focusDepthRange + safeRamp, abs( centerDepth - focalDistance ) );
 
-  // 1) Lettier In-Focus 9-Tap Unsharp Sharpen + 12-Tap 2-Ring Hexagonal CoC Bokeh (smooth blend over coc in [0.014, 0.22])
+  // 1) In-Focus 5-Tap Cross Unsharp Sharpen + 8-Tap Rotated Vogel Disc CoC Bokeh
   vec4 col = texture2D( tDiffuse, vUv );
   if ( coc < 0.25 ) {
     vec3 cN = texture2D( tDiffuse, vUv + vec2( 0.0, texel.y ) ).rgb;
     vec3 cS = texture2D( tDiffuse, vUv - vec2( 0.0, texel.y ) ).rgb;
     vec3 cE = texture2D( tDiffuse, vUv + vec2( texel.x, 0.0 ) ).rgb;
     vec3 cW = texture2D( tDiffuse, vUv - vec2( texel.x, 0.0 ) ).rgb;
-    vec3 cNE = texture2D( tDiffuse, vUv + vec2( texel.x, texel.y ) ).rgb;
-    vec3 cNW = texture2D( tDiffuse, vUv + vec2( -texel.x, texel.y ) ).rgb;
-    vec3 cSE = texture2D( tDiffuse, vUv + vec2( texel.x, -texel.y ) ).rgb;
-    vec3 cSW = texture2D( tDiffuse, vUv + vec2( -texel.x, -texel.y ) ).rgb;
-    vec3 avgNeighbors = ( cN + cS + cE + cW ) * 0.18 + ( cNE + cNW + cSE + cSW ) * 0.07;
+    vec3 avgNeighbors = ( cN + cS + cE + cW ) * 0.25;
     vec3 detail = clamp( ( col.rgb - avgNeighbors ) * sharpenStrength * ( 1.0 - smoothstep( 0.0, 0.22, coc ) ), vec3( -0.09 ), vec3( 0.09 ) );
     col.rgb = max( vec3( 0.0 ), col.rgb + detail );
   }
-  if ( coc > 0.014 ) {
+  if ( coc > 0.02 ) {
     vec2 radius = ( coc * maxBlurPx ) * texel;
     vec4 acc = col * 1.4;
     float wSum = 1.4;
-    for ( int i = 0; i < 6; i++ ) {
-      float a1 = float( i ) * 1.04719755;
-      float a2 = a1 + 0.52359878;
-      vec2 u1 = clamp( vUv + vec2( cos( a1 ), sin( a1 ) ) * ( radius * 0.52 ), vec2( 0.001 ), vec2( 0.999 ) );
-      vec2 u2 = clamp( vUv + vec2( cos( a2 ), sin( a2 ) ) * radius, vec2( 0.001 ), vec2( 0.999 ) );
-
-      float d1 = readLinearDepth( u1 );
-      float coc1 = tiltShiftEnabled * smoothstep( focusDepthRange, focusDepthRange + safeRamp, abs( d1 - focalDistance ) );
-      float w1 = ( d1 >= centerDepth - 0.12 ) ? 1.0 : clamp( coc1 * 1.6, 0.08, 1.0 );
-      acc += texture2D( tDiffuse, u1 ) * w1;
-      wSum += w1;
-
-      float d2 = readLinearDepth( u2 );
-      float coc2 = tiltShiftEnabled * smoothstep( focusDepthRange, focusDepthRange + safeRamp, abs( d2 - focalDistance ) );
-      float w2 = ( d2 >= centerDepth - 0.12 ) ? 1.0 : clamp( coc2 * 1.6, 0.08, 1.0 );
-      acc += texture2D( tDiffuse, u2 ) * w2;
-      wSum += w2;
-    }
+    float phi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
+    float bc = cos( phi );
+    float bs = sin( phi );
+    mat2 bRot = mat2( bc, -bs, bs, bc );
+    accumBokehTap( vUv, vec2(  0.250000,  0.000000 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2( -0.319290,  0.292507 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.048894, -0.556875 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.402400,  0.524952 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2( -0.738611, -0.130210 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.699636, -0.444983 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2( -0.233900,  0.870512 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2( -0.453543, -0.855452 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
     vec4 bokehCol = acc / max( wSum, 0.0001 );
-    col = mix( col, bokehCol, smoothstep( 0.014, 0.22, coc ) );
+    col = mix( col, bokehCol, smoothstep( 0.02, 0.22, coc ) );
   }
 
   // 3) 干净暖羊皮纸 GTAO 接触阴影
@@ -240,6 +241,8 @@ void main() {
   col.rgb += ( grain - 0.5 ) * 0.004;
 
   gl_FragColor = col;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`
 };
 
@@ -302,8 +305,7 @@ export class MacroPostPipeline {
   private readonly renderPass: RenderPass;
   private readonly gtaoPass: SkipDecalGtaoPass;
   private readonly macroPass: ShaderPass;
-  private readonly outputPass: OutputPass;
-  private readonly envRenderTarget: THREE.WebGLRenderTarget;
+  private gtaoDirty = true;
   private enabled: boolean;
   private width: number;
   private height: number;
@@ -322,23 +324,21 @@ export class MacroPostPipeline {
     this.isNarrow = this.width < 960;
     this.enabled = initialEnabled;
 
-    // 暖棚 RoomEnvironment IBL：为纸折背光面提供柔暖纸面漫反射 bounce
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
-    roomEnv.dispose();
-    pmrem.dispose();
-    this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.25;
-
     const gl = renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const glRendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
     const isSoftwareRenderer = /swiftshader|llvmpipe|software/i.test(glRendererName);
 
-    const maxSamples = renderer.capabilities.isWebGL2 ? renderer.capabilities.maxSamples : 0;
-    const samples = computeSafeMsaaSamples(maxSamples, this.isNarrow, isSoftwareRenderer);
     const dpr = renderer.getPixelRatio();
+    const fullW = Math.max(1, Math.floor(this.width * dpr));
+    const fullH = Math.max(1, Math.floor(this.height * dpr));
+    const maxSamples = renderer.capabilities.isWebGL2 ? renderer.capabilities.maxSamples : 0;
+    const samples = computeSafeMsaaSamples(
+      maxSamples,
+      this.isNarrow,
+      isSoftwareRenderer,
+      fullW * fullH
+    );
 
     // 使用 CSS 尺寸构建初始 target，再通过 setPixelRatio + setSize 统一缩放，防止 EffectComposer 二次倍率乘算
     const initialTarget = new THREE.WebGLRenderTarget(this.width, this.height, {
@@ -351,8 +351,6 @@ export class MacroPostPipeline {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
-    const fullW = Math.max(1, Math.floor(this.width * dpr));
-    const fullH = Math.max(1, Math.floor(this.height * dpr));
     this.gtaoPass = new SkipDecalGtaoPass(scene, camera, fullW, fullH);
     this.gtaoPass.output = GTAOPass.OUTPUT.Off;
     this.gtaoPass.needsSwap = false;
@@ -362,15 +360,15 @@ export class MacroPostPipeline {
       distanceExponent: 1.8,
       thickness: 0.72,
       scale: 1.0,
-      samples: isSoftwareRenderer ? 6 : 8
+      samples: isSoftwareRenderer ? 4 : 6
     });
     this.gtaoPass.updatePdMaterial({
       lumaPhi: 10,
       depthPhi: 2,
       normalPhi: 3,
       radius: 5,
-      rings: 2,
-      samples: isSoftwareRenderer ? 6 : 8
+      rings: 1,
+      samples: isSoftwareRenderer ? 4 : 6
     });
     this.composer.addPass(this.gtaoPass);
 
@@ -383,10 +381,15 @@ export class MacroPostPipeline {
     this.macroPass.uniforms.tiltShiftEnabled!.value = this.isNarrow || !initialEnabled ? 0.0 : 1.0;
     this.composer.addPass(this.macroPass);
 
-    this.outputPass = new OutputPass();
-    this.composer.addPass(this.outputPass);
-
     this.setSize(this.width, this.height, this.isNarrow);
+  }
+
+  public markGtaoDirty(): void {
+    this.gtaoDirty = true;
+  }
+
+  public isGtaoDirty(): boolean {
+    return this.gtaoDirty;
   }
 
   public updateFocus(
@@ -397,6 +400,11 @@ export class MacroPostPipeline {
     attractWeight = 0
   ): void {
     const { focusDepthRange, cocRamp, maxBlurPx } = computeMacroApertureParams(zoom, attractWeight);
+    const prevFocal = this.macroPass.uniforms.focalDistance!.value as number;
+    const prevMaxBlur = this.macroPass.uniforms.maxBlurPx!.value as number;
+    if (Math.abs(focalDistance - prevFocal) > 0.005 || maxBlurPx !== prevMaxBlur) {
+      this.gtaoDirty = true;
+    }
     this.macroPass.uniforms.focalDistance!.value = focalDistance;
     this.macroPass.uniforms.focusDepthRange!.value = focusDepthRange;
     this.macroPass.uniforms.cocRamp!.value = cocRamp;
@@ -406,6 +414,9 @@ export class MacroPostPipeline {
   }
 
   public setEnabled(enabled: boolean): void {
+    if (enabled && !this.enabled) {
+      this.gtaoDirty = true;
+    }
     this.enabled = enabled;
     this.macroPass.uniforms.tiltShiftEnabled!.value = enabled && !this.isNarrow ? 1.0 : 0.0;
   }
@@ -418,6 +429,7 @@ export class MacroPostPipeline {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.isNarrow = isNarrowViewport;
+    this.gtaoDirty = true;
     const dpr = this.renderer.getPixelRatio();
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(this.width, this.height);
@@ -430,7 +442,9 @@ export class MacroPostPipeline {
       this.renderer.render(this.scene, this.camera);
       return;
     }
+    this.gtaoPass.enabled = this.gtaoDirty;
     this.composer.render(dt);
+    this.gtaoDirty = false;
   }
 
   public dispose(): void {
@@ -439,11 +453,5 @@ export class MacroPostPipeline {
     this.gtaoPass.gtaoMaterial.dispose();
     this.gtaoPass.blendMaterial.dispose();
     this.macroPass.dispose();
-    this.outputPass.dispose();
-    this.envRenderTarget.dispose();
-    if (this.scene.environment === this.envRenderTarget.texture) {
-      this.scene.environment = null;
-      this.scene.environmentIntensity = 1.0;
-    }
   }
 }

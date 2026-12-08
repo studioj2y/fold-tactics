@@ -591,6 +591,7 @@ export class SceneRenderer {
 
   private markShadowDirty(): void {
     this.renderer.shadowMap.needsUpdate = true;
+    this.macroPost?.markGtaoDirty();
   }
 
   private clearTileTerrainRecords(): void {
@@ -1617,6 +1618,7 @@ export class SceneRenderer {
     } else if (this.viewMode === 'catalog') {
       this.buildCatalogShowcase();
     }
+    this.macroPost?.markGtaoDirty();
   }
 
   private buildDioramaShowcase(): void {
@@ -2367,6 +2369,7 @@ export class SceneRenderer {
     }
     this.cameraDirty = true;
     this.updateCameraTransform();
+    this.macroPost?.markGtaoDirty();
   }
 
   public isWelcomeAttractActive(): boolean {
@@ -2695,6 +2698,7 @@ export class SceneRenderer {
       this.camera.far,
       this.attractWeight
     );
+    this.macroPost?.markGtaoDirty();
     this.cameraDirty = false;
 
     const sig = `${effPitchDeg.toFixed(2)},${effYawDeg.toFixed(2)},${lookX.toFixed(3)},${lookZ.toFixed(3)},${this.currentZoomFactor.toFixed(3)},${width}x${height},${this.boardCols}x${this.boardRows}`;
@@ -2712,6 +2716,10 @@ export class SceneRenderer {
     const tick = (now: number): void => {
       const dt = Math.min(0.05, (now - this.lastTime) / 1000);
       this.lastTime = now;
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.rafId = requestAnimationFrame(tick);
+        return;
+      }
 
       let camMoved = this.cameraDirty;
       if (this.attractActive) {
@@ -3082,6 +3090,10 @@ export class SceneRenderer {
       );
 
       this.cardstockMats?.updateCameraPos(this.camera.position);
+
+      if (camMoved || hasActiveShadowAnim || this.fogPeelItems.length > 0) {
+        this.macroPost?.markGtaoDirty();
+      }
 
       if (this.macroPost && this.macroPostEnabled) {
         this.macroPost.render(dt);
