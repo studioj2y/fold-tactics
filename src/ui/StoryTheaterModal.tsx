@@ -149,7 +149,7 @@ export function stepTheaterAdvance(
   return lineIndex + 1 < totalLines ? 'next' : 'close';
 }
 
-function detectInstantTheaterText(): boolean {
+export function detectInstantTheaterText(): boolean {
   if (typeof window === 'undefined') {
     return false;
   }
@@ -178,7 +178,7 @@ function formatCoList(cos: readonly CoId[]): string {
   return cos.map((id) => CO_DEFS[id]?.name ?? id).join(' / ');
 }
 
-function TheaterPortrait({
+export function TheaterPortrait({
   coId,
   expression,
   mood

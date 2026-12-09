@@ -164,6 +164,8 @@ export interface MatchHudProps {
   readonly onReopenChecklist?: () => void;
   readonly onFocusHintCoord: (coord: Coord) => void;
   readonly onStartMatch: (mapId: string) => void;
+  readonly onAdvanceNextMission?: (nextMapId: string) => void;
+  readonly onOpenEpilogue?: () => void;
   readonly onRestartMatch: () => void;
   readonly onOpenLauncher: () => void;
   readonly hasStartedMatch: boolean;
@@ -2178,11 +2180,28 @@ export function MatchHud(props: MatchHudProps) {
                     type="button"
                     class="touch-btn is-active"
                     data-testid="victory-next-mission-btn"
-                    onClick={() => props.onStartMatch(nextMapId)}
+                    onClick={() =>
+                      props.onAdvanceNextMission
+                        ? props.onAdvanceNextMission(nextMapId)
+                        : props.onStartMatch(nextMapId)
+                    }
                   >
                     下一关 · {nextMissionCode ?? '继续'}
                   </button>
                 )}
+                {!nextMapId &&
+                  state.winner === 0 &&
+                  state.mapId === 'campaign_2_4' &&
+                  props.onOpenEpilogue && (
+                    <button
+                      type="button"
+                      class="touch-btn is-active"
+                      data-testid="victory-epilogue-btn"
+                      onClick={props.onOpenEpilogue}
+                    >
+                      终幕手记 · 干杯
+                    </button>
+                  )}
                 <button
                   type="button"
                   class={`touch-btn ${nextMapId ? '' : 'is-active'}`}

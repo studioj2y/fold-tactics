@@ -44,7 +44,19 @@ import type {
   UnitTypeId
 } from '../core/types';
 import { CO_DEFS, PLAYABLE_CO_IDS } from '../data/cos';
+import {
+  getInterludeAfterMap,
+  getInterludeBeforeMap,
+  type InterludeSpec
+} from '../data/interludes';
 import { BUILTIN_MAPS, CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
+import {
+  hasSkipInterludeParam,
+  loadSeenInterludes,
+  markInterludeSeen,
+  recordInterludeChoice,
+  shouldAutoPlayInterlude
+} from './interludeProgress';
 import {
   hasForceUnlockParam,
   isCampaignMapUnlocked,
@@ -104,6 +116,7 @@ import { preloadLazyModule, useLazyModule } from './useLazyModule';
 const loadArchiveModal = () => import('./ArchiveModal').then((m) => m.ArchiveModal);
 const loadStoryTheaterModal = () => import('./StoryTheaterModal').then((m) => m.StoryTheaterModal);
 const loadPrologueBookModal = () => import('./PrologueBookModal').then((m) => m.PrologueBookModal);
+const loadInterludeModal = () => import('./InterludeModal').then((m) => m.InterludeModal);
 
 declare global {
   interface Window {
@@ -609,6 +622,12 @@ export function App() {
   const [archiveFocusCoId, setArchiveFocusCoId] = useState<CoId | null>(null);
   const [prologueOpen, setPrologueOpen] = useState<boolean>(false);
   const [prologueAudioNeedsUnlock, setPrologueAudioNeedsUnlock] = useState<boolean>(false);
+  const [seenInterludes, setSeenInterludes] = useState<readonly string[]>(() => loadSeenInterludes());
+  const [activeInterlude, setActiveInterlude] = useState<{
+    readonly spec: InterludeSpec;
+    readonly pendingMapId: string | null;
+    readonly cos: readonly [CoId, CoId];
+  } | null>(null);
   const [activeHint, setActiveHint] = useState<CampaignHintSpec | null>(null);
   const [hintDismissed, setHintDismissed] = useState<boolean>(false);
   const [matchState, setMatchState] = useState<GameState>(createInitialAppState);
@@ -769,7 +788,7 @@ export function App() {
     setZoom(renderer.getZoom());
   };
 
-  const storyModalOpen = storyStage !== null;
+  const storyModalOpen = storyStage !== null || activeInterlude !== null;
 
   const isAiTurn =
     viewMode === 'match' &&
@@ -2316,7 +2335,7 @@ export function App() {
     setPrologueOpen(false);
     setArchiveOpen(false);
     rendererRef.current?.setWelcomeAttractMode(false, true);
-    startNewMatch(targetMapId, selectedCos);
+    startCampaignOrInterlude(targetMapId, selectedCos, 'first_mission');
   };
 
   const openArchiveFromPrologue = (): void => {
@@ -2530,6 +2549,53 @@ export function App() {
     setAutoFocusLatched(false);
     lastFocusKeyRef.current = '';
     rendererRef.current?.setZoom(nextZoom);
+  };
+
+  const startCampaignOrInterlude = (
+    targetMapId: string,
+    cos: readonly [CoId, CoId] = selectedCos,
+    mode: 'first_mission' | 'victory_next' | 'direct' = 'direct'
+  ): void => {
+    if (mode === 'victory_next' || (mode === 'first_mission' && targetMapId === 'prologue_0_1')) {
+      const interlude = getInterludeBeforeMap(targetMapId);
+      if (interlude && shouldAutoPlayInterlude(interlude.id, seenInterludes, hasSkipInterludeParam())) {
+        setWelcomeOpen(false);
+        setTitleOpen(false);
+        setLauncherOpen(false);
+        setArchiveOpen(false);
+        setPrologueOpen(false);
+        setStoryReplayQueue(null);
+        setStoryStage(null);
+        soundBankRef.current?.play('paper_flap');
+        setActiveInterlude({ spec: interlude, pendingMapId: targetMapId, cos });
+        return;
+      }
+    }
+    startNewMatch(targetMapId, cos);
+  };
+
+  const openCampaignEpilogue = (): void => {
+    const epilogue = getInterludeAfterMap('campaign_2_4');
+    if (!epilogue) return;
+    soundBankRef.current?.play('paper_flap');
+    setActiveInterlude({ spec: epilogue, pendingMapId: null, cos: selectedCos });
+  };
+
+  const closeInterlude = (reason: 'finish' | 'skip'): void => {
+    if (!activeInterlude) return;
+    soundBankRef.current?.play(reason === 'finish' ? 'paper_flap' : 'ui_tap');
+    const updated = markInterludeSeen(activeInterlude.spec.id);
+    setSeenInterludes(updated);
+    const pendingId = activeInterlude.pendingMapId;
+    const pendingCos = activeInterlude.cos;
+    setActiveInterlude(null);
+    if (pendingId) {
+      startNewMatch(pendingId, pendingCos);
+    }
+  };
+
+  const handleInterludeChoice = (interludeId: string, optionId: string): void => {
+    recordInterludeChoice(interludeId, optionId);
   };
 
   const startNewMatch = (targetMapId: string, customCos: readonly [CoId, CoId] | null = selectedCos): void => {
@@ -2759,6 +2825,9 @@ export function App() {
   const LazyPrologueBookModal = useLazyModule(prologueOpen, loadPrologueBookModal, () =>
     closePrologue('skip')
   );
+  const LazyInterludeModal = useLazyModule(activeInterlude !== null, loadInterludeModal, () =>
+    closeInterlude('skip')
+  );
 
   useEffect(() => {
     const t1 = window.setTimeout(() => {
@@ -2770,16 +2839,20 @@ export function App() {
     const t3 = window.setTimeout(() => {
       void preloadLazyModule(loadStoryTheaterModal).catch(() => undefined);
     }, 1000);
+    const t4 = window.setTimeout(() => {
+      void preloadLazyModule(loadInterludeModal).catch(() => undefined);
+    }, 1400);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
+      window.clearTimeout(t4);
     };
   }, []);
 
   useEffect(() => {
-    rendererRef.current?.setRenderPaused(Boolean(prologueOpen || archiveOpen));
-  }, [prologueOpen, archiveOpen]);
+    rendererRef.current?.setRenderPaused(Boolean(prologueOpen || archiveOpen || activeInterlude !== null));
+  }, [prologueOpen, archiveOpen, activeInterlude]);
 
   const replayCampaignStory = (targetMapId: string, hasClearedOutro: boolean): void => {
     const spec = getBuiltinMap(targetMapId);
@@ -2859,11 +2932,12 @@ export function App() {
         viewMode,
         titleOpen,
         launcherOpen,
+        interludeOpen: activeInterlude !== null,
         mapId: matchState.mapId,
         hasBoss: hasBossInMatch
       })
     );
-  }, [viewMode, titleOpen, launcherOpen, matchState.mapId, hasBossInMatch]);
+  }, [viewMode, titleOpen, launcherOpen, activeInterlude, matchState.mapId, hasBossInMatch]);
 
   const toggleAudioMute = (): void => {
     setAudioMuted((prev) => {
@@ -3097,7 +3171,17 @@ export function App() {
           }}
           onReopenChecklist={() => setHintDismissed(false)}
           onFocusHintCoord={handleFocusHintCoord}
-          onStartMatch={(id) => startNewMatch(id, selectedCos)}
+          onStartMatch={(id) =>
+            startCampaignOrInterlude(
+              id,
+              selectedCos,
+              id === 'prologue_0_1' ? 'first_mission' : 'direct'
+            )
+          }
+          onAdvanceNextMission={(nextId) =>
+            startCampaignOrInterlude(nextId, selectedCos, 'victory_next')
+          }
+          onOpenEpilogue={openCampaignEpilogue}
           onRestartMatch={() => startNewMatch(mapId, selectedCos)}
           onOpenLauncher={() => {
             setDrawerOpen(false);
@@ -3144,6 +3228,19 @@ export function App() {
           lineIndex={storyLineIndex}
           onNext={advanceStoryTheater}
           onSkip={closeStoryTheater}
+        />
+      )}
+
+      {activeInterlude && LazyInterludeModal && (
+        <LazyInterludeModal
+          spec={activeInterlude.spec}
+          instantText={instantStoryText}
+          onChoice={handleInterludeChoice}
+          onPlayCue={(cue) => {
+            soundBankRef.current?.play(cue);
+          }}
+          onFinish={() => closeInterlude('finish')}
+          onSkip={() => closeInterlude('skip')}
         />
       )}
 

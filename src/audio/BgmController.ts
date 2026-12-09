@@ -16,12 +16,13 @@ export interface BgmSceneContext {
   readonly viewMode: SceneViewMode;
   readonly titleOpen: boolean;
   readonly launcherOpen: boolean;
+  readonly interludeOpen?: boolean;
   readonly mapId: string;
   readonly hasBoss: boolean;
 }
 
 export function resolveActiveBgmTrack(ctx: BgmSceneContext): BgmTrackId {
-  if (ctx.viewMode !== 'match' || ctx.titleOpen || ctx.launcherOpen) {
+  if (ctx.viewMode !== 'match' || ctx.titleOpen || ctx.launcherOpen || ctx.interludeOpen) {
     return 'bgm_menu';
   }
   if (ctx.mapId === 'campaign_2_4' || ctx.hasBoss) {

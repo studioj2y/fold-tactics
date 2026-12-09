@@ -1651,7 +1651,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 1. 1280x720 战情档案馆：未过 2-3 前爱芮尔严格显示普通首席战情秘书，零专属座驾/封存/白羽传令号与 zero 羁绊剧透
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/?skip_welcome=1');
+    await page.goto('/?skip_welcome=1&skip_interlude=1');
     await expect(page.getByTestId('title-archive-btn')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('title-archive-btn').click();
     await expect(page.getByTestId('archive-modal')).toBeVisible();
@@ -1753,23 +1753,25 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.locator('.story-portrait-slot')).toHaveCount(1);
     // 先确保第 1 句完全显影，再单步切入第 2 句，消除多余 CDP 往返延迟
     const line0Text = await page.getByTestId('story-dialogue-text').textContent();
-    if (!line0Text?.includes('签收表恐怕得等这仗打完再递给你')) {
+    if (!line0Text?.includes('签收单得等这仗打完再递给你')) {
       await page.getByTestId('story-next-btn').dispatchEvent('click');
-      await expect(page.getByTestId('story-dialogue-text')).toContainText('签收表恐怕得等这仗打完再递给你');
+      await expect(page.getByTestId('story-dialogue-text')).toContainText('签收单得等这仗打完再递给你');
     }
     await page.getByTestId('story-next-btn').dispatchEvent('click');
-    // 在单次 16ms 轮询内等待进入 2/6 且打字机已重置为未显影状态（< 35 字，留足 > 320ms）
+    // 在浏览器同一帧检测到 2/6 尚在打字阶段（< 30 字）时立即点击补全，消除 CDP 往返延迟导致的显影竞态
     await page.waitForFunction(
       () => {
         const step = document.querySelector('.story-step-count')?.textContent?.trim();
         const len = document.querySelector('[data-testid="story-dialogue-text"]')?.textContent?.length ?? 999;
-        return step === '2/6' && len < 35;
+        if (step === '2/6' && len < 30) {
+          document.querySelector<HTMLElement>('[data-testid="story-next-btn"]')?.click();
+          return true;
+        }
+        return false;
       },
       null,
       { polling: 16, timeout: 5000 }
     );
-    // 第一次点击（2/6 尚在打字阶段）：立即补全当前行文本，仍停留在 2/6
-    await page.getByTestId('story-next-btn').dispatchEvent('click');
     await expect(page.locator('.story-step-count')).toHaveText('2/6');
     await expect(page.getByTestId('story-dialogue-text')).toContainText('正面热个身');
     expect(await collectButtonOverflows(page)).toEqual([]);
@@ -1994,6 +1996,89 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('archive-modal')).toBeHidden();
     await expect(page.getByTestId('title-prologue-btn')).toBeVisible();
     expect(await collectButtonOverflows()).toEqual([]);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('interlude-i0-and-choice-flow', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.addInitScript(() => {
+      try {
+        window.localStorage.removeItem('fold-tactics.interludes.seen');
+        window.localStorage.removeItem('fold-tactics.interludes.choices');
+      } catch {
+        // ignore
+      }
+    });
+
+    await page.goto('/?skip_welcome=1');
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('title-campaign-btn').click();
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+    await page.getByTestId('world-deploy-btn').click();
+
+    await expect(page.getByTestId('interlude-modal')).toBeVisible();
+    await expect(page.getByTestId('interlude-backdrop-command_tent')).toBeVisible();
+    expect(await collectButtonOverflows(page)).toEqual([]);
+
+    for (let safety = 0; safety < 14; safety++) {
+      const teaBtn = page.getByTestId('interlude-choice-tea');
+      if (await teaBtn.isVisible().catch(() => false)) {
+        break;
+      }
+      await page.getByTestId('interlude-next-btn').click();
+      await page.waitForTimeout(30);
+    }
+
+    await expect(page.getByTestId('interlude-choice-tea')).toBeVisible();
+    await expect(page.getByTestId('interlude-next-btn')).toBeDisabled();
+    await page.getByTestId('interlude-choice-tea').click();
+    await expect(page.getByTestId('interlude-next-btn')).toBeEnabled();
+    await expect(page.getByTestId('interlude-text')).toContainText('茶杯底下压着我用铅笔标好的要点摘要');
+
+    await page.getByTestId('interlude-backlog-btn').click();
+    await expect(page.getByTestId('interlude-backlog-drawer')).toBeVisible();
+    await page.getByTestId('interlude-backlog-btn').click();
+    await expect(page.getByTestId('interlude-backlog-drawer')).toBeHidden();
+
+    // 切到下一拍立绘对白，截图验收立绘与幕间舞台排版
+    await page.getByTestId('interlude-next-btn').click();
+    await page.waitForTimeout(300);
+    const hasPortrait = (await page.locator('.interlude-portrait-stage .story-portrait-slot').count()) > 0;
+    if (!hasPortrait) {
+      await page.getByTestId('interlude-next-btn').click();
+      await page.waitForTimeout(300);
+    }
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'interlude-i0-1280x720.png') });
+
+    // 跳过幕间 -> 自动进入 0-1 战前卷宗（story-theater-modal）并校验 seen/choices 持久化
+    await page.getByTestId('interlude-skip-btn').click();
+    await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+
+    const stored = await page.evaluate(() => ({
+      seen: JSON.parse(window.localStorage.getItem('fold-tactics.interludes.seen') ?? '[]'),
+      choices: JSON.parse(window.localStorage.getItem('fold-tactics.interludes.choices') ?? '{}')
+    }));
+    expect(stored.seen).toContain('interlude_0');
+    expect(stored.choices.interlude_0).toBe('tea');
+
+    // 跳过卷宗 -> 从选关再次点击 0-1 不再自动弹出 I0，直达 0-1 战前卷宗
+    await page.getByTestId('story-skip-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeHidden();
+    await page.getByTestId('settings-btn').click();
+    await expect(page.getByTestId('settings-drawer')).toBeVisible();
+    await page.getByTestId('settings-drawer').getByRole('button', { name: '选关', exact: true }).click();
+    await page.getByTestId('launcher-tab-campaign').click();
+    await page.getByTestId('campaign-view-toggle-btn').click();
+    await page.getByTestId('start-prologue_0_1').click();
+
+    await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    await expect(page.getByTestId('story-theater-modal')).toBeVisible();
 
     expect(errors).toEqual([]);
   });

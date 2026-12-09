@@ -112,21 +112,14 @@
         "side": "left",
         "expression": "default",
         "mood": "calm",
-        "text": "酸雨锋面正在东移。按照旧式海岸气压比和零点三七风偏系数折算，东南管廊方向大概还有一堵未登记的封锁墙……"
+        "text": "酸雨锋面正在东移，空港跑道也已恢复通航。两位先回塔台烘烘湿外套，我替各位把补给清单一并核完。"
       },
       {
-        "speakerCo": "noah",
+        "speakerCo": "celine",
         "side": "right",
-        "expression": "serious",
-        "mood": "calm",
-        "text": "……嗯？丫头，零点三七的海岸风偏折算，不是十年前前线炮长才背得出的老公式吗？"
-      },
-      {
-        "speakerCo": "ariel",
-        "side": "left",
-        "expression": "default",
-        "mood": "calm",
-        "text": "您记性真好，诺亚先生。只是整理旧归档年鉴时顺手记下的——琥珀的克劳迪娅小姐来了信，请大家南下赴约。"
+        "expression": "happy",
+        "mood": "excited",
+        "text": "还是爱芮尔秘书体贴！走吧老爷子，趁热泡壶茶去，顺便看看南边电报机响个不停是谁找上门了。"
       }
     ],
     "battleQuips": [
