@@ -299,15 +299,66 @@ interface PaperWeatherLightPreset {
   readonly leakHex: string;
   readonly trans: number;
   readonly transTintHex: string;
+  readonly shadowTintHex: string;
+  readonly highlightTintHex: string;
+  readonly hueShift: number;
 }
 
 const PAPER_WEATHER_LIGHT_PRESETS: Record<WeatherType, PaperWeatherLightPreset> = {
-  clear: { wrap: 0.28, leakHex: '#cf9e6e', trans: 1.25, transTintHex: '#ffd49e' },
-  sandstorm: { wrap: 0.32, leakHex: '#9c622b', trans: 0.95, transTintHex: '#ffc27a' },
-  acid_rain: { wrap: 0.34, leakHex: '#6a7d72', trans: 0.72, transTintHex: '#c4dfd4' },
-  thunderstorm: { wrap: 0.38, leakHex: '#5a6c8c', trans: 0.58, transTintHex: '#9eb9df' },
-  smog: { wrap: 0.35, leakHex: '#7a6674', trans: 0.68, transTintHex: '#d4b0a2' },
-  blizzard: { wrap: 0.36, leakHex: '#7f8eab', trans: 0.78, transTintHex: '#d8e6fa' }
+  clear: {
+    wrap: 0.28,
+    leakHex: '#cf9e6e',
+    trans: 1.25,
+    transTintHex: '#ffd49e',
+    shadowTintHex: '#e4eff5',
+    highlightTintHex: '#fff4dc',
+    hueShift: 0.24
+  },
+  sandstorm: {
+    wrap: 0.32,
+    leakHex: '#9c622b',
+    trans: 0.95,
+    transTintHex: '#ffc27a',
+    shadowTintHex: '#dfd8e3',
+    highlightTintHex: '#ffe8bd',
+    hueShift: 0.26
+  },
+  acid_rain: {
+    wrap: 0.34,
+    leakHex: '#6a7d72',
+    trans: 0.72,
+    transTintHex: '#c4dfd4',
+    shadowTintHex: '#d2eae4',
+    highlightTintHex: '#f4f7dc',
+    hueShift: 0.30
+  },
+  thunderstorm: {
+    wrap: 0.38,
+    leakHex: '#5a6c8c',
+    trans: 0.58,
+    transTintHex: '#9eb9df',
+    shadowTintHex: '#cbdcf2',
+    highlightTintHex: '#eef0ff',
+    hueShift: 0.34
+  },
+  smog: {
+    wrap: 0.35,
+    leakHex: '#7a6674',
+    trans: 0.68,
+    transTintHex: '#d4b0a2',
+    shadowTintHex: '#dad2e6',
+    highlightTintHex: '#fce4cc',
+    hueShift: 0.28
+  },
+  blizzard: {
+    wrap: 0.36,
+    leakHex: '#7f8eab',
+    trans: 0.78,
+    transTintHex: '#d8e6fa',
+    shadowTintHex: '#d6e7fa',
+    highlightTintHex: '#fff9ed',
+    hueShift: 0.30
+  }
 };
 
 export class CardstockMaterialLibrary {
@@ -324,6 +375,18 @@ export class CardstockMaterialLibrary {
   private readonly sharedPaperLeak = { value: new THREE.Color('#cf9e6e') };
   private readonly sharedPaperTrans = { value: 1.25 };
   private readonly sharedPaperTransTint = { value: new THREE.Color('#ffd49e') };
+  private readonly sharedPaperShadowTint = { value: new THREE.Color('#e4eff5') };
+  private readonly sharedPaperHighlightTint = { value: new THREE.Color('#fff4dc') };
+  private readonly sharedPaperHueShift = { value: 0.24 };
+  private readonly sharedLanternPos = {
+    value: [
+      new THREE.Vector4(0, -10, 0, 0),
+      new THREE.Vector4(0, -10, 0, 0),
+      new THREE.Vector4(0, -10, 0, 0)
+    ]
+  };
+  private readonly sharedLanternColor = { value: new THREE.Color(PAPER_PALETTE.lanternWarm) };
+  private readonly sharedLanternIntensity = { value: 0.0 };
   private readonly moodScratchColor = new THREE.Color();
   private defaultFogImmune = false;
   private defaultReadyPulse = false;
@@ -411,6 +474,24 @@ export class CardstockMaterialLibrary {
     }
   }
 
+  public updateLanternAnchors(
+    anchors: ReadonlyArray<{ readonly x: number; readonly y: number; readonly z: number }>
+  ): void {
+    const slots = this.sharedLanternPos.value;
+    for (let i = 0; i < slots.length; i++) {
+      const a = anchors[i];
+      if (a) {
+        slots[i]!.set(a.x, a.y, a.z, 1);
+      } else {
+        slots[i]!.set(0, -10, 0, 0);
+      }
+    }
+  }
+
+  public updateLanternIntensity(intensity: number): void {
+    this.sharedLanternIntensity.value = Math.max(0, intensity);
+  }
+
   public updateWeatherMood(weather: WeatherType, alpha = 1): void {
     const preset = PAPER_WEATHER_LIGHT_PRESETS[weather];
     const t = Math.max(0, Math.min(1, alpha));
@@ -419,6 +500,9 @@ export class CardstockMaterialLibrary {
       this.sharedPaperLeak.value.set(preset.leakHex);
       this.sharedPaperTrans.value = preset.trans;
       this.sharedPaperTransTint.value.set(preset.transTintHex);
+      this.sharedPaperShadowTint.value.set(preset.shadowTintHex);
+      this.sharedPaperHighlightTint.value.set(preset.highlightTintHex);
+      this.sharedPaperHueShift.value = preset.hueShift;
       return;
     }
     this.sharedPaperWrap.value += (preset.wrap - this.sharedPaperWrap.value) * t;
@@ -427,6 +511,11 @@ export class CardstockMaterialLibrary {
     this.sharedPaperTrans.value += (preset.trans - this.sharedPaperTrans.value) * t;
     this.moodScratchColor.set(preset.transTintHex);
     this.sharedPaperTransTint.value.lerp(this.moodScratchColor, t);
+    this.moodScratchColor.set(preset.shadowTintHex);
+    this.sharedPaperShadowTint.value.lerp(this.moodScratchColor, t);
+    this.moodScratchColor.set(preset.highlightTintHex);
+    this.sharedPaperHighlightTint.value.lerp(this.moodScratchColor, t);
+    this.sharedPaperHueShift.value += (preset.hueShift - this.sharedPaperHueShift.value) * t;
   }
 
   public printTexture(
@@ -507,6 +596,12 @@ export class CardstockMaterialLibrary {
       shader.uniforms.uPaperLeak = this.sharedPaperLeak;
       shader.uniforms.uPaperTrans = this.sharedPaperTrans;
       shader.uniforms.uPaperTransTint = this.sharedPaperTransTint;
+      shader.uniforms.uPaperShadowTint = this.sharedPaperShadowTint;
+      shader.uniforms.uPaperHighlightTint = this.sharedPaperHighlightTint;
+      shader.uniforms.uPaperHueShift = this.sharedPaperHueShift;
+      shader.uniforms.uLanternPos = this.sharedLanternPos;
+      shader.uniforms.uLanternColor = this.sharedLanternColor;
+      shader.uniforms.uLanternIntensity = this.sharedLanternIntensity;
       if (readyPulse) {
         shader.uniforms.uCardReadyPulse = this.sharedReadyPulseUniform;
       }
@@ -556,6 +651,25 @@ uniform vec3 uFogInkColor;`;
       const readyLightBoost = readyPulse
         ? `\nreflectedLight.directDiffuse += mix( diffuseColor.rgb, uCardCoreColor, 0.44 ) * ( uCardReadyPulse * 0.26 );`
         : '';
+      const lanternLightBlock = `
+if ( uLanternIntensity > 0.005 ) {
+  vec3 lanternAccum = vec3( 0.0 );
+  for ( int li = 0; li < 3; li++ ) {
+    vec4 lSlot = uLanternPos[ li ];
+    if ( lSlot.w > 0.5 ) {
+      vec3 lVec = lSlot.xyz - vCardWorldPos;
+      float lDistSq = dot( lVec, lVec );
+      if ( lDistSq < 7.84 ) {
+        float lFalloff = 1.0 - lDistSq * 0.12755102;
+        float lAtt = lFalloff * lFalloff;
+        vec3 lDir = lVec * inversesqrt( max( lDistSq, 0.0001 ) );
+        float lWrap = clamp( ( dot( cardWNormC, lDir ) + 0.45 ) / 1.45, 0.0, 1.0 );
+        lanternAccum += uLanternColor * ( lAtt * lWrap * uLanternIntensity );
+      }
+    }
+  }
+  reflectedLight.directDiffuse += lanternAccum * diffuseColor.rgb * 0.55;
+}`;
 
       const fogColorBlock = fogImmune
         ? ''
@@ -612,6 +726,12 @@ uniform float uPaperWrap;
 uniform vec3 uPaperLeak;
 uniform float uPaperTrans;
 uniform vec3 uPaperTransTint;
+uniform vec3 uPaperShadowTint;
+uniform vec3 uPaperHighlightTint;
+uniform float uPaperHueShift;
+uniform vec4 uLanternPos[3];
+uniform vec3 uLanternColor;
+uniform float uLanternIntensity;
 float gPaperShadow = 1.0;
 float gPaperShadowT = 1.0;
 struct LambertMaterial {
@@ -621,7 +741,12 @@ struct LambertMaterial {
 void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   float nl = dot( geometryNormal, directLight.direction );
   float front = saturate( ( nl + uPaperWrap ) / ( 1.0 + uPaperWrap ) );
-  vec3 irradiance = front * directLight.color * mix( uPaperLeak, vec3( 1.0 ), gPaperShadow );
+  float paperLightT = saturate( ( 0.5 * nl + 0.5 ) * mix( 0.40, 1.0, gPaperShadow ) );
+  vec3 paperHueTint = paperLightT < 0.5
+    ? mix( uPaperShadowTint, vec3( 1.0 ), paperLightT * 2.0 )
+    : mix( vec3( 1.0 ), uPaperHighlightTint, ( paperLightT - 0.5 ) * 2.0 );
+  vec3 paperHueShift = mix( vec3( 1.0 ), paperHueTint, uPaperHueShift );
+  vec3 irradiance = front * directLight.color * mix( uPaperLeak, vec3( 1.0 ), gPaperShadow ) * paperHueShift;
   float back = saturate( ( - nl + 0.1 ) / 1.1 );
   irradiance += back * ( uPaperTrans * uCardTransScale ) * uPaperTransTint * directLight.color * gPaperShadowT;
   reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
@@ -629,7 +754,9 @@ void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geomet
   gPaperShadowT = 1.0;
 }
 void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
-  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+  float keyBackSide = smoothstep( 0.25, -0.55, dot( normalize( vCardWorldNormal ), uCardKeyDir ) );
+  vec3 indirectHueShift = mix( vec3( 1.0 ), uPaperShadowTint, keyBackSide * uPaperHueShift * 0.85 );
+  reflectedLight.indirectDiffuse += irradiance * indirectHueShift * BRDF_Lambert( material.diffuseColor );
 }
 #define RE_Direct RE_Direct_Lambert
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert`;
@@ -665,7 +792,7 @@ float cardCamDist = distance( uCardCameraPos, vCardWorldPos );
 float cardGrainFade = 1.0 - 0.45 * smoothstep( 8.0, 20.0, cardCamDist );
 diffuseColor.rgb *= mix( 1.0, mix( 0.965, 1.03, cardGrainSample.b ) * mix( 0.98, 1.02, cardGrainSample.g ), cardGrainFade );
 float cardNearFade = 1.0 - smoothstep( 5.5, 16.5, cardCamDist );
-float cardKeyFace = dot( cardWNormC, normalize( uCardKeyDir ) );
+float cardKeyFace = dot( cardWNormC, uCardKeyDir );
 float cardLitGate = smoothstep( 0.08, 0.35, cardKeyFace );
 float cardCoreMask = smoothstep( 0.08, 0.42, cardEdgeGrad ) * uCardEdgeStrength * cardNearFade;
 diffuseColor.rgb = mix( diffuseColor.rgb, uCardCoreColor, clamp( cardCoreMask * mix( 0.10, 0.38, cardLitGate ), 0.0, 0.38 ) );${fogColorBlock}`
@@ -683,7 +810,7 @@ float cardFaceSign = gl_FrontFacing ? 1.0 : -1.0;
 vec3 cardPerturbV = normalize( ( viewMatrix * vec4( cardPerturbW * cardFaceSign, 0.0 ) ).xyz );
 normal = normalize( mix( normal, cardPerturbV, 0.48 ) );`
         )
-        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${readyLightBoost}`);
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${lanternLightBlock}${readyLightBoost}`);
     };
 
     this.cache.set(key, mat);

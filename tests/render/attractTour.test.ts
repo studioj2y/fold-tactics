@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ATTRACT_TOUR_PERIOD_SEC,
+  MATCH_CAMERA_FOV_DEG,
+  SHOWCASE_CAMERA_FOV_DEG,
+  computeEffectiveCameraFov,
   computeMacroApertureParams,
   sampleAttractCameraPose
 } from '../../src/render/attractTour';
@@ -68,12 +71,23 @@ describe('attractTour closed-loop spline & shallow DoF aperture', () => {
     expect(normal2.cocRamp).toBeCloseTo(1.85, 4);
 
     const attract = computeMacroApertureParams(2.8, 1);
-    expect(attract.focusDepthRange).toBeCloseTo(0.42, 4);
-    expect(attract.cocRamp).toBeCloseTo(0.85, 4);
-    expect(attract.maxBlurPx).toBeCloseTo(9.2, 4);
+    expect(attract.focusDepthRange).toBeCloseTo(1.25, 4);
+    expect(attract.cocRamp).toBeCloseTo(1.55, 4);
+    expect(attract.maxBlurPx).toBeCloseTo(7.2, 4);
 
     const mid = computeMacroApertureParams(2, 0.5);
-    expect(mid.focusDepthRange).toBeCloseTo((1.95 + 0.42) * 0.5, 4);
-    expect(mid.maxBlurPx).toBeCloseTo((6.8 + 9.2) * 0.5, 4);
+    expect(mid.focusDepthRange).toBeCloseTo((1.95 + 1.25) * 0.5, 4);
+    expect(mid.maxBlurPx).toBeCloseTo((6.8 + 7.2) * 0.5, 4);
+  });
+
+  it('uses 29-degree showcase FOV on welcome_book and preserves 26-degree tactical FOV on match/diorama', () => {
+    expect(MATCH_CAMERA_FOV_DEG).toBe(26);
+    expect(SHOWCASE_CAMERA_FOV_DEG).toBe(29);
+    expect(computeEffectiveCameraFov('welcome_book', 0)).toBe(29);
+    expect(computeEffectiveCameraFov('welcome_book', 1)).toBe(29);
+    expect(computeEffectiveCameraFov('match', 0)).toBe(26);
+    expect(computeEffectiveCameraFov('diorama', 0)).toBe(26);
+    expect(computeEffectiveCameraFov('catalog', 0)).toBe(26);
+    expect(computeEffectiveCameraFov('match', 0.5)).toBeCloseTo(27.5, 4);
   });
 });

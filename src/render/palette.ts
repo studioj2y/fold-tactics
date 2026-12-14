@@ -83,6 +83,10 @@ export const PAPER_PALETTE = {
   thunderPaper: '#F3D878',
   sootFleck: '#685978',
   sootAsh: '#B7A79B',
+  flowerCream: '#EFEAD0',
+  flowerGold: '#DFC97B',
+  flowerStem: '#6D8856',
+  lanternWarm: '#F6E29D',
   factions: {
     crimson: ['#9B3B37', '#C85652', '#E07E78'],
     azure: ['#3B5F7E', '#5882A6', '#86ACC9'],
@@ -117,7 +121,8 @@ export const PAPER_LIGHTING = {
   keyHex: 0xfff5e4,
   hemiSkyHex: 0xfffaf0,
   hemiGroundHex: 0xdcc7a8,
-  fillHex: 0xf6ecdc
+  fillHex: 0xf6ecdc,
+  lanternHex: 0xf6e29d
 } as const;
 
 export interface PaperWeatherMood {
@@ -128,10 +133,11 @@ export interface PaperWeatherMood {
   readonly hemiSkyHex: number;
   readonly hemiGroundHex: number;
   readonly hemiIntensity: number;
+  readonly lanternIntensity: number;
 }
 
 /**
- * 源自 xikhar/papercraft 去滤镜天气与三光插值配方：禁止全屏脏色滤镜，通过主/补/天光色温塑造风暴与煤烟氛围。
+ * 源自 xikhar/papercraft 去滤镜天气与三光插值配方：禁止全屏脏色滤镜，通过主/补/天光色温与短程暖灯塑造氛围。
  */
 export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
   clear: {
@@ -141,7 +147,8 @@ export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
     fillIntensity: 0.58,
     hemiSkyHex: 0xfffaf0,
     hemiGroundHex: 0xdcc7a8,
-    hemiIntensity: 0.62
+    hemiIntensity: 0.62,
+    lanternIntensity: 0.0
   },
   acid_rain: {
     keyHex: 0xd9e8e2,
@@ -150,7 +157,8 @@ export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
     fillIntensity: 0.52,
     hemiSkyHex: 0xe6f4ef,
     hemiGroundHex: 0x9db7b2,
-    hemiIntensity: 0.72
+    hemiIntensity: 0.72,
+    lanternIntensity: 0.78
   },
   thunderstorm: {
     keyHex: 0xc8daf4,
@@ -159,7 +167,8 @@ export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
     fillIntensity: 0.58,
     hemiSkyHex: 0xb6ccf0,
     hemiGroundHex: 0x7c8fa9,
-    hemiIntensity: 0.74
+    hemiIntensity: 0.74,
+    lanternIntensity: 0.92
   },
   smog: {
     keyHex: 0xf2dcc8,
@@ -168,7 +177,8 @@ export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
     fillIntensity: 0.54,
     hemiSkyHex: 0xe2d2c6,
     hemiGroundHex: 0xa08e9a,
-    hemiIntensity: 0.70
+    hemiIntensity: 0.70,
+    lanternIntensity: 0.85
   },
   blizzard: {
     keyHex: 0xfaf5eb,
@@ -177,7 +187,8 @@ export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
     fillIntensity: 0.52,
     hemiSkyHex: 0xf0f6ff,
     hemiGroundHex: 0xbdc8d8,
-    hemiIntensity: 0.74
+    hemiIntensity: 0.74,
+    lanternIntensity: 0.82
   },
   sandstorm: {
     keyHex: 0xffe0b5,
@@ -186,7 +197,8 @@ export const PAPER_WEATHER_MOODS: Record<WeatherType, PaperWeatherMood> = {
     fillIntensity: 0.52,
     hemiSkyHex: 0xfbe9cd,
     hemiGroundHex: 0xc5a57d,
-    hemiIntensity: 0.70
+    hemiIntensity: 0.70,
+    lanternIntensity: 0.62
   }
 };
 

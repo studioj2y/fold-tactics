@@ -212,7 +212,7 @@ void main() {
     float creaseMask = smoothstep( 0.18, 0.52, normJump ) * ( 1.0 - silLine );
     float curvature = ( nE.x - nW.x ) + ( nN.y - nS.y );
 
-    float focusMask = 1.0 - coc * 0.72;
+    float focusMask = 1.0 - smoothstep( 0.10, 0.80, coc );
     if ( curvature > 0.04 ) {
       col.rgb = mix( col.rgb, paperCoreColor, clamp( creaseMask * 0.22 * outlineStrength * focusMask, 0.0, 0.22 ) );
     }
@@ -443,6 +443,15 @@ export class MacroPostPipeline {
       return;
     }
     this.gtaoPass.enabled = this.gtaoDirty;
+    if (this.gtaoDirty) {
+      this.gtaoPass.gtaoMaterial.uniforms.cameraProjectionMatrix!.value.copy(this.camera.projectionMatrix);
+      this.gtaoPass.gtaoMaterial.uniforms.cameraProjectionMatrixInverse!.value.copy(
+        this.camera.projectionMatrixInverse
+      );
+      this.gtaoPass.pdMaterial.uniforms.cameraProjectionMatrixInverse!.value.copy(
+        this.camera.projectionMatrixInverse
+      );
+    }
     this.composer.render(dt);
     this.gtaoDirty = false;
   }

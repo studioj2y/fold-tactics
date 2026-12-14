@@ -22,6 +22,8 @@ import {
 import { buildWelcomeBookShowcase } from './WelcomeDioramaBuilder';
 import {
   ATTRACT_TOUR_PERIOD_SEC,
+  MATCH_CAMERA_FOV_DEG,
+  computeEffectiveCameraFov,
   sampleAttractCameraPose
 } from './attractTour';
 import {
@@ -42,6 +44,7 @@ import {
   buildHexPopUpBookBoard,
   buildHexTacticalOverlay,
   isHexBridgeTile,
+  selectBoardLanternAnchors,
   updateRiverAnimItems,
   type HexBoardTileInput,
   type RailTrackVisualSpec,
@@ -102,7 +105,7 @@ export interface MatchRenderOverlay {
 
 const DEFAULT_PITCH_DEG: CameraPitch = 46;
 const DEFAULT_YAW_DEG = 0;
-const CAMERA_FOV_DEG = 26;
+const CAMERA_FOV_DEG = MATCH_CAMERA_FOV_DEG;
 const LAYER_TO_WORLD_Y = 0.022;
 
 export function getTerrainSurfaceLayers(terrain: TerrainId): number {
@@ -140,10 +143,11 @@ export function computeCameraDistance(
   aspect: number,
   pitchDeg: number,
   zoomFactor: number,
-  useHexBounds = true
+  useHexBounds = true,
+  fovDeg = CAMERA_FOV_DEG
 ): number {
   const safeAspect = Math.max(0.6, aspect);
-  const tanHalfFov = Math.tan(((CAMERA_FOV_DEG * 0.5) * Math.PI) / 180);
+  const tanHalfFov = Math.tan(((fovDeg * 0.5) * Math.PI) / 180);
   const sinPitch = Math.sin((pitchDeg * Math.PI) / 180);
   const effectiveW = useHexBounds ? getBoardWorldBounds(cols, rows).width + 1.4 : cols + 2.2;
   const effectiveH = useHexBounds ? getBoardWorldBounds(cols, rows).depth + 1.0 : rows + 1.8;
@@ -350,6 +354,7 @@ export class SceneRenderer {
   private hemiLight: THREE.HemisphereLight | null = null;
   private keyLight: THREE.DirectionalLight | null = null;
   private fillLight: THREE.DirectionalLight | null = null;
+  private currentLanternIntensity = PAPER_WEATHER_MOODS.clear.lanternIntensity;
   private readonly moodTargetColor = new THREE.Color();
 
   private cardstockMats: CardstockMaterialLibrary | null = null;
@@ -465,7 +470,12 @@ export class SceneRenderer {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(PAPER_PALETTE.deskOakBase);
 
-    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, width / height, 0.5, 160);
+    this.camera = new THREE.PerspectiveCamera(
+      computeEffectiveCameraFov(initialMode, 0),
+      width / height,
+      0.5,
+      160
+    );
 
     this.overlayGroup.userData.skipGtao = true;
     this.staticOverlayGroup.userData.skipGtao = true;
@@ -519,7 +529,12 @@ export class SceneRenderer {
     );
   }
 
-  private addStudioLights(target: THREE.Group, cols: number, rows: number): void {
+  private addStudioLights(
+    target: THREE.Group,
+    cols: number,
+    rows: number,
+    boardTiles: ReadonlyArray<HexBoardTileInput> = []
+  ): void {
     const mood = PAPER_WEATHER_MOODS[this.matchState?.weather ?? 'clear'];
     const hemi = new THREE.HemisphereLight(
       mood.hemiSkyHex,
@@ -556,6 +571,11 @@ export class SceneRenderer {
     fillLight.position.set(7.5, 5.5, 8.2);
     target.add(fillLight);
     this.fillLight = fillLight;
+
+    const lanternAnchors = selectBoardLanternAnchors(cols, rows, boardTiles);
+    this.currentLanternIntensity = mood.lanternIntensity;
+    mats.updateLanternAnchors(lanternAnchors);
+    mats.updateLanternIntensity(mood.lanternIntensity);
   }
 
   private clearGroup(group: THREE.Group): void {
@@ -668,6 +688,7 @@ export class SceneRenderer {
     this.hemiLight = null;
     this.keyLight = null;
     this.fillLight = null;
+    this.currentLanternIntensity = PAPER_WEATHER_MOODS.clear.lanternIntensity;
     this.matchState = null;
     this.lastMatchTiles = null;
     this.lastMatchUnits = null;
@@ -736,7 +757,8 @@ export class SceneRenderer {
     disposeBucket(this.stageDisposables);
 
     const mats = this.ensureCardstockLibrary();
-    this.addStudioLights(this.stageGroup, cols, rows);
+    const boardTiles = this.toBoardTileInputs(tiles, players);
+    this.addStudioLights(this.stageGroup, cols, rows, boardTiles);
 
     const railSpec: RailTrackVisualSpec | null = this.matchState?.boss
       ? {
@@ -749,7 +771,7 @@ export class SceneRenderer {
     const board = buildHexPopUpBookBoard({
       cols,
       rows,
-      tiles: this.toBoardTileInputs(tiles, players),
+      tiles: boardTiles,
       overlay: {
         reachableCoords: [],
         attackableCoords: [],
@@ -2597,15 +2619,17 @@ export class SceneRenderer {
     }
     const height = Math.max(1, this.canvas.parentElement?.clientHeight ?? window.innerHeight);
     const width = Math.max(1, this.canvas.parentElement?.clientWidth ?? window.innerWidth);
+    const activeFov = this.camera.fov;
     const radius = computeCameraDistance(
       this.boardCols,
       this.boardRows,
       width / height,
       this.currentPitchDeg,
       this.currentZoomFactor,
-      true
+      true,
+      activeFov
     );
-    const visibleH = 2 * radius * Math.tan(((CAMERA_FOV_DEG * 0.5) * Math.PI) / 180);
+    const visibleH = 2 * radius * Math.tan(((activeFov * 0.5) * Math.PI) / 180);
     const pxPerTile = height / Math.max(1, visibleH);
     const pitchSin = Math.sin((this.currentPitchDeg * Math.PI) / 180);
     const yawRad = (this.currentPeekYawDeg * Math.PI) / 180;
@@ -2665,6 +2689,12 @@ export class SceneRenderer {
     const pitchRad = (effPitchDeg * Math.PI) / 180;
     const yawRad = (effYawDeg * Math.PI) / 180;
 
+    const targetFov = computeEffectiveCameraFov(this.viewMode, this.attractWeight);
+    if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+
     const parent = this.canvas.parentElement;
     const width = Math.max(1, parent?.clientWidth ?? window.innerWidth);
     const height = Math.max(1, parent?.clientHeight ?? window.innerHeight);
@@ -2674,7 +2704,8 @@ export class SceneRenderer {
       width / height,
       this.currentPitchDeg,
       this.currentZoomFactor,
-      true
+      true,
+      this.camera.fov
     );
     const horiz = radius * Math.cos(pitchRad);
 
@@ -2725,7 +2756,7 @@ export class SceneRenderer {
     }
     this.lastTime = performance.now();
     const tick = (now: number): void => {
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) / 1000));
       this.lastTime = now;
       if (this.renderPaused || (typeof document !== 'undefined' && document.hidden)) {
         this.rafId = requestAnimationFrame(tick);
@@ -2859,6 +2890,8 @@ export class SceneRenderer {
         this.hemiLight.groundColor.lerp(this.moodTargetColor, moodAlpha);
         this.hemiLight.intensity += (targetMood.hemiIntensity - this.hemiLight.intensity) * moodAlpha;
       }
+      this.currentLanternIntensity += (targetMood.lanternIntensity - this.currentLanternIntensity) * moodAlpha;
+      this.cardstockMats?.updateLanternIntensity(this.currentLanternIntensity);
 
       // 步进折痕铰链弹簧并驱动新出击座驾/单位/隆起山体与揭雾纸片翻散展开
       for (let i = this.fogPeelItems.length - 1; i >= 0; i--) {
@@ -3087,7 +3120,7 @@ export class SceneRenderer {
       }
 
       const desiredFocal = this.computeDesiredFocalDistance();
-      if (this.currentFocalDist <= 0) {
+      if (!Number.isFinite(this.currentFocalDist) || this.currentFocalDist <= 0 || this.currentFocalDist > 200) {
         this.currentFocalDist = desiredFocal;
       } else if (Math.abs(desiredFocal - this.currentFocalDist) > 0.005) {
         this.currentFocalDist += (desiredFocal - this.currentFocalDist) * (1 - Math.exp(-18 * dt));

@@ -18,6 +18,7 @@ import {
   HEX_BRIDGE_ARCH_CROWN,
   buildHexPopUpBookBoard,
   isHexBridgeTile,
+  selectBoardLanternAnchors,
   type HexBoardTileInput
 } from './HexBoardMeshBuilder';
 import {
@@ -29,7 +30,7 @@ import {
   hexToWorld,
   sampleMildBookArchY
 } from './hexGeometry';
-import { PAPER_LIGHTING } from './palette';
+import { PAPER_LIGHTING, PAPER_WEATHER_MOODS } from './palette';
 import type { FactionId, TerrainId } from '../core/types';
 
 const WELCOME_COLS = 12;
@@ -199,6 +200,10 @@ export function buildWelcomeBookShowcase(
   const fillLight = new THREE.DirectionalLight(PAPER_LIGHTING.fillHex, 0.58);
   fillLight.position.set(7.5, 5.5, 8.2);
   stageGroup.add(fillLight);
+
+  const lanternAnchors = selectBoardLanternAnchors(cols, rows, tiles);
+  mats.updateLanternAnchors(lanternAnchors);
+  mats.updateLanternIntensity(PAPER_WEATHER_MOODS.clear.lanternIntensity);
 
   // 空战术覆盖层，保留纯粹的纸艺地形与木桌道具
   const board = buildHexPopUpBookBoard({

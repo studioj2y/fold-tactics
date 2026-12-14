@@ -486,6 +486,124 @@ function conformGeometryToBookArch(
   geo.computeVertexNormals();
 }
 
+export const BOARD_LANTERN_POOL_SIZE = 3;
+export const BOARD_LANTERN_DISTANCE = 2.8;
+export const BOARD_LANTERN_DECAY = 1.6;
+
+export interface BoardLanternAnchor {
+  readonly gx: number;
+  readonly gy: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly priority: number;
+}
+
+function lanternBuildingPriority(terrain: TerrainId): number {
+  switch (terrain) {
+    case 'hq':
+      return 3;
+    case 'city':
+      return 2;
+    case 'factory':
+    case 'airport':
+    case 'com_tower':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * 确定性挑选最多 3 处棋盘暖灯锚点（优先 HQ -> 城市 -> 工厂/空港，兼顾空间分散覆盖）。
+ * 供 CardstockMaterialLibrary.updateLanternAnchors 零 PointLight 着色器短程暖灯池使用。
+ */
+export function selectBoardLanternAnchors(
+  cols: number,
+  rows: number,
+  tiles: ReadonlyArray<HexBoardTileInput>,
+  maxCount = BOARD_LANTERN_POOL_SIZE
+): readonly BoardLanternAnchor[] {
+  const spreadHalfW = getBoardWorldBounds(cols, rows).width * 0.5 + 0.48;
+  const candidates: BoardLanternAnchor[] = [];
+
+  for (const t of tiles) {
+    const priority = lanternBuildingPriority(t.terrain);
+    if (priority <= 0) continue;
+    const { wx, wz } = hexToWorld(t.gx, t.gy, cols, rows);
+    const archY = sampleMildBookArchY(wx, spreadHalfW);
+    candidates.push({
+      gx: t.gx,
+      gy: t.gy,
+      x: wx,
+      y: archY + HEX_SLAB_HEIGHT + 0.018 + 0.42,
+      z: wz + 0.18,
+      priority
+    });
+  }
+
+  candidates.sort((a, b) => b.priority - a.priority || a.gy - b.gy || a.gx - b.gx);
+  if (candidates.length <= maxCount) {
+    return candidates;
+  }
+
+  const chosen: BoardLanternAnchor[] = [];
+  const remaining = [...candidates];
+  chosen.push(remaining.shift()!);
+
+  while (chosen.length < maxCount && remaining.length > 0) {
+    let bestIdx = 0;
+    let bestScore = -Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const c = remaining[i]!;
+      let minDist = Infinity;
+      for (const prev of chosen) {
+        const d = Math.hypot(c.x - prev.x, c.z - prev.z);
+        if (d < minDist) minDist = d;
+      }
+      const score = c.priority * 4.0 + Math.min(8.0, minDist);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    chosen.push(remaining.splice(bestIdx, 1)[0]!);
+  }
+
+  return chosen;
+}
+
+function buildCardstockFlowerGeometry(bucket: CardstockDisposableBucket): THREE.BufferGeometry {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial();
+  const petalA = new THREE.BoxGeometry(0.056, 0.011, 0.022);
+  const petalB = new THREE.BoxGeometry(0.022, 0.011, 0.056);
+  const crown = new THREE.BoxGeometry(0.026, 0.016, 0.026);
+
+  const m1 = new THREE.Mesh(petalA, mat);
+  m1.position.set(0, 0.014, 0);
+  m1.rotation.z = 0.14;
+  const m2 = new THREE.Mesh(petalB, mat);
+  m2.position.set(0, 0.016, 0);
+  m2.rotation.x = -0.14;
+  const m3 = new THREE.Mesh(crown, mat);
+  m3.position.set(0, 0.021, 0);
+  m3.rotation.y = Math.PI * 0.25;
+  g.add(m1, m2, m3);
+
+  const tmpBucket: CardstockDisposableBucket = { geometries: [], materials: [], textures: [] };
+  mergeStaticMeshesInGroup(g, tmpBucket);
+  petalA.dispose();
+  petalB.dispose();
+  crown.dispose();
+  mat.dispose();
+
+  const merged = (g.children[0] as THREE.Mesh).geometry;
+  applyVertexCreviceAO(merged, { bottomY: 0, topY: 0.032, minAo: 0.80, concaveBias: 0.04 });
+  bucket.geometries.push(merged);
+  return merged;
+}
+
 function buildRippleChevronGeometry(
   w: number,
   h: number,
@@ -1599,6 +1717,82 @@ export function buildHexPopUpBookBoard(opts: {
       slabInst.computeBoundingSphere();
       boardGroup.add(slabInst);
       boardSkipSet.add(slabInst);
+    }
+    // 3b-2. 低饱和奶油白/浅金卡纸小花点缀 InstancedMesh（1 draw call，仅生长于平原/林缘外围，绝不遮挡中心棋子）
+    interface WildflowerPlacement {
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+      readonly rotY: number;
+      readonly scale: number;
+      readonly isGold: boolean;
+      readonly tintShift: number;
+    }
+    const wildflowers: WildflowerPlacement[] = [];
+    for (const lt of landTiles) {
+      if (lt.terrain !== 'plain' && lt.terrain !== 'forest') continue;
+      const clusterRoll = hashTile(lt.gx, lt.gy, lt.terrain === 'plain' ? 307 : 311);
+      const threshold = lt.terrain === 'plain' ? 0.54 : 0.62;
+      if (clusterRoll <= threshold) continue;
+      const count = lt.terrain === 'plain' ? (clusterRoll > 0.80 ? 3 : 2) : (clusterRoll > 0.84 ? 2 : 1);
+      const baseAngle = hashTile(lt.gx, lt.gy, 317) * Math.PI * 2;
+      for (let f = 0; f < count; f++) {
+        const ang = baseAngle + f * 2.18 + (hashTile(lt.gx, lt.gy, 331 + f * 7) - 0.5) * 0.65;
+        const rad = 0.30 + hashTile(lt.gx, lt.gy, 353 + f * 11) * 0.11;
+        const fx = lt.wx + Math.cos(ang) * rad;
+        const fz = lt.wz + Math.sin(ang) * rad;
+        const fArchY = sampleMildBookArchY(fx, spreadHalfW);
+        const scale = 0.86 + hashTile(lt.gx, lt.gy, 367 + f * 13) * 0.34;
+        const isGold = hashTile(lt.gx, lt.gy, 379 + f * 17) > 0.64;
+        const tintShift = (hashTile(lt.gx, lt.gy, 389 + f * 19) - 0.5) * 0.06;
+        wildflowers.push({
+          x: fx,
+          y: Math.max(lt.archY, fArchY) + SLAB_TOTAL_H + 0.002,
+          z: fz,
+          rotY: hashTile(lt.gx, lt.gy, 401 + f * 23) * Math.PI * 2,
+          scale,
+          isGold,
+          tintShift
+        });
+      }
+    }
+
+    if (wildflowers.length > 0) {
+      const flowerGeo = buildCardstockFlowerGeometry(bucket);
+      const flowerMat = mats.paper('#FFFFFF', {
+        flat: true,
+        edgeStrength: 0.16,
+        translucency: 0.28
+      });
+      const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, wildflowers.length);
+      flowerInst.castShadow = false;
+      flowerInst.receiveShadow = true;
+      flowerInst.userData.hexKind = 'wildflower';
+      flowerInst.userData.skipGtao = true;
+
+      const flowerColor = new THREE.Color();
+      for (let i = 0; i < wildflowers.length; i++) {
+        const wf = wildflowers[i]!;
+        instDummy.position.set(wf.x, wf.y, wf.z);
+        instDummy.rotation.set(0, wf.rotY, 0);
+        instDummy.scale.setScalar(wf.scale);
+        instDummy.updateMatrix();
+        flowerInst.setMatrixAt(i, instDummy.matrix);
+
+        flowerColor.set(wf.isGold ? PAPER_PALETTE.flowerGold : PAPER_PALETTE.flowerCream);
+        const k = 1 + wf.tintShift;
+        flowerColor.r = Math.min(1, Math.max(0.05, flowerColor.r * k));
+        flowerColor.g = Math.min(1, Math.max(0.05, flowerColor.g * k));
+        flowerColor.b = Math.min(1, Math.max(0.05, flowerColor.b * (k - wf.tintShift * 0.35)));
+        flowerInst.setColorAt(i, flowerColor);
+      }
+      flowerInst.instanceMatrix.needsUpdate = true;
+      if (flowerInst.instanceColor) {
+        flowerInst.instanceColor.needsUpdate = true;
+      }
+      flowerInst.computeBoundingSphere();
+      boardGroup.add(flowerInst);
+      boardSkipSet.add(flowerInst);
     }
   }
 

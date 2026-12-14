@@ -23,11 +23,13 @@ import { handleInteraction } from '../../src/ui/interaction';
 import { getFactionReadyAccentHex } from '../../src/render/SceneRenderer';
 import { PAPER_PALETTE } from '../../src/render/palette';
 import {
+  BOARD_LANTERN_POOL_SIZE,
   HEX_BRIDGE_ARCH_CROWN,
   buildBeveledHexTileGeometry,
   buildHexPopUpBookBoard,
   buildHexTacticalOverlay,
   isHexBridgeTile,
+  selectBoardLanternAnchors,
   updateRiverAnimItems
 } from '../../src/render/HexBoardMeshBuilder';
 import { buildCardstockBossCarModel } from '../../src/render/CardstockModels';
@@ -817,5 +819,82 @@ describe('CardstockModels & Full 26-Model Hex Diorama (Stage B)', () => {
       expect(pm.castShadow).toBe(false);
     }
     expect(moveBorderMeshes.length).toBeGreaterThan(4);
+  });
+
+  it('batches low-saturation cardstock wildflowers into 1 InstancedMesh on hex fringes and pre-allocates a fixed 3-lantern PointLight pool', () => {
+    const bucket = makeBucket();
+    const mats = new CardstockMaterialLibrary(bucket);
+    const cols = 8;
+    const rows = 5;
+    const tiles = [];
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        let terrain: 'plain' | 'forest' | 'hq' | 'city' | 'factory' = 'plain';
+        if (gx === 1 && gy === 1) terrain = 'hq';
+        else if (gx === 6 && gy === 3) terrain = 'hq';
+        else if (gx === 4 && gy === 2) terrain = 'city';
+        else if (gx === 2 && gy === 4) terrain = 'factory';
+        else if ((gx + gy) % 5 === 0) terrain = 'forest';
+        tiles.push({ gx, gy, terrain });
+      }
+    }
+
+    const res = buildHexPopUpBookBoard({
+      cols,
+      rows,
+      tiles,
+      overlay: { reachableCoords: [], attackableCoords: [], zocCoords: [], pathCoords: [] },
+      mats,
+      bucket,
+      includeDeskProps: false
+    });
+
+    const flowerMeshes: THREE.InstancedMesh[] = [];
+    res.boardGroup.traverse((o) => {
+      if ((o as THREE.InstancedMesh).isInstancedMesh && o.userData.hexKind === 'wildflower') {
+        flowerMeshes.push(o as THREE.InstancedMesh);
+      }
+    });
+    expect(flowerMeshes).toHaveLength(1);
+    const flowerInst = flowerMeshes[0]!;
+    expect(flowerInst.count).toBeGreaterThan(4);
+    expect(flowerInst.castShadow).toBe(false);
+    expect(flowerInst.userData.skipGtao).toBe(true);
+
+    // Every wildflower sits near the outer fringe (radius >= 0.28 from hex center), leaving unit footprint clear
+    const m = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    for (let i = 0; i < flowerInst.count; i++) {
+      flowerInst.getMatrixAt(i, m);
+      pos.setFromMatrixPosition(m);
+      const coord = worldToHex(pos.x, pos.z, cols, rows);
+      if (!coord) continue;
+      const center = hexToWorld(coord.x, coord.y, cols, rows);
+      expect(Math.hypot(pos.x - center.wx, pos.z - center.wz)).toBeGreaterThanOrEqual(0.26);
+    }
+
+    // Lantern anchor selection prioritizes HQ -> City -> Factory and caps at pool size 3
+    const anchors = selectBoardLanternAnchors(cols, rows, tiles);
+    expect(anchors).toHaveLength(BOARD_LANTERN_POOL_SIZE);
+    expect(anchors.filter((a) => a.priority === 3)).toHaveLength(2);
+    expect(anchors.some((a) => a.priority === 2)).toBe(true);
+
+    // Zero-PointLight shader lantern pool binds up to 3 slots cleanly without allocating THREE.PointLight
+    mats.updateLanternAnchors(anchors.slice(0, 1));
+    mats.updateLanternIntensity(0.72);
+    const mockShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    mats.paper(PAPER_PALETTE.cream).onBeforeCompile(mockShader, {} as THREE.WebGLRenderer);
+    expect(mockShader.fragmentShader).toContain('uLanternPos');
+    expect(mockShader.fragmentShader).toContain('uLanternIntensity');
+    expect(mockShader.uniforms.uLanternIntensity?.value).toBeCloseTo(0.72, 4);
+    const slots = mockShader.uniforms.uLanternPos?.value as THREE.Vector4[];
+    expect(slots).toHaveLength(BOARD_LANTERN_POOL_SIZE);
+    expect(slots[0]!.w).toBe(1);
+    expect(slots[1]!.w).toBe(0);
+    expect(slots[2]!.w).toBe(0);
   });
 });

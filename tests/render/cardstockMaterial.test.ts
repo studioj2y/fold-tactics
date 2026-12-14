@@ -163,13 +163,19 @@ describe('CardstockMaterial', () => {
     expect(mockPulseShader.fragmentShader).toContain('RE_Direct_Lambert');
     expect(mockPulseShader.fragmentShader).toContain('uPaperWrap');
     expect(mockPulseShader.fragmentShader).toContain('uPaperLeak');
+    expect(mockPulseShader.fragmentShader).toContain('uPaperShadowTint');
+    expect(mockPulseShader.fragmentShader).toContain('uPaperHighlightTint');
+    expect(mockPulseShader.fragmentShader).toContain('uPaperHueShift');
     expect(mockPulseShader.fragmentShader).toContain('uCardKeyDir');
     expect(mockPulseShader.fragmentShader).not.toContain('cardRimTerm');
     expect(mockPulseShader.fragmentShader).not.toContain('uCardRimStrength');
     expect(mockPulseShader.fragmentShader).not.toContain('roughnessFactor');
     expect(mockPulseShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.28, 4);
+    expect(mockPulseShader.uniforms.uPaperHueShift?.value).toBeCloseTo(0.24, 4);
     expect((mockPulseShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).toBe('cf9e6e');
     expect((mockPulseShader.uniforms.uPaperTransTint?.value as THREE.Color).getHexString()).toBe('ffd49e');
+    expect((mockPulseShader.uniforms.uPaperShadowTint?.value as THREE.Color).getHexString()).toBe('e4eff5');
+    expect((mockPulseShader.uniforms.uPaperHighlightTint?.value as THREE.Color).getHexString()).toBe('fff4dc');
 
     // Optional map, translucency, flatShading, toneJitter, key direction & weather mood
     const printData = new Uint8Array([220, 200, 180, 255, 190, 170, 150, 255, 200, 180, 160, 255, 210, 190, 170, 255]);
@@ -197,9 +203,12 @@ describe('CardstockMaterial', () => {
 
     lib.updateWeatherMood('thunderstorm', 1);
     expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeGreaterThan(0.28);
+    expect(mockCanopyShader.uniforms.uPaperHueShift?.value).toBeGreaterThan(0.24);
     expect((mockCanopyShader.uniforms.uPaperLeak?.value as THREE.Color).getHexString()).not.toBe('cf9e6e');
+    expect((mockCanopyShader.uniforms.uPaperShadowTint?.value as THREE.Color).getHexString()).toBe('cbdcf2');
     lib.updateWeatherMood('clear', 1);
     expect(mockCanopyShader.uniforms.uPaperWrap?.value).toBeCloseTo(0.28, 4);
+    expect(mockCanopyShader.uniforms.uPaperHueShift?.value).toBeCloseTo(0.24, 4);
 
     lib.updateFogMask(4, 3, [{ x: 2, y: 1 }]);
 

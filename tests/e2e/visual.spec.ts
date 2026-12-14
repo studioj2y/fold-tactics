@@ -991,6 +991,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
   });
 
   test('title-screen-and-zero-button-overflow', async ({ page }) => {
+    test.setTimeout(360_000);
     const errors = trackPageErrors(page);
     const collectButtonOverflows = async () =>
       page.evaluate(() => {
@@ -1006,9 +1007,9 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
         return out;
       });
 
-    // 1. 桌面 1280×720 根路径默认进入开场 Welcome Page（浅景深巡礼 + 定制 SVG 徽标 + 点击开始）
+    // 1. 桌面 1280×720 根路径默认进入开场 Welcome Page（浅景深巡礼 + 定制 SVG 徽标 + 点击开始；关闭自动前情提要以防低速软渲染中途遮挡）
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
+    await page.goto('/?prologue_idle_ms=0');
     await waitForFrames(page, 8);
 
     await expect(page.getByTestId('welcome-screen')).toBeVisible();

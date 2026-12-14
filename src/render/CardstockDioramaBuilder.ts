@@ -12,6 +12,7 @@ import {
 } from './CardstockModels';
 import {
   buildHexPopUpBookBoard,
+  selectBoardLanternAnchors,
   type HexBoardTileInput,
   type RiverAnimatedItem
 } from './HexBoardMeshBuilder';
@@ -24,7 +25,7 @@ import {
   hexToWorld,
   sampleMildBookArchY
 } from './hexGeometry';
-import { PAPER_LIGHTING } from './palette';
+import { PAPER_LIGHTING, PAPER_WEATHER_MOODS } from './palette';
 import type { Coord, FactionId, TerrainId } from '../core/types';
 
 export interface CardstockAnimatedItem {
@@ -193,6 +194,10 @@ export function buildCardstockDioramaShowcase(
   });
   stageGroup.add(board.boardGroup);
   overlayGroup.add(board.overlayGroup);
+
+  const lanternAnchors = selectBoardLanternAnchors(cols, rows, tiles);
+  mats.updateLanternAnchors(lanternAnchors);
+  mats.updateLanternIntensity(PAPER_WEATHER_MOODS.clear.lanternIntensity);
 
   const surfaceYAt = (gx: number, gy: number): number => {
     const { wx } = hexToWorld(gx, gy, cols, rows);
