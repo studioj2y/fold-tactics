@@ -63,7 +63,21 @@ import {
 } from './hexGeometry';
 import { MacroPostPipeline, computeEffectivePixelRatio } from './MacroPostPipeline';
 import { FlapSpring, flapProgressToRad } from './flapSpring';
-import { PAPER_LIGHTING, PAPER_PALETTE, PAPER_WEATHER_MOODS } from './palette';
+import {
+  BIOME_DESK_WASHES,
+  PAPER_LIGHTING,
+  PAPER_PALETTE,
+  PAPER_WEATHER_MOODS,
+  resolveBiomeDeskId,
+  type BiomeDeskId
+} from './palette';
+import {
+  computePaperLifeWindMultiplier,
+  isAlwaysActiveAmbientKind,
+  isRuntimeAmbientMotionDisabled,
+  resolveTerrainPartAnimKind,
+  stepPaperLifeItem
+} from './paperLife';
 import { enablePaperSoftShadows } from './PaperSoftShadows';
 import { PaperFxPool } from './PaperFxPool';
 import {
@@ -74,13 +88,52 @@ import {
 } from './PaperPicking';
 import { zoomFactorToDistanceDivisor, type TacticalFocusTarget } from './tacticalFocus';
 
+export type TurntableAngle = 'front' | 'top' | 'macro';
+
+export interface TurntableShotSpec {
+  readonly category: 'terrain' | 'unit' | 'boss';
+  readonly id: string;
+  readonly faction?: FactionId;
+  readonly angle?: TurntableAngle;
+  readonly biome?: BiomeDeskId;
+  readonly yawDeg?: number;
+}
+
+export const TURNTABLE_MODEL_INVENTORY: {
+  readonly terrain: readonly CardstockTerrainModelKind[];
+  readonly unit: readonly UnitTypeId[];
+  readonly boss: readonly BossPartId[];
+} = {
+  terrain: [
+    'mountain_a',
+    'mountain_b',
+    'forest_a',
+    'forest_b',
+    'factory',
+    'hq',
+    'com_tower',
+    'city',
+    'airport',
+    'pipe_wall',
+    'pipe_seam',
+    'mud'
+  ],
+  unit: ['INF', 'EXO', 'SCT', 'SUP', 'LT', 'HOV', 'WLK', 'LEV', 'HOW', 'KAT', 'FLK', 'GUN'],
+  boss: ['engine', 'boiler', 'turret']
+};
+
 declare global {
   interface Window {
     __IRONSTACK_FRAMES__?: number;
+    __FOLD_DETERMINISTIC__?: boolean;
+    __FOLD_TURNTABLE__?: {
+      setShot: (spec: TurntableShotSpec) => void;
+      listModels: () => typeof TURNTABLE_MODEL_INVENTORY;
+    };
   }
 }
 
-export type SceneViewMode = 'match' | 'diorama' | 'catalog' | 'welcome_book';
+export type SceneViewMode = 'match' | 'diorama' | 'catalog' | 'welcome_book' | 'turntable';
 export type IntegerZoom = 1 | 2 | 3;
 export type CameraPitch = 46 | 58;
 
@@ -364,6 +417,16 @@ export class SceneRenderer {
   private focalOverrideCoord: Coord | null = null;
   private currentFocalDist = 0;
   private readonly g0CamMode: boolean;
+  private readonly biomeOverride: BiomeDeskId | null;
+  private lastStageBiomeKey = '';
+  private turntableShot: TurntableShotSpec = {
+    category: 'unit',
+    id: 'LT',
+    faction: 'crimson',
+    angle: 'front',
+    biome: 'default'
+  };
+  private turntableSubjectMetrics = { centerY: 0.32, boundRadius: 0.55 };
 
   private viewMode: SceneViewMode;
   private zoom: IntegerZoom;
@@ -422,6 +485,31 @@ export class SceneRenderer {
     const params = new URLSearchParams(window.location.search);
     this.g0CamMode = params.get('g0cam') === '1';
     this.macroPostEnabled = params.get('macro') !== '0';
+    const biomeParam = params.get('biome');
+    this.biomeOverride = biomeParam ? resolveBiomeDeskId(biomeParam) : null;
+    if (initialMode === 'turntable') {
+      const catParam = params.get('category');
+      const angleParam = params.get('angle');
+      const factionParam = params.get('faction') as FactionId | null;
+      this.turntableShot = {
+        category:
+          catParam === 'terrain' || catParam === 'boss' || catParam === 'unit' ? catParam : 'unit',
+        id: params.get('model') || 'LT',
+        faction:
+          factionParam === 'crimson' ||
+          factionParam === 'azure' ||
+          factionParam === 'amber' ||
+          factionParam === 'verdant' ||
+          factionParam === 'soot'
+            ? factionParam
+            : 'crimson',
+        angle:
+          angleParam === 'top' || angleParam === 'macro' || angleParam === 'front'
+            ? angleParam
+            : 'front',
+        biome: this.biomeOverride ?? 'default'
+      };
+    }
     const logicalViewport = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
     const isNarrow = logicalViewport.width < 960 || logicalViewport.height < 500;
     const zoomParam = Number(params.get('zoom'));
@@ -468,7 +556,8 @@ export class SceneRenderer {
     this.renderer.toneMappingExposure = 0.96;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(PAPER_PALETTE.deskOakBase);
+    const initialBiome = this.biomeOverride ?? 'default';
+    this.scene.background = new THREE.Color(BIOME_DESK_WASHES[initialBiome].deskBase);
 
     this.camera = new THREE.PerspectiveCamera(
       computeEffectiveCameraFov(initialMode, 0),
@@ -692,6 +781,7 @@ export class SceneRenderer {
     this.matchState = null;
     this.lastMatchTiles = null;
     this.lastMatchUnits = null;
+    this.lastStageBiomeKey = '';
     this.lastActionableKey = '';
     this.lastPeekKey = '';
     this.lastOccupiedKey = '';
@@ -768,6 +858,11 @@ export class SceneRenderer {
         }
       : null;
 
+    const biomeId: BiomeDeskId =
+      this.biomeOverride ?? resolveBiomeDeskId(this.matchState?.campaign?.regionId);
+    this.scene.background = new THREE.Color(BIOME_DESK_WASHES[biomeId].deskBase);
+    this.lastStageBiomeKey = biomeId;
+
     const board = buildHexPopUpBookBoard({
       cols,
       rows,
@@ -781,7 +876,8 @@ export class SceneRenderer {
       railSpec,
       mats,
       bucket: this.stageDisposables,
-      includeDeskProps
+      includeDeskProps,
+      biomeId
     });
     this.stageGroup.add(board.boardGroup);
     this.riverAnimItems = board.riverAnimItems;
@@ -991,17 +1087,19 @@ export class SceneRenderer {
           this.terrainGroup.add(built.root);
           tileObjects.push(built.root);
           this.terrainRootMap.set(key, built.root);
-          const shouldAnimate = actionableSet.has(key) || tile.terrain === 'pipe_seam';
-          if (shouldAnimate) {
-            built.animatedParts.forEach((part, idx) => {
+          const shouldAnimateReady = actionableSet.has(key) || tile.terrain === 'pipe_seam';
+          built.animatedParts.forEach((part, idx) => {
+            const animKind = resolveTerrainPartAnimKind(part);
+            if (isAlwaysActiveAmbientKind(animKind) || shouldAnimateReady) {
               tileAnims.push({
                 group: part,
-                kind: 'smoke_drift',
+                kind: animKind,
                 phase: gx * 0.9 + gy * 0.5 + idx * 1.4,
-                basePos: part.position.clone()
+                basePos: part.position.clone(),
+                baseRotY: part.rotation.y
               });
-            });
-          }
+            }
+          });
         }
 
         this.tileTerrainRecords.set(key, {
@@ -1634,25 +1732,33 @@ export class SceneRenderer {
 
   private rebuildShowcase(): void {
     this.clearWorldAll();
+    if (this.viewMode !== 'turntable' && typeof window !== 'undefined' && window.__FOLD_TURNTABLE__) {
+      delete window.__FOLD_TURNTABLE__;
+    }
     if (this.viewMode === 'diorama') {
       this.buildDioramaShowcase();
     } else if (this.viewMode === 'welcome_book') {
       this.buildWelcomeBookShowcase();
     } else if (this.viewMode === 'catalog') {
       this.buildCatalogShowcase();
+    } else if (this.viewMode === 'turntable') {
+      this.buildTurntableShowcase(this.turntableShot);
     }
     this.macroPost?.markGtaoDirty();
   }
 
   private buildDioramaShowcase(): void {
     const mats = this.ensureCardstockLibrary();
+    const biomeId = this.biomeOverride ?? 'default';
+    this.scene.background = new THREE.Color(BIOME_DESK_WASHES[biomeId].deskBase);
     const res = buildCardstockDioramaShowcase(
       this.stageGroup,
       this.terrainGroup,
       this.showcaseOverlayGroup,
       this.unitsGroup,
       mats,
-      this.stageDisposables
+      this.stageDisposables,
+      biomeId
     );
     this.boardCols = res.cols;
     this.boardRows = res.rows;
@@ -1665,13 +1771,16 @@ export class SceneRenderer {
 
   private buildWelcomeBookShowcase(): void {
     const mats = this.ensureCardstockLibrary();
+    const biomeId = this.biomeOverride ?? 'default';
+    this.scene.background = new THREE.Color(BIOME_DESK_WASHES[biomeId].deskBase);
     const res = buildWelcomeBookShowcase(
       this.stageGroup,
       this.terrainGroup,
       this.showcaseOverlayGroup,
       this.unitsGroup,
       mats,
-      this.stageDisposables
+      this.stageDisposables,
+      biomeId
     );
     this.boardCols = res.cols;
     this.boardRows = res.rows;
@@ -1680,6 +1789,150 @@ export class SceneRenderer {
     this.riverAnimItems = res.riverAnimItems;
     this.ensureMacroPost();
     this.markShadowDirty();
+  }
+
+  private buildTurntableShowcase(spec: TurntableShotSpec, reuseStage = false): void {
+    const prevShot = this.turntableShot;
+    this.turntableShot = {
+      category: spec.category,
+      id: spec.id,
+      faction: spec.faction ?? 'crimson',
+      angle: spec.angle ?? 'front',
+      biome: spec.biome ?? this.biomeOverride ?? 'default',
+      yawDeg: spec.yawDeg
+    };
+    const biomeId = this.turntableShot.biome ?? 'default';
+    this.scene.background = new THREE.Color(BIOME_DESK_WASHES[biomeId].deskBase);
+
+    const mats = this.ensureCardstockLibrary();
+    const cols = 3;
+    const rows = 3;
+    const stageNeedsRebuild =
+      !reuseStage ||
+      this.stageGroup.children.length === 0 ||
+      prevShot.biome !== this.turntableShot.biome ||
+      (prevShot.id === 'mud') !== (this.turntableShot.id === 'mud');
+
+    if (stageNeedsRebuild) {
+      this.clearGroup(this.stageGroup);
+      disposeBucket(this.stageDisposables);
+      const tiles: HexBoardTileInput[] = [];
+      for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+          tiles.push({
+            gx,
+            gy,
+            terrain: gx === 1 && gy === 1 && this.turntableShot.id === 'mud' ? 'mud' : 'plain',
+            ownerFaction: 'neutral'
+          });
+        }
+      }
+      this.addStudioLights(this.stageGroup, cols, rows, tiles);
+      const board = buildHexPopUpBookBoard({
+        cols,
+        rows,
+        tiles,
+        overlay: {
+          reachableCoords: [],
+          attackableCoords: [],
+          zocCoords: [],
+          pathCoords: []
+        },
+        mats,
+        bucket: this.stageDisposables,
+        includeDeskProps: false,
+        biomeId
+      });
+      this.stageGroup.add(board.boardGroup);
+      this.boardCols = cols;
+      this.boardRows = rows;
+      this.maxPanOffset = 2;
+    }
+
+    const subjectNeedsRebuild =
+      !reuseStage ||
+      prevShot.category !== this.turntableShot.category ||
+      prevShot.id !== this.turntableShot.id ||
+      prevShot.faction !== this.turntableShot.faction ||
+      prevShot.yawDeg !== this.turntableShot.yawDeg;
+
+    if (subjectNeedsRebuild) {
+      this.clearGroup(this.terrainGroup);
+      this.clearGroup(this.unitsGroup);
+      this.clearGroup(this.bossGroup);
+      disposeBucket(this.terrainDisposables);
+      disposeBucket(this.unitDisposables);
+      disposeBucket(this.bossDisposables);
+
+      const bounds = getBoardWorldBounds(cols, rows);
+      const spreadHalfW = bounds.width * 0.5 + 0.48;
+      const center = hexToWorld(1, 1, cols, rows);
+      const surfaceY = sampleMildBookArchY(center.wx, spreadHalfW) + HEX_SLAB_HEIGHT + 0.018;
+      const faction = this.turntableShot.faction ?? 'crimson';
+      const yawRad = ((this.turntableShot.yawDeg ?? 0) * Math.PI) / 180;
+
+      let subjectRoot: THREE.Object3D;
+      if (this.turntableShot.category === 'terrain') {
+        const kind = (TURNTABLE_MODEL_INVENTORY.terrain.includes(
+          this.turntableShot.id as CardstockTerrainModelKind
+        )
+          ? this.turntableShot.id
+          : 'hq') as CardstockTerrainModelKind;
+        const built = buildCardstockTerrainProp(kind, faction, mats, this.terrainDisposables, {
+          occupied: false
+        });
+        built.root.position.set(center.wx, surfaceY, center.wz);
+        built.root.rotation.y = yawRad;
+        this.terrainGroup.add(built.root);
+        subjectRoot = built.root;
+      } else if (this.turntableShot.category === 'boss') {
+        const partId = (TURNTABLE_MODEL_INVENTORY.boss.includes(this.turntableShot.id as BossPartId)
+          ? this.turntableShot.id
+          : 'turret') as BossPartId;
+        const built = buildCardstockBossCarModel(partId, false, mats, this.bossDisposables);
+        built.root.position.set(center.wx, surfaceY + 0.024, center.wz);
+        built.root.rotation.y = yawRad;
+        this.bossGroup.position.set(0, 0, 0);
+        this.bossGroup.add(built.root);
+        subjectRoot = built.root;
+      } else {
+        const unitType = (TURNTABLE_MODEL_INVENTORY.unit.includes(this.turntableShot.id as UnitTypeId)
+          ? this.turntableShot.id
+          : 'LT') as UnitTypeId;
+        const built = buildCardstockUnitModel(unitType, faction, mats, this.unitDisposables, {
+          countOverride: 3
+        });
+        built.root.position.set(center.wx, surfaceY, center.wz);
+        built.hullPivot.rotation.y = HEX_DIR_ANGLES_RAD[0] + yawRad;
+        this.unitsGroup.add(built.root);
+        subjectRoot = built.root;
+      }
+      subjectRoot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(subjectRoot);
+      const size = new THREE.Vector3();
+      const boxCenter = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(boxCenter);
+      const halfSpan = Math.max(0.38, Math.hypot(size.x * 0.5, size.y * 0.5, size.z * 0.5));
+      this.turntableSubjectMetrics = {
+        centerY: Number.isFinite(boxCenter.y) ? boxCenter.y : surfaceY + 0.28,
+        boundRadius: Number.isFinite(halfSpan) ? halfSpan : 0.55
+      };
+      this.markShadowDirty();
+    }
+
+    if (typeof window !== 'undefined') {
+      window.__FOLD_TURNTABLE__ = {
+        setShot: (nextSpec: TurntableShotSpec) => {
+          this.buildTurntableShowcase({ ...this.turntableShot, ...nextSpec }, true);
+        },
+        listModels: () => TURNTABLE_MODEL_INVENTORY
+      };
+    }
+
+    this.ensureMacroPost();
+    this.cameraDirty = true;
+    this.updateCameraTransform();
   }
 
   private buildCatalogShowcase(): void {
@@ -1898,7 +2151,8 @@ export class SceneRenderer {
         }
       }
     }
-    if (tilesChanged || bossStageKey !== this.lastBossStageKey) {
+    const stageBiomeKey = this.biomeOverride ?? resolveBiomeDeskId(state.campaign?.regionId);
+    if (tilesChanged || bossStageKey !== this.lastBossStageKey || stageBiomeKey !== this.lastStageBiomeKey) {
       this.buildHexStage(state.tiles, state.players, true);
       this.lastBossStageKey = bossStageKey;
       this.populateMatchTerrains(state.tiles, state.players, actionableSet, peekSet, occupiedSet, true);
@@ -2363,7 +2617,8 @@ export class SceneRenderer {
       return;
     }
     this.viewMode = mode;
-    this.scene.background = new THREE.Color(PAPER_PALETTE.deskOakBase);
+    const modeBiome = this.biomeOverride ?? 'default';
+    this.scene.background = new THREE.Color(BIOME_DESK_WASHES[modeBiome].deskBase);
     this.panOffsetX = 0;
     this.panOffsetZ = 0;
     this.targetPanOffsetX = 0;
@@ -2683,6 +2938,43 @@ export class SceneRenderer {
   }
 
   private updateCameraTransform(): void {
+    if (this.viewMode === 'turntable') {
+      const targetFov = computeEffectiveCameraFov('turntable', 0);
+      if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+      const center = hexToWorld(1, 1, this.boardCols, this.boardRows);
+      const angle = this.turntableShot.angle ?? 'front';
+      const { centerY, boundRadius } = this.turntableSubjectMetrics;
+      const halfFovSin = Math.sin(((this.camera.fov * 0.5) * Math.PI) / 180);
+      const baseDist = boundRadius / Math.max(0.1, halfFovSin);
+      const preset =
+        angle === 'top'
+          ? { yawDeg: 0, pitchDeg: 70, radius: Math.max(2.9, baseDist * 1.48), lookY: centerY * 0.85 }
+          : angle === 'macro'
+            ? { yawDeg: 34, pitchDeg: 18, radius: Math.max(2.35, baseDist * 1.24), lookY: centerY }
+            : { yawDeg: -24, pitchDeg: 28, radius: Math.max(2.7, baseDist * 1.38), lookY: centerY };
+      const pitchRad = (preset.pitchDeg * Math.PI) / 180;
+      const yawRad = (preset.yawDeg * Math.PI) / 180;
+      const horiz = preset.radius * Math.cos(pitchRad);
+      this.camera.position.set(
+        center.wx + horiz * Math.sin(yawRad),
+        preset.lookY + preset.radius * Math.sin(pitchRad),
+        center.wz + horiz * Math.cos(yawRad)
+      );
+      this.camera.lookAt(center.wx, preset.lookY, center.wz);
+      this.camera.updateMatrixWorld();
+      const focalDist = this.camera.position.distanceTo(
+        this.focalScratch.set(center.wx, preset.lookY, center.wz)
+      );
+      this.currentFocalDist = focalDist;
+      this.macroPost?.updateFocus(focalDist, 1, this.camera.near, this.camera.far, 0);
+      this.macroPost?.markGtaoDirty();
+      this.cameraDirty = false;
+      return;
+    }
+
     const parallaxScale = this.attractActive ? 0.35 : 1.0;
     const effPitchDeg = this.currentPitchDeg + this.parallaxY * 1.4 * parallaxScale;
     const effYawDeg = this.currentPeekYawDeg + this.parallaxX * 2.4 * parallaxScale;
@@ -2867,6 +3159,8 @@ export class SceneRenderer {
 
       this.fxPool.update(dt);
       const activeWeather = this.viewMode === 'match' && this.matchState ? this.matchState.weather : 'clear';
+      const ambientFrozen = dt > 0.1 || isRuntimeAmbientMotionDisabled();
+      const windMult = computePaperLifeWindMultiplier(activeWeather);
       this.fxPool.updateWeather(activeWeather, this.boardCols, this.boardRows, dt);
 
       // 去滤镜纸艺天气光照色温插值
@@ -2974,12 +3268,16 @@ export class SceneRenderer {
         b.hullPivot.rotation.x = flapRad;
         b.root.position.set(b.baseX, b.baseY, b.baseZ);
         b.contactDecal.scale.set(1, 1, 1);
+        const unitMotionPaused = this.turnPaused || ambientFrozen;
         if (b.mode === 'hover') {
-          const bob = this.turnPaused ? 0 : Math.sin(now * 0.0032 + b.phase) * 0.04;
+          const bob = unitMotionPaused ? 0 : Math.sin(now * 0.0032 + b.phase) * 0.028;
           b.hullPivot.position.y = bob;
-          b.hullPivot.rotation.z = this.turnPaused ? 0 : Math.cos(now * 0.0024 + b.phase) * 0.024;
+          b.hullPivot.rotation.z = unitMotionPaused ? 0 : Math.cos(now * 0.0024 + b.phase) * 0.024;
+          b.hullPivot.rotation.x =
+            flapRad +
+            (unitMotionPaused ? 0 : Math.sin(now * 0.0021 + b.phase * 1.4) * 0.014 * Math.min(1.5, windMult));
         } else if (b.mode === 'idle_rock') {
-          b.hullPivot.position.y = this.turnPaused
+          b.hullPivot.position.y = unitMotionPaused
             ? 0
             : Math.max(0, Math.sin(now * 0.0036 + b.phase)) * 0.012;
           b.hullPivot.rotation.z = 0;
@@ -3047,47 +3345,33 @@ export class SceneRenderer {
             while (diff < -Math.PI) diff += Math.PI * 2;
             rec.built.turretPivot.rotation.y += diff * Math.min(1, dt * 8);
           }
+          const bossAnimNow = ambientFrozen ? 0 : now;
           for (const animPart of rec.built.animatedParts) {
             if (animPart.userData.bossAnimKind === 'smoke_puff') {
               const phase = Number(animPart.userData.phase ?? 0);
-              const s = (((now * 0.0008 + phase) % 1) + 1) % 1;
+              const s = (((bossAnimNow * 0.0008 + phase) % 1) + 1) % 1;
               animPart.position.y = 0.70 + s * 0.24;
               const sc = 0.75 + Math.sin(s * Math.PI) * 0.45;
               animPart.scale.set(sc, sc, sc);
             } else if (animPart.userData.bossAnimKind === 'valve_pulse') {
-              const pulse = Math.sin(now * 0.012);
+              const pulse = Math.sin(bossAnimNow * 0.012);
               animPart.position.y = 0.54 + Math.max(0, pulse) * 0.016;
             }
           }
         }
       }
 
-      // 样片及图鉴 / 对战建筑动态件（蒸汽烟云漂浮、炮艇悬停、雷达转动）
-      const stepAnimItem = (item: CardstockAnimatedItem): void => {
-        if (item.kind === 'smoke_drift') {
-          const s = Math.sin(now * 0.0018 + item.phase);
-          item.group.position.set(
-            item.basePos.x + s * 0.03,
-            item.basePos.y + Math.abs(s) * 0.05,
-            item.basePos.z
-          );
-        } else if (item.kind === 'air_hover') {
-          item.group.position.y = item.basePos.y + Math.sin(now * 0.0032 + item.phase) * 0.04;
-          item.group.rotation.z = Math.cos(now * 0.0024 + item.phase) * 0.024;
-        } else {
-          item.group.position.y =
-            item.basePos.y + Math.max(0, Math.sin(now * 0.0036 + item.phase)) * 0.012;
-        }
-      };
+      // 样片及图鉴 / 对战纸艺微动效（林冠随风微摆、雷达慢扫、旗帜轻飘、蒸汽烟云、空军悬浮）
+      const timeSec = now * 0.001;
       for (let i = 0; i < this.dioramaAnimItems.length; i++) {
-        stepAnimItem(this.dioramaAnimItems[i]!);
+        stepPaperLifeItem(this.dioramaAnimItems[i]!, timeSec, windMult, ambientFrozen);
       }
       for (let i = 0; i < this.terrainAnimItems.length; i++) {
-        stepAnimItem(this.terrainAnimItems[i]!);
+        stepPaperLifeItem(this.terrainAnimItems[i]!, timeSec, windMult, ambientFrozen);
       }
 
       // 水彩河道双 V 波纹顺流漂移 & 扇贝白沫微幅呼吸
-      updateRiverAnimItems(this.riverAnimItems, now * 0.001);
+      updateRiverAnimItems(this.riverAnimItems, ambientFrozen ? 0 : timeSec);
 
       // 呼吸式明灭高亮（未行动单位 & 可行动建筑底座/模型）+ 实时微距焦点锁定当前操作格
       const readyWave = this.viewMode === 'match' ? 0.5 + 0.5 * Math.sin(now * 0.0046) : 0;
@@ -3153,6 +3437,9 @@ export class SceneRenderer {
   }
 
   public dispose(): void {
+    if (typeof window !== 'undefined' && window.__FOLD_TURNTABLE__) {
+      delete window.__FOLD_TURNTABLE__;
+    }
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

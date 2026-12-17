@@ -86,11 +86,11 @@ export function computeMacroApertureParams(zoom: number, attractWeight = 0): Mac
  * 计算当前视图模式对应的垂直 FOV：对战/沙盘保持 26° 战术读盘焦段，首页微缩展示采用 29° 精致展示焦段。
  */
 export function computeEffectiveCameraFov(
-  viewMode: 'match' | 'diorama' | 'catalog' | 'welcome_book',
+  viewMode: 'match' | 'diorama' | 'catalog' | 'welcome_book' | 'turntable',
   attractWeight = 0
 ): number {
   const w = Math.max(0, Math.min(1, Number.isFinite(attractWeight) ? attractWeight : 0));
-  if (viewMode === 'welcome_book') {
+  if (viewMode === 'welcome_book' || viewMode === 'turntable') {
     return SHOWCASE_CAMERA_FOV_DEG;
   }
   return MATCH_CAMERA_FOV_DEG + (SHOWCASE_CAMERA_FOV_DEG - MATCH_CAMERA_FOV_DEG) * w;

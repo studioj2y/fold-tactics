@@ -117,6 +117,105 @@ export const PAPER_RGBA = {
   pathShadow: hexToRgba(PAPER_PALETTE.ink, 0.24)
 } as const;
 
+export type BiomeDeskId = 'default' | 'verdant' | 'azure' | 'amber' | 'crimson' | 'soot';
+
+export interface BiomeDeskWash {
+  readonly id: BiomeDeskId;
+  readonly label: string;
+  readonly deskLight: string;
+  readonly deskBase: string;
+  readonly deskDeep: string;
+  readonly deskGrain: string;
+  readonly crevice: string;
+  readonly cover: string;
+  readonly washStyle: 'oak_planks' | 'watercolor_mat';
+}
+
+/**
+ * Phase 3.3 分区手绘水彩/牛皮纸桌面底垫（BIOME_DESK_WASHES）
+ * default 保留经典暖烤橡木六拼桌面，战役各幕按 regionId 切换专属水彩卡纸桌垫与棋盘缝隙色。
+ * 全色板严禁纯黑 #000000，确保暖影与纸艺明度落在工作室安全区间。
+ */
+export const BIOME_DESK_WASHES: Record<BiomeDeskId, BiomeDeskWash> = {
+  default: {
+    id: 'default',
+    label: '经典暖烤橡木桌',
+    deskLight: PAPER_PALETTE.deskOakLight,
+    deskBase: PAPER_PALETTE.deskOakBase,
+    deskDeep: PAPER_PALETTE.deskOakDeep,
+    deskGrain: PAPER_PALETTE.deskOakGrain,
+    crevice: PAPER_PALETTE.kraftCrease,
+    cover: PAPER_PALETTE.bookCover,
+    washStyle: 'oak_planks'
+  },
+  verdant: {
+    id: 'verdant',
+    label: '苍翠亚麻水彩垫',
+    deskLight: '#E4D8C4',
+    deskBase: '#D4C7AE',
+    deskDeep: '#B9AC91',
+    deskGrain: '#8B8168',
+    crevice: '#6E5D47',
+    cover: '#6B7756',
+    washStyle: 'watercolor_mat'
+  },
+  azure: {
+    id: 'azure',
+    label: '蔚蓝漂白石板垫',
+    deskLight: '#D9DCD8',
+    deskBase: '#C4C9C7',
+    deskDeep: '#A3AEB1',
+    deskGrain: '#7B888D',
+    crevice: '#5A6266',
+    cover: '#586E7F',
+    washStyle: 'watercolor_mat'
+  },
+  amber: {
+    id: 'amber',
+    label: '琥珀暖砂岩垫',
+    deskLight: '#E8CFAF',
+    deskBase: '#DBC09C',
+    deskDeep: '#BA9971',
+    deskGrain: '#8D6E4C',
+    crevice: '#73573A',
+    cover: '#9B7545',
+    washStyle: 'watercolor_mat'
+  },
+  crimson: {
+    id: 'crimson',
+    label: '绯红赤陶工艺垫',
+    deskLight: '#DEC5AE',
+    deskBase: '#CCA98E',
+    deskDeep: '#AE896E',
+    deskGrain: '#7D5C47',
+    crevice: '#6A4E3C',
+    cover: '#8A4F44',
+    washStyle: 'watercolor_mat'
+  },
+  soot: {
+    id: 'soot',
+    label: '煤烟焦灰羊皮垫',
+    deskLight: '#D0C6BD',
+    deskBase: '#BCB1A8',
+    deskDeep: '#998C83',
+    deskGrain: '#6B6058',
+    crevice: '#4F453E',
+    cover: '#645958',
+    washStyle: 'watercolor_mat'
+  }
+};
+
+export function resolveBiomeDeskId(regionId?: string | null): BiomeDeskId {
+  if (!regionId) return 'default';
+  const normalized = regionId.trim().toLowerCase();
+  if (normalized === 'verdant' || normalized === 'verdant_woods') return 'verdant';
+  if (normalized === 'azure' || normalized === 'azure_skies') return 'azure';
+  if (normalized === 'amber' || normalized === 'amber_marsh') return 'amber';
+  if (normalized === 'crimson' || normalized === 'crimson_basin') return 'crimson';
+  if (normalized === 'soot' || normalized === 'soot_rail') return 'soot';
+  return 'default';
+}
+
 export const PAPER_LIGHTING = {
   keyHex: 0xfff5e4,
   hemiSkyHex: 0xfffaf0,

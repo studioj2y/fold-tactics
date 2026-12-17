@@ -147,6 +147,7 @@ function readInitialViewMode(): SceneViewMode {
   const view = new URLSearchParams(window.location.search).get('view');
   if (view === 'catalog') return 'catalog';
   if (view === 'diorama') return 'diorama';
+  if (view === 'turntable') return 'turntable';
   return 'match';
 }
 
@@ -2952,7 +2953,7 @@ export function App() {
     <div class={`viewport-shell${viewportSize.isPortrait ? ' is-forced-landscape' : ''}`}>
       <canvas ref={canvasRef} class="stage-canvas" />
 
-      {viewMode !== 'match' ? (
+      {viewMode === 'turntable' ? null : viewMode !== 'match' ? (
         <header class="hud-top">
           <div class="hud-pill journal-strip">
             <span class="badge">FOLDOUT</span>

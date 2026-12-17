@@ -14,6 +14,7 @@ __pycache__/
 
 # Local agent scratch / build artifacts
 .superpowers/
+artifacts/
 coverage/
 *.tsbuildinfo
 

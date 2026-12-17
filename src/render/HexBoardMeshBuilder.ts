@@ -21,7 +21,7 @@ import {
   hexToWorld,
   sampleMildBookArchY
 } from './hexGeometry';
-import { PAPER_PALETTE } from './palette';
+import { BIOME_DESK_WASHES, PAPER_PALETTE, type BiomeDeskId } from './palette';
 import type { Coord, FactionId, TerrainId } from '../core/types';
 
 export interface HexBoardTileInput {
@@ -279,55 +279,115 @@ export function buildBeveledHexTileGeometry(
   });
 }
 
-function createAshDeskDataTexture(bucket: CardstockDisposableBucket, size = 512): THREE.DataTexture {
+export function createAshDeskDataTexture(
+  bucket: CardstockDisposableBucket,
+  size = 512,
+  biomeId: BiomeDeskId = 'default'
+): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
-  // 细直低调暖烤橡木 6 拼板桌面：#B4916B -> #9F7C57 -> #8B6947 + 细微 #725437 木导管与板缝
-  const cLight = new THREE.Color(PAPER_PALETTE.deskOakLight);
-  const cBase = new THREE.Color(PAPER_PALETTE.deskOakBase);
-  const cDeep = new THREE.Color(PAPER_PALETTE.deskOakDeep);
-  const cGrain = new THREE.Color(PAPER_PALETTE.deskOakGrain);
+  const wash = BIOME_DESK_WASHES[biomeId] ?? BIOME_DESK_WASHES.default;
+  const cLight = new THREE.Color(wash.deskLight);
+  const cBase = new THREE.Color(wash.deskBase);
+  const cDeep = new THREE.Color(wash.deskDeep);
+  const cGrain = new THREE.Color(wash.deskGrain);
   const tmp = new THREE.Color();
 
-  const plankCount = 6;
-  const plankH = size / plankCount;
+  if (wash.washStyle === 'watercolor_mat') {
+    // 手绘水彩卡纸/亚麻桌垫：多层低频水彩晕染 + 细亚麻十字织纹 + 暖色纸浆微粒（全确定性、零纯黑）
+    const biomeSeed =
+      biomeId === 'verdant'
+        ? 11
+        : biomeId === 'azure'
+          ? 23
+          : biomeId === 'amber'
+            ? 37
+            : biomeId === 'crimson'
+              ? 53
+              : 71;
+    for (let y = 0; y < size; y++) {
+      const v = (y / size) * Math.PI * 2;
+      const weft = Math.sin((y / size) * Math.PI * 64) * 0.018;
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * Math.PI * 2;
+        const warp = Math.sin((x / size) * Math.PI * 64) * 0.016;
+        // 无缝周期水彩晕染云团
+        const wash1 = 0.5 + 0.5 * Math.sin(u + Math.cos(v + biomeSeed * 0.13) * 0.9);
+        const wash2 = 0.5 + 0.5 * Math.cos(v * 2 - u + biomeSeed * 0.27);
+        const bloom = 0.5 + 0.5 * Math.sin(u * 2 + v * 3 + Math.sin(u - v) * 0.7);
+        // 水彩干边微晕环（低对比度柔和层次）
+        const edgeBand = Math.abs(wash1 - 0.52) < 0.08 ? (1 - Math.abs(wash1 - 0.52) / 0.08) * 0.10 : 0;
 
-  for (let y = 0; y < size; y++) {
-    const plankIdx = Math.min(plankCount - 1, Math.floor(y / plankH));
-    const localY = (y % plankH) / plankH;
-    const pPhase = hashTile(plankIdx, 7, 19) * Math.PI * 2;
-    const pTone = (hashTile(plankIdx, 13, 29) - 0.5) * 0.11;
-    const edgeDist = Math.min(localY, 1 - localY) * plankH;
-    const seamBlend = edgeDist < 1.2 ? (1 - edgeDist / 1.2) * 0.18 : 0;
+        const toneT = Math.max(
+          0,
+          Math.min(1, 0.28 + wash1 * 0.34 + wash2 * 0.18 + bloom * 0.14 + warp + weft)
+        );
+        if (toneT < 0.5) {
+          tmp.copy(cLight).lerp(cBase, toneT * 2);
+        } else {
+          tmp.copy(cBase).lerp(cDeep, (toneT - 0.5) * 2);
+        }
+        if (edgeBand > 0) {
+          tmp.lerp(cDeep, edgeBand);
+        }
+        const fleck = hashTile(Math.floor(x / 3) % 128, Math.floor(y / 3) % 128, biomeSeed + 41);
+        if (fleck < 0.08) {
+          tmp.lerp(cGrain, (0.08 - fleck) * 2.1);
+        } else if (fleck > 0.95) {
+          tmp.lerp(cLight, (fleck - 0.95) * 2.2);
+        }
+        tmp.convertLinearToSRGB();
 
-    for (let x = 0; x < size; x++) {
-      const u = (x / size) * Math.PI * 2;
-      const archWarp = Math.sin(u + pPhase) * 0.42 + Math.sin(u * 2 - pPhase * 0.6) * 0.16;
-      const ringCoord = (localY - 0.5) * 68.0 + archWarp;
-      const ringRaw = 0.5 + 0.5 * Math.sin(ringCoord);
-      const ring = Math.pow(ringRaw, 1.8);
-      const secondaryBand = 0.5 + 0.5 * Math.sin(ringCoord * 0.35 + u);
-
-      const toneT = Math.max(0, Math.min(1, 0.42 + ring * 0.18 + secondaryBand * 0.08 + pTone));
-      if (toneT < 0.5) {
-        tmp.copy(cLight).lerp(cBase, toneT * 2);
-      } else {
-        tmp.copy(cBase).lerp(cDeep, (toneT - 0.5) * 2);
+        const fine = (hashTile(x, y, biomeSeed + 59) - 0.5) * 0.016;
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.max(18, Math.min(255, Math.round((tmp.r + fine) * 255)));
+        data[idx + 1] = Math.max(16, Math.min(255, Math.round((tmp.g + fine) * 255)));
+        data[idx + 2] = Math.max(14, Math.min(255, Math.round((tmp.b + fine) * 255)));
+        data[idx + 3] = 255;
       }
-      if (seamBlend > 0) {
-        tmp.lerp(cGrain, seamBlend);
-      }
-      const pore = (hashTile(Math.floor(x / 10) % 64, y, 83) - 0.5) * 0.09;
-      if (pore < -0.015) {
-        tmp.lerp(cGrain, Math.min(0.16, -pore * 1.4));
-      }
-      tmp.convertLinearToSRGB();
+    }
+  } else {
+    // 细直低调暖烤橡木 6 拼板桌面：#B4916B -> #9F7C57 -> #8B6947 + 细微 #725437 木导管与板缝
+    const plankCount = 6;
+    const plankH = size / plankCount;
 
-      const fine = (hashTile(x, y, 59) - 0.5) * 0.012;
-      const idx = (y * size + x) * 4;
-      data[idx] = Math.max(0, Math.min(255, Math.round((tmp.r + fine) * 255)));
-      data[idx + 1] = Math.max(0, Math.min(255, Math.round((tmp.g + fine) * 255)));
-      data[idx + 2] = Math.max(0, Math.min(255, Math.round((tmp.b + fine) * 255)));
-      data[idx + 3] = 255;
+    for (let y = 0; y < size; y++) {
+      const plankIdx = Math.min(plankCount - 1, Math.floor(y / plankH));
+      const localY = (y % plankH) / plankH;
+      const pPhase = hashTile(plankIdx, 7, 19) * Math.PI * 2;
+      const pTone = (hashTile(plankIdx, 13, 29) - 0.5) * 0.11;
+      const edgeDist = Math.min(localY, 1 - localY) * plankH;
+      const seamBlend = edgeDist < 1.2 ? (1 - edgeDist / 1.2) * 0.18 : 0;
+
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * Math.PI * 2;
+        const archWarp = Math.sin(u + pPhase) * 0.42 + Math.sin(u * 2 - pPhase * 0.6) * 0.16;
+        const ringCoord = (localY - 0.5) * 68.0 + archWarp;
+        const ringRaw = 0.5 + 0.5 * Math.sin(ringCoord);
+        const ring = Math.pow(ringRaw, 1.8);
+        const secondaryBand = 0.5 + 0.5 * Math.sin(ringCoord * 0.35 + u);
+
+        const toneT = Math.max(0, Math.min(1, 0.42 + ring * 0.18 + secondaryBand * 0.08 + pTone));
+        if (toneT < 0.5) {
+          tmp.copy(cLight).lerp(cBase, toneT * 2);
+        } else {
+          tmp.copy(cBase).lerp(cDeep, (toneT - 0.5) * 2);
+        }
+        if (seamBlend > 0) {
+          tmp.lerp(cGrain, seamBlend);
+        }
+        const pore = (hashTile(Math.floor(x / 10) % 64, y, 83) - 0.5) * 0.09;
+        if (pore < -0.015) {
+          tmp.lerp(cGrain, Math.min(0.16, -pore * 1.4));
+        }
+        tmp.convertLinearToSRGB();
+
+        const fine = (hashTile(x, y, 59) - 0.5) * 0.012;
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.max(0, Math.min(255, Math.round((tmp.r + fine) * 255)));
+        data[idx + 1] = Math.max(0, Math.min(255, Math.round((tmp.g + fine) * 255)));
+        data[idx + 2] = Math.max(0, Math.min(255, Math.round((tmp.b + fine) * 255)));
+        data[idx + 3] = 255;
+      }
     }
   }
 
@@ -1138,36 +1198,48 @@ export function buildHexPopUpBookBoard(opts: {
   readonly bucket: CardstockDisposableBucket;
   readonly includeDeskProps?: boolean;
   readonly railSpec?: RailTrackVisualSpec | null;
+  readonly biomeId?: BiomeDeskId;
 }): HexBoardBuildResult {
-  const { cols, rows, tiles, overlay, mats, bucket, includeDeskProps = true } = opts;
+  const {
+    cols,
+    rows,
+    tiles,
+    overlay,
+    mats,
+    bucket,
+    includeDeskProps = true,
+    biomeId = 'default'
+  } = opts;
+  const biomeWash = BIOME_DESK_WASHES[biomeId] ?? BIOME_DESK_WASHES.default;
   const boardGroup = new THREE.Group();
 
   const bounds = getBoardWorldBounds(cols, rows);
   const spreadHalfW = bounds.width * 0.5 + 0.48;
   const spreadHalfD = bounds.depth * 0.5 + 0.42;
 
-  // 1. 浅木桌面（Pure DataTexture）
-  const deskTex = createAshDeskDataTexture(bucket, 256);
+  // 1. 分区水彩/烤橡木桌面（Pure DataTexture）
+  const deskTex = createAshDeskDataTexture(bucket, 256, biomeWash.id);
   const deskMat = new THREE.MeshStandardMaterial({
     map: deskTex,
     roughness: 0.94,
     metalness: 0.0
   });
   bucket.materials.push(deskMat);
-  const deskGeo = new THREE.PlaneGeometry(bounds.width + 26, bounds.depth + 22);
+  const deskGeo = new THREE.PlaneGeometry(bounds.width + 26, bounds.depth + 22, 8, 8);
   const desk = new THREE.Mesh(deskGeo, deskMat);
   desk.rotation.x = -Math.PI * 0.5;
   desk.position.y = -0.26;
   desk.receiveShadow = true;
   desk.castShadow = false;
   desk.userData.hexKind = 'desk';
+  desk.userData.biomeId = biomeWash.id;
   boardGroup.add(desk);
   bucket.geometries.push(deskGeo);
 
   // 2. 双页精装牛皮硬壳封面与书页叠层切边 + 书脊两端（绝不穿出中央水彩河道，且免受棋盘迷雾着色）
   mats.setDefaultFogImmune(true);
   try {
-    const coverMat = mats.paper(PAPER_PALETTE.bookCover, { roughness: 0.9, edgeStrength: 0.22 });
+    const coverMat = mats.paper(biomeWash.cover, { roughness: 0.9, edgeStrength: 0.22 });
     const spineDarkMat = mats.paper(PAPER_PALETTE.bookSpineDark, { roughness: 0.92, edgeStrength: 0.20 });
     const pageEdgeMat = mats.paper(PAPER_PALETTE.pageEdgeShade, { roughness: 0.94, edgeStrength: 0.18 });
     const pageSideMat = mats.paper(PAPER_PALETTE.creamAlt, { roughness: 0.93, edgeStrength: 0.18 });
@@ -1252,7 +1324,7 @@ export function buildHexPopUpBookBoard(opts: {
   const shoreFoamBaseGeo = buildScallopedFoamStripGeometry(0.57, 0.044, 0.003);
   bucket.geometries.push(slabGeo, backingGeo, riverHexGeo, shoreFoamBaseGeo);
 
-  const creviceMat = mats.paper(PAPER_PALETTE.kraftCrease, { roughness: 0.96, edgeStrength: 0.16 });
+  const creviceMat = mats.paper(biomeWash.crevice, { roughness: 0.96, edgeStrength: 0.16 });
   const riverMat = mats.paper(PAPER_PALETTE.river, { roughness: 0.88, edgeStrength: 0.15 });
   const riverShoalMat = mats.paper(PAPER_PALETTE.riverShoal, { roughness: 0.90, edgeStrength: 0.08 });
   const riverRippleMat = mats.paper(PAPER_PALETTE.riverDeep, { roughness: 0.9, edgeStrength: 0.12 });

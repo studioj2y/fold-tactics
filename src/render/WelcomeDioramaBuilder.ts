@@ -30,7 +30,8 @@ import {
   hexToWorld,
   sampleMildBookArchY
 } from './hexGeometry';
-import { PAPER_LIGHTING, PAPER_WEATHER_MOODS } from './palette';
+import { PAPER_LIGHTING, PAPER_WEATHER_MOODS, type BiomeDeskId } from './palette';
+import { resolveTerrainPartAnimKind } from './paperLife';
 import type { FactionId, TerrainId } from '../core/types';
 
 const WELCOME_COLS = 12;
@@ -165,7 +166,8 @@ export function buildWelcomeBookShowcase(
   _overlayGroup: THREE.Group,
   unitsGroup: THREE.Group,
   mats: CardstockMaterialLibrary,
-  bucket: CardstockDisposableBucket
+  bucket: CardstockDisposableBucket,
+  biomeId: BiomeDeskId = 'default'
 ): CardstockDioramaResult {
   const cols = WELCOME_COLS;
   const rows = WELCOME_ROWS;
@@ -218,7 +220,8 @@ export function buildWelcomeBookShowcase(
     },
     mats,
     bucket,
-    includeDeskProps: true
+    includeDeskProps: true,
+    biomeId
   });
   stageGroup.add(board.boardGroup);
 
@@ -379,9 +382,10 @@ export function buildWelcomeBookShowcase(
       built.animatedParts.forEach((part, idx) => {
         animatedItems.push({
           group: part,
-          kind: 'smoke_drift',
+          kind: resolveTerrainPartAnimKind(part),
           phase: gx * 0.9 + gy * 0.4 + idx * 1.4,
-          basePos: part.position.clone()
+          basePos: part.position.clone(),
+          baseRotY: part.rotation.y
         });
       });
     }

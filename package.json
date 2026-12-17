@@ -18,6 +18,7 @@
     "voxgen": "vite-node tools/voxgen/cli.ts",
     "paper:build": "python tools/paper_pipeline/process_cutouts.py",
     "qa:craft": "python tools/qa/check_papercraft_metrics.py",
+    "qa:sheet": "python tools/qa/ab_sheet.py",
     "optimize:assets": "python tools/optimize_assets.py",
     "audit:map": "vite-node tools/map-audit/cli.ts",
     "test": "vitest run",

@@ -25,15 +25,11 @@ import {
   hexToWorld,
   sampleMildBookArchY
 } from './hexGeometry';
-import { PAPER_LIGHTING, PAPER_WEATHER_MOODS } from './palette';
+import { PAPER_LIGHTING, PAPER_WEATHER_MOODS, type BiomeDeskId } from './palette';
+import { resolveTerrainPartAnimKind, type PaperLifeAnimatedItem } from './paperLife';
 import type { Coord, FactionId, TerrainId } from '../core/types';
 
-export interface CardstockAnimatedItem {
-  readonly group: THREE.Group;
-  readonly kind: 'smoke_drift' | 'unit_idle' | 'air_hover';
-  readonly phase: number;
-  readonly basePos: THREE.Vector3;
-}
+export type CardstockAnimatedItem = PaperLifeAnimatedItem;
 
 export interface CardstockDioramaResult {
   readonly cols: number;
@@ -48,7 +44,8 @@ export function buildCardstockDioramaShowcase(
   overlayGroup: THREE.Group,
   unitsGroup: THREE.Group,
   mats: CardstockMaterialLibrary,
-  bucket: CardstockDisposableBucket
+  bucket: CardstockDisposableBucket,
+  biomeId: BiomeDeskId = 'default'
 ): CardstockDioramaResult {
   const cols = 11;
   const rows = 8;
@@ -190,7 +187,8 @@ export function buildCardstockDioramaShowcase(
     },
     mats,
     bucket,
-    includeDeskProps: true
+    includeDeskProps: true,
+    biomeId
   });
   stageGroup.add(board.boardGroup);
   overlayGroup.add(board.overlayGroup);
@@ -349,9 +347,10 @@ export function buildCardstockDioramaShowcase(
       built.animatedParts.forEach((part, idx) => {
         animatedItems.push({
           group: part,
-          kind: 'smoke_drift',
-          phase: gx * 0.9 + idx * 1.4,
-          basePos: part.position.clone()
+          kind: resolveTerrainPartAnimKind(part),
+          phase: gx * 0.9 + gy * 0.5 + idx * 1.4,
+          basePos: part.position.clone(),
+          baseRotY: part.rotation.y
         });
       });
     }

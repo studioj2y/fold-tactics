@@ -204,6 +204,11 @@ export function buildCardstockTerrainProp(
 
   const finalizeTerrain = (unitMountOffset: CardstockUnitMountOffset): BuiltCardstockTerrain => {
     mergeStaticMeshesInGroup(root, bucket, new Set<THREE.Object3D>([contactDecal, ...animatedParts]));
+    for (const part of animatedParts) {
+      if (part.userData.mergeChildren === true) {
+        mergeStaticMeshesInGroup(part, bucket);
+      }
+    }
     return {
       root,
       contactDecal,
@@ -409,6 +414,7 @@ export function buildCardstockTerrainProp(
 
       const steamGroup = new THREE.Group();
       steamGroup.position.set(0, 0.54, -0.02);
+      steamGroup.userData.animKind = 'smoke_drift';
       coreGroup.add(steamGroup);
       animatedParts.push(steamGroup);
       for (const [sx, sy, sr] of [
@@ -683,12 +689,19 @@ export function buildCardstockTerrainProp(
     applyVertexCreviceAO(shrubGeo, { minAo: 0.8 });
     bucket.geometries.push(shrubGeo);
 
+    const canopyPivot = new THREE.Group();
+    canopyPivot.position.set(0, 0.016, 0);
+    canopyPivot.userData.animKind = 'bough_sway';
+    canopyPivot.userData.mergeChildren = true;
+    root.add(canopyPivot);
+    animatedParts.push(canopyPivot);
+
     const placeTree = (x: number, z: number, s: number, rot: number, pine: boolean, tone: THREE.Material): void => {
       const tg = new THREE.Group();
-      tg.position.set(x, 0.016, z);
+      tg.position.set(x, 0, z);
       tg.scale.setScalar(s);
       tg.rotation.y = rot;
-      root.add(tg);
+      canopyPivot.add(tg);
       const geo = (pine ? pineBladeGeo : broadBladeGeo).clone();
       applyVertexCreviceAO(geo, { minAo: 0.78, toneJitter: forestToneJitters.get(tone) ?? 0 });
       bucket.geometries.push(geo);
@@ -707,10 +720,10 @@ export function buildCardstockTerrainProp(
       applyVertexCreviceAO(g, { minAo: 0.8, toneJitter: forestToneJitters.get(tone) ?? 0 });
       bucket.geometries.push(g);
       const sm = new THREE.Mesh(g, tone);
-      sm.position.set(x, 0.016, z);
+      sm.position.set(x, 0, z);
       sm.castShadow = true;
       sm.receiveShadow = true;
-      root.add(sm);
+      canopyPivot.add(sm);
     };
 
     const primaryPine = kind === 'forest_a';
@@ -1020,6 +1033,7 @@ export function buildCardstockTerrainProp(
 
     const radarGroup = new THREE.Group();
     radarGroup.position.set(0.19, 0.62, -0.10);
+    radarGroup.userData.animKind = 'radar_sweep';
     bldgBody.add(radarGroup);
     animatedParts.push(radarGroup);
     const dish = addPart(
@@ -1162,6 +1176,7 @@ export function buildCardstockTerrainProp(
 
       const cloudGroup = new THREE.Group();
       cloudGroup.position.set(cx + 0.08, 0.54 + ch, cz);
+      cloudGroup.userData.animKind = 'smoke_drift';
       bldgBody.add(cloudGroup);
       animatedParts.push(cloudGroup);
 
@@ -1265,8 +1280,13 @@ export function buildCardstockTerrainProp(
   crossPin.position.y = 0.96;
 
   if (kind === 'com_tower') {
+    const dishGroup = new THREE.Group();
+    dishGroup.position.set(0, 0.92, 0);
+    dishGroup.userData.animKind = 'radar_sweep';
+    bldgBody.add(dishGroup);
+    animatedParts.push(dishGroup);
     const dish = addPart(
-      bldgBody,
+      dishGroup,
       new THREE.CylinderGeometry(0.11, 0.04, 0.05, 10),
       mats.paper(PAPER_PALETTE.ivory, {
         roughness: 0.9,
@@ -1277,8 +1297,34 @@ export function buildCardstockTerrainProp(
       bucket,
       { minAo: 0.88 }
     );
-    dish.position.set(0.05, 0.92, 0.04);
+    dish.position.set(0.05, 0, 0.04);
     dish.rotation.x = Math.PI * 0.32;
+  } else {
+    const pennantGroup = new THREE.Group();
+    pennantGroup.position.set(0.024, 0.96, 0);
+    pennantGroup.userData.animKind = 'pennant_flutter';
+    bldgBody.add(pennantGroup);
+    animatedParts.push(pennantGroup);
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0, 0.048);
+    flagShape.lineTo(0.16, 0.012);
+    flagShape.lineTo(0.125, -0.014);
+    flagShape.lineTo(0.16, -0.042);
+    flagShape.lineTo(0, -0.048);
+    flagShape.closePath();
+    const flagGeo = new THREE.ExtrudeGeometry(flagShape, { depth: 0.010, bevelEnabled: false });
+    flagGeo.translate(0, 0, -0.005);
+    addPart(
+      pennantGroup,
+      flagGeo,
+      mats.paper(ramp[2], {
+        roughness: 0.9,
+        edgeStrength: 0.20,
+        translucency: 0.36
+      }),
+      bucket,
+      { minAo: 0.92 }
+    );
   }
 
   if (occupied) buildOccupiedForecourt();
