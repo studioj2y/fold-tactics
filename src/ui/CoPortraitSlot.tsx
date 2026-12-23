@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { CoId, FactionId } from '../core/types';
-import { CO_DEFS } from '../data/cos';
 import { AVAILABLE_CO_PORTRAITS } from '../generated/paperManifest';
+import { localizeCoInfo, useLocale } from '../i18n';
 import { PAPER_PALETTE } from '../render/palette';
 
 export interface CoPortraitSlotProps {
@@ -23,13 +23,14 @@ const DEFAULT_CO_BY_FACTION: Record<FactionId, CoId> = {
  * - 未检测到图片时渲染 #E8DAC3 牛皮纸底 + 模切白边水彩剪纸占位，避免 404 报错。
  */
 export function CoPortraitSlot({ faction, coId }: CoPortraitSlotProps) {
+  const locale = useLocale();
   const [imgFailed, setImgFailed] = useState(false);
   const resolvedCoId = coId ?? DEFAULT_CO_BY_FACTION[faction];
   useEffect(() => {
     setImgFailed(false);
   }, [resolvedCoId]);
 
-  const coDef = CO_DEFS[resolvedCoId];
+  const coDef = localizeCoInfo(resolvedCoId, locale);
   const ramp = PAPER_PALETTE.factions[faction];
   const hasDeliverable = !imgFailed && AVAILABLE_CO_PORTRAITS.includes(resolvedCoId);
 

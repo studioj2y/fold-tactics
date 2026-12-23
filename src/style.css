@@ -2942,12 +2942,20 @@ body,
   padding: clamp(16px, calc(4.5 * var(--app-vw)), 56px);
 }
 
-.title-audio-btn {
+.title-top-right-actions {
   pointer-events: auto;
   position: absolute;
   top: calc(12px * var(--ui-scale));
   right: calc(12px * var(--ui-scale));
   z-index: 33;
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale));
+}
+
+.title-audio-btn,
+.title-lang-btn {
+  pointer-events: auto;
 }
 
 .title-card {

@@ -83,6 +83,7 @@ import {
 } from './userPreferences';
 import { TERRAIN_DEFS } from '../data/terrain';
 import { UNIT_DEFS } from '../data/units';
+import { t, useLocale } from '../i18n';
 import { attachInputListeners } from '../input';
 import { hexToWorld } from '../render/hexGeometry';
 import { PAPER_PALETTE } from '../render/palette';
@@ -605,6 +606,7 @@ function computeOverlay(
 }
 
 export function App() {
+  const locale = useLocale();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<SceneRenderer | null>(null);
 
@@ -3246,7 +3248,7 @@ export function App() {
         <header class="hud-top">
           <div class="hud-pill journal-strip">
             <span class="badge">FOLDOUT</span>
-            <span>折页战记 · 纸艺立体书陈列</span>
+            <span>{t('brand.showcaseBanner', undefined, locale)}</span>
           </div>
           <div class="hud-controls journal-tabs">
             <button
@@ -3254,21 +3256,21 @@ export function App() {
               class="touch-btn"
               onClick={() => (showcaseOrigin === 'title' ? goToTitleScreen() : switchMode('match'))}
             >
-              {showcaseOrigin === 'title' ? '返回首页' : '返回对战'}
+              {showcaseOrigin === 'title' ? t('title.backHome', undefined, locale) : t('title.backMatch', undefined, locale)}
             </button>
             <button
               type="button"
               class={`touch-btn ${viewMode === 'diorama' ? 'is-active' : ''}`}
               onClick={() => switchMode('diorama')}
             >
-              立体书
+              {t('title.diorama', undefined, locale)}
             </button>
             <button
               type="button"
               class={`touch-btn ${viewMode === 'catalog' ? 'is-active' : ''}`}
               onClick={() => switchMode('catalog')}
             >
-              纸艺图鉴
+              {t('title.catalog', undefined, locale)}
             </button>
             <button
               type="button"

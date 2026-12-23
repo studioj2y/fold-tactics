@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { localizeMapName, t, toggleLocale, useLocale } from '../i18n';
 import type { SavedMatchSession } from './matchSessionSave';
 import { StampIcon } from './StampIcons';
 import { WelcomeEmblem } from './WelcomeEmblem';
@@ -29,6 +30,7 @@ function PromptDiamond() {
 }
 
 export function TitleScreen(props: TitleScreenProps) {
+  const locale = useLocale();
   const prevWelcomeRef = useRef(props.welcomeOpen);
   const [exitingWelcome, setExitingWelcome] = useState(false);
 
@@ -72,21 +74,36 @@ export function TitleScreen(props: TitleScreenProps) {
             props.onOpenPrologue();
           }}
         >
-          前情提要
+          {t('title.prologue', undefined, locale)}
         </button>
       )}
 
-      <button
-        type="button"
-        class="touch-btn title-audio-btn"
-        data-testid="title-audio-btn"
-        onClick={(ev) => {
-          ev.stopPropagation();
-          props.onToggleAudioMute();
-        }}
-      >
-        {props.audioMuted ? '静音' : '音效开'}
-      </button>
+      <div class="title-top-right-actions">
+        <button
+          type="button"
+          class="touch-btn title-lang-btn"
+          data-testid="title-lang-btn"
+          aria-label="Switch language"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            toggleLocale();
+          }}
+        >
+          {locale === 'zh-CN' ? 'EN' : '中文'}
+        </button>
+
+        <button
+          type="button"
+          class="touch-btn title-audio-btn"
+          data-testid="title-audio-btn"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            props.onToggleAudioMute();
+          }}
+        >
+          {props.audioMuted ? t('title.audioMuted', undefined, locale) : t('title.audioOn', undefined, locale)}
+        </button>
+      </div>
 
       {props.welcomeOpen ? (
         <div
@@ -94,14 +111,14 @@ export function TitleScreen(props: TitleScreenProps) {
           data-testid="welcome-screen"
           role="button"
           tabIndex={0}
-          aria-label="点击任意处翻开折页战记"
+          aria-label={t('welcome.ariaLabel', undefined, locale)}
           onClick={props.onEnterFromWelcome}
         >
           <WelcomeEmblem />
           <div class="welcome-prompt-pill" data-testid="welcome-start-prompt">
             <PromptDiamond />
-            <span class="welcome-prompt-main">点击任意处翻开战记</span>
-            <span class="welcome-prompt-sub">PRESS ENTER OR CLICK</span>
+            <span class="welcome-prompt-main">{t('welcome.promptMain', undefined, locale)}</span>
+            <span class="welcome-prompt-sub">{t('welcome.promptSub', undefined, locale)}</span>
             <PromptDiamond />
           </div>
         </div>
@@ -112,8 +129,8 @@ export function TitleScreen(props: TitleScreenProps) {
               <WelcomeEmblem />
               <div class="welcome-prompt-pill">
                 <PromptDiamond />
-                <span class="welcome-prompt-main">点击任意处翻开战记</span>
-                <span class="welcome-prompt-sub">PRESS ENTER OR CLICK</span>
+                <span class="welcome-prompt-main">{t('welcome.promptMain', undefined, locale)}</span>
+                <span class="welcome-prompt-sub">{t('welcome.promptSub', undefined, locale)}</span>
                 <PromptDiamond />
               </div>
             </div>
@@ -124,11 +141,11 @@ export function TitleScreen(props: TitleScreenProps) {
               <span class="badge">FOLDOUT</span>
               <span class="title-en">FOLDOUT TACTICS</span>
             </div>
-            <h1 class="title-heading">折页战记</h1>
-            <p class="title-tagline">微距纸艺六角战棋</p>
+            <h1 class="title-heading">{t('brand.title', undefined, locale)}</h1>
+            <p class="title-tagline">{t('brand.subtitle', undefined, locale)}</p>
             <div class="title-rule" />
 
-            <nav class="title-nav" aria-label="主菜单">
+            <nav class="title-nav" aria-label={t('brand.title', undefined, locale)}>
               {props.savedSession && props.onResumeSavedSession && (
                 <button
                   type="button"
@@ -138,12 +155,12 @@ export function TitleScreen(props: TitleScreenProps) {
                 >
                   <span class="title-btn-label">
                     <StampIcon kind="recenter" />
-                    <span>继续战局</span>
+                    <span>{t('title.resumeMatch', undefined, locale)}</span>
                   </span>
                   <span class="title-progress-chip">
                     {props.savedSession.missionCode
                       ? `${props.savedSession.missionCode} · D${props.savedSession.day}`
-                      : `${props.savedSession.mapName} · D${props.savedSession.day}`}
+                      : `${localizeMapName(props.savedSession.mapId, props.savedSession.mapName, locale)} · D${props.savedSession.day}`}
                   </span>
                 </button>
               )}
@@ -156,7 +173,7 @@ export function TitleScreen(props: TitleScreenProps) {
               >
                 <span class="title-btn-label">
                   <StampIcon kind="capture" />
-                  <span>战役模式</span>
+                  <span>{t('title.campaign', undefined, locale)}</span>
                 </span>
                 {props.completedCampaignCount > 0 && (
                   <span class="title-progress-chip">
@@ -173,7 +190,7 @@ export function TitleScreen(props: TitleScreenProps) {
               >
                 <span class="title-btn-label">
                   <StampIcon kind="attack" />
-                  <span>遭遇战</span>
+                  <span>{t('title.skirmish', undefined, locale)}</span>
                 </span>
               </button>
 
@@ -184,7 +201,7 @@ export function TitleScreen(props: TitleScreenProps) {
                   data-testid="title-diorama-btn"
                   onClick={props.onOpenDiorama}
                 >
-                  <span>立体书</span>
+                  <span>{t('title.diorama', undefined, locale)}</span>
                 </button>
                 <button
                   type="button"
@@ -192,7 +209,7 @@ export function TitleScreen(props: TitleScreenProps) {
                   data-testid="title-catalog-btn"
                   onClick={props.onOpenCatalog}
                 >
-                  <span>纸艺图鉴</span>
+                  <span>{t('title.catalog', undefined, locale)}</span>
                 </button>
                 <button
                   type="button"
@@ -200,7 +217,7 @@ export function TitleScreen(props: TitleScreenProps) {
                   data-testid="title-archive-btn"
                   onClick={props.onOpenArchive}
                 >
-                  <span>战情档案馆</span>
+                  <span>{t('title.archive', undefined, locale)}</span>
                 </button>
                 <button
                   type="button"
@@ -208,7 +225,7 @@ export function TitleScreen(props: TitleScreenProps) {
                   data-testid="title-prologue-btn"
                   onClick={props.onOpenPrologue}
                 >
-                  <span>前情提要</span>
+                  <span>{t('title.prologue', undefined, locale)}</span>
                 </button>
               </div>
             </nav>

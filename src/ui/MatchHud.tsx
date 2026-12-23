@@ -50,6 +50,17 @@ import {
   type IntegerZoom,
   type SceneViewMode
 } from '../render/SceneRenderer';
+import {
+  localizeCoInfo,
+  localizeFactionName,
+  localizeMapName,
+  localizeTerrainName,
+  localizeUnitName,
+  localizeWeatherName,
+  setLocale,
+  t,
+  useLocale
+} from '../i18n';
 import type { QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
 import { CoPortraitSlot } from './CoPortraitSlot';
@@ -312,11 +323,12 @@ const CHECKLIST_STATUS_GLYPH: Readonly<Record<ChecklistItemStatus, string>> = {
 };
 
 export function MatchHud(props: MatchHudProps) {
+  const locale = useLocale();
   const { state, uiState, scheme, viewportSize, projectGridToScreen } = props;
   const [localChecklistOpen, setLocalChecklistOpen] = useState(false);
   const uiScale = computeUiScale(viewportSize.width, viewportSize.height);
   const activePlayer = state.players[state.activePlayer]!;
-  const factionName = FACTION_NAMES[activePlayer.faction];
+  const factionName = localizeFactionName(activePlayer.faction, locale);
 
   const pendingOverridePos =
     uiState.mode === 'action_menu' ||
@@ -514,7 +526,15 @@ export function MatchHud(props: MatchHudProps) {
                   }}
                 >
                   <StampIcon kind="star" className="pip-icon" />
-                  <span>{t.isHqSortie ? '可出击' : '可征用'}</span>
+                  <span>
+                    {t.isHqSortie
+                      ? locale === 'en-US'
+                        ? 'Sortie'
+                        : '可出击'
+                      : locale === 'en-US'
+                        ? 'Build'
+                        : '可征用'}
+                  </span>
                 </span>
               );
             })}
@@ -731,13 +751,13 @@ export function MatchHud(props: MatchHudProps) {
           {state.weather !== 'clear' && (
             <span class={`weather-chip is-${state.weather}`} data-testid="weather-chip">
               {state.weatherTurns > 0
-                ? `${WEATHER_LABELS[state.weather]} ${state.weatherTurns}D`
-                : WEATHER_LABELS[state.weather]}
+                ? `${localizeWeatherName(state.weather, locale)} ${state.weatherTurns}D`
+                : localizeWeatherName(state.weather, locale)}
             </span>
           )}
           {isEffectiveFogActive(state) && (
             <span class="fog-chip" data-testid="fog-chip">
-              迷雾
+              {locale === 'en-US' ? 'Fog' : '迷雾'}
             </span>
           )}
           {(activePlayer.activePower !== 'none' || activePlayer.tagPhase !== 'none') && (
@@ -821,36 +841,44 @@ export function MatchHud(props: MatchHudProps) {
             class={`touch-btn ${props.undoCount === 0 || props.isAiTurn ? 'is-disabled' : ''}`}
             disabled={props.undoCount === 0 || props.isAiTurn}
             data-testid="undo-btn"
-            aria-label="撤回上一步安全走位"
-            title={props.undoLabel ? `${props.undoLabel} (Z / Ctrl+Z)` : '撤回走位 (Z / Ctrl+Z)'}
+            aria-label={t('hud.undoTooltip', undefined, locale)}
+            title={
+              props.undoLabel && locale === 'zh-CN'
+                ? `${props.undoLabel} (Z / Ctrl+Z)`
+                : t('hud.undoTooltip', undefined, locale)
+            }
             onClick={props.onUndo}
           >
-            撤回{props.undoCount > 0 ? `(${props.undoCount})` : ''}
+            {props.undoCount > 0
+              ? t('hud.undoCount', { count: props.undoCount }, locale)
+              : t('hud.undo', undefined, locale)}
           </button>
           <button
             type="button"
             class={`touch-btn ${props.dangerZoneActive ? 'is-active is-danger-active' : ''}`}
             data-testid="danger-zone-btn"
-            aria-label="切换敌军攻击威胁范围"
-            title="一键高亮可见敌军威胁范围 (T)"
+            aria-label={t('hud.dangerTooltip', undefined, locale)}
+            title={t('hud.dangerTooltip', undefined, locale)}
             onClick={props.onToggleDangerZone}
           >
-            威胁{props.dangerZoneActive && props.dangerZoneCount > 0 ? `·${props.dangerZoneCount}` : ''}
+            {props.dangerZoneActive && props.dangerZoneCount > 0
+              ? t('hud.dangerCount', { count: props.dangerZoneCount }, locale)
+              : t('hud.danger', undefined, locale)}
           </button>
           <button
             type="button"
             class="touch-btn desktop-only-tab"
             data-testid="codex-btn"
-            aria-label="打开兵种克制与地形速查表"
-            title="兵种克制与地形速查折页 (H / ?)"
+            aria-label={t('hud.codexTooltip', undefined, locale)}
+            title={t('hud.codexTooltip', undefined, locale)}
             onClick={props.onOpenCodex}
           >
-            克制
+            {t('hud.codex', undefined, locale)}
           </button>
           <button
             type="button"
             class={`touch-btn ${props.drawerOpen ? 'is-active' : ''}`}
-            aria-label="打开手账设置"
+            aria-label={t('hud.settingsAria', undefined, locale)}
             data-testid="settings-btn"
             onClick={props.onToggleDrawer}
           >
@@ -864,12 +892,12 @@ export function MatchHud(props: MatchHudProps) {
             onClick={props.onEndTurnClick}
           >
             {props.isAiTurn
-              ? '敌方回合…'
+              ? t('hud.enemyTurn', undefined, locale)
               : props.endTurnConfirm
-                ? '确认结束?'
+                ? t('hud.confirmEndTurn', undefined, locale)
                 : props.autoEndingSoon
-                  ? '回合完成…'
-                  : '结束回合'}
+                  ? t('hud.autoEnding', undefined, locale)
+                  : t('hud.endTurn', undefined, locale)}
           </button>
         </div>
 
@@ -884,12 +912,12 @@ export function MatchHud(props: MatchHudProps) {
               <StampIcon kind="recenter" />
               <span>
                 {readyUnitCount > 0 && readyBuildingCount > 0
-                  ? `待命 ${readyUnitCount} · 可造 ${readyBuildingCount}`
+                  ? t('hud.readyBoth', { units: readyUnitCount, buildings: readyBuildingCount }, locale)
                   : readyUnitCount > 0
-                    ? `待命单位 ${readyUnitCount}`
+                    ? t('hud.readyUnits', { units: readyUnitCount }, locale)
                     : onlyHqSortie
-                      ? 'HQ 可出击'
-                      : `可造建筑 ${readyBuildingCount}`}
+                      ? t('hud.readyHq', undefined, locale)
+                      : t('hud.readyBuildings', { buildings: readyBuildingCount }, locale)}
               </span>
               <kbd class="ready-kbd">Tab</kbd>
             </button>
@@ -935,7 +963,7 @@ export function MatchHud(props: MatchHudProps) {
               data-testid="ai-speed-btn"
               onClick={props.onToggleAiSpeed}
             >
-              {props.aiSpeed > 1 ? '2.5× 加速中' : '2.5× 加速'}
+              {props.aiSpeed > 1 ? t('hud.aiSpeedOn', undefined, locale) : t('hud.aiSpeed', undefined, locale)}
             </button>
             <button
               type="button"
@@ -943,7 +971,7 @@ export function MatchHud(props: MatchHudProps) {
               data-testid="ai-skip-btn"
               onClick={props.onSkipAiTurn}
             >
-              跳过
+              {t('hud.skip', undefined, locale)}
             </button>
           </div>
         )}
@@ -962,7 +990,7 @@ export function MatchHud(props: MatchHudProps) {
         {props.drawerOpen && (
           <div class="settings-drawer journal-index-card" data-testid="settings-drawer">
             <div class="drawer-row">
-              <span class="drawer-label">画面</span>
+              <span class="drawer-label">{t('settings.display', undefined, locale)}</span>
               <div class="drawer-seg">
                 <button type="button" class="touch-btn" onClick={props.onCycleZoom}>
                   {props.zoom}×
@@ -973,7 +1001,7 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="match-macro-btn"
                   onClick={props.onToggleMacroPost}
                 >
-                  微距
+                  {t('settings.macro', undefined, locale)}
                 </button>
                 <button
                   type="button"
@@ -981,18 +1009,18 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="audio-mute-btn"
                   onClick={props.onToggleAudioMute}
                 >
-                  {props.audioMuted ? '静音' : '音效开'}
+                  {props.audioMuted ? t('title.audioMuted', undefined, locale) : t('title.audioOn', undefined, locale)}
                 </button>
               </div>
             </div>
             <div class="drawer-row">
-              <span class="drawer-label">画质</span>
+              <span class="drawer-label">{t('settings.quality', undefined, locale)}</span>
               <div class="drawer-seg">
                 {(
                   [
-                    ['high', '高'],
-                    ['standard', '标准'],
-                    ['eco', '省电']
+                    ['high', t('settings.qualityHigh', undefined, locale)],
+                    ['standard', t('settings.qualityStandard', undefined, locale)],
+                    ['eco', t('settings.qualityEco', undefined, locale)]
                   ] as const
                 ).map(([presetId, label]) => (
                   <button
@@ -1007,8 +1035,29 @@ export function MatchHud(props: MatchHudProps) {
                 ))}
               </div>
             </div>
+            <div class="drawer-row">
+              <span class="drawer-label">{t('settings.language', undefined, locale)}</span>
+              <div class="drawer-seg">
+                <button
+                  type="button"
+                  class={`touch-btn ${locale === 'zh-CN' ? 'is-active' : ''}`}
+                  data-testid="lang-zh-btn"
+                  onClick={() => setLocale('zh-CN')}
+                >
+                  中文
+                </button>
+                <button
+                  type="button"
+                  class={`touch-btn ${locale === 'en-US' ? 'is-active' : ''}`}
+                  data-testid="lang-en-btn"
+                  onClick={() => setLocale('en-US')}
+                >
+                  English
+                </button>
+              </div>
+            </div>
             <div class="drawer-row drawer-slider-row">
-              <span class="drawer-label">配乐</span>
+              <span class="drawer-label">{t('settings.bgm', undefined, locale)}</span>
               <div class="drawer-slider-wrap">
                 <input
                   type="range"
@@ -1016,7 +1065,7 @@ export function MatchHud(props: MatchHudProps) {
                   max={100}
                   step={5}
                   value={Math.round(props.bgmVolume * 100)}
-                  aria-label="背景音乐音量"
+                  aria-label={t('settings.bgm', undefined, locale)}
                   data-testid="bgm-volume-slider"
                   onInput={(ev) =>
                     props.onBgmVolumeChange(Number((ev.currentTarget as HTMLInputElement).value) / 100)
@@ -1026,7 +1075,7 @@ export function MatchHud(props: MatchHudProps) {
               </div>
             </div>
             <div class="drawer-row drawer-slider-row">
-              <span class="drawer-label">音效</span>
+              <span class="drawer-label">{t('settings.sfx', undefined, locale)}</span>
               <div class="drawer-slider-wrap">
                 <input
                   type="range"
@@ -1034,7 +1083,7 @@ export function MatchHud(props: MatchHudProps) {
                   max={100}
                   step={5}
                   value={Math.round(props.sfxVolume * 100)}
-                  aria-label="纸艺音效音量"
+                  aria-label={t('settings.sfx', undefined, locale)}
                   data-testid="sfx-volume-slider"
                   onInput={(ev) =>
                     props.onSfxVolumeChange(Number((ev.currentTarget as HTMLInputElement).value) / 100)
@@ -1044,7 +1093,7 @@ export function MatchHud(props: MatchHudProps) {
               </div>
             </div>
             <div class="drawer-row">
-              <span class="drawer-label">视角</span>
+              <span class="drawer-label">{t('settings.camera', undefined, locale)}</span>
               <div class="drawer-seg">
                 <button
                   type="button"
@@ -1056,15 +1105,15 @@ export function MatchHud(props: MatchHudProps) {
                 <button
                   type="button"
                   class="touch-btn"
-                  aria-label="回正镜头"
+                  aria-label={t('settings.recenter', undefined, locale)}
                   onClick={props.onRecenter}
                 >
-                  归正
+                  {t('settings.recenter', undefined, locale)}
                 </button>
               </div>
             </div>
             <div class="drawer-row">
-              <span class="drawer-label">操作</span>
+              <span class="drawer-label">{t('settings.controls', undefined, locale)}</span>
               <div class="drawer-seg">
                 <button
                   type="button"
@@ -1072,7 +1121,7 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="scheme-classic-btn"
                   onClick={() => props.onSetScheme('classic')}
                 >
-                  经典
+                  {t('settings.schemeClassic', undefined, locale)}
                 </button>
                 <button
                   type="button"
@@ -1080,12 +1129,12 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="scheme-quick-btn"
                   onClick={() => props.onSetScheme('quick')}
                 >
-                  快捷
+                  {t('settings.schemeQuick', undefined, locale)}
                 </button>
               </div>
             </div>
             <div class="drawer-row">
-              <span class="drawer-label">辅助</span>
+              <span class="drawer-label">{t('settings.assist', undefined, locale)}</span>
               <div class="drawer-seg">
                 <button
                   type="button"
@@ -1093,7 +1142,7 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="auto-end-turn-btn"
                   onClick={props.onToggleAutoEndTurn}
                 >
-                  {props.autoEndTurn ? '开启' : '关闭'}
+                  {props.autoEndTurn ? t('settings.on', undefined, locale) : t('settings.off', undefined, locale)}
                 </button>
                 <button
                   type="button"
@@ -1101,7 +1150,9 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="auto-focus-btn"
                   onClick={props.onToggleAutoFocus}
                 >
-                  {props.autoFocusEnabled ? '推镜开' : '推镜关'}
+                  {props.autoFocusEnabled
+                    ? t('settings.autoFocusOn', undefined, locale)
+                    : t('settings.autoFocusOff', undefined, locale)}
                 </button>
                 <button
                   type="button"
@@ -1109,26 +1160,28 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="opponent-mode-btn"
                   onClick={props.onToggleOpponentMode}
                 >
-                  {props.opponentMode === 'ai' ? '人机' : '热座'}
+                  {props.opponentMode === 'ai'
+                    ? t('settings.modeAi', undefined, locale)
+                    : t('settings.modeHotseat', undefined, locale)}
                 </button>
               </div>
             </div>
             <div class="drawer-actions">
               <button type="button" class="touch-btn" onClick={props.onRestartMatch}>
-                重开
+                {t('settings.restart', undefined, locale)}
               </button>
               <button type="button" class="touch-btn" onClick={props.onOpenLauncher}>
-                选关
+                {t('settings.launcher', undefined, locale)}
               </button>
               <button type="button" class="touch-btn" onClick={props.onOpenCodex}>
-                克制表
+                {t('settings.codex', undefined, locale)}
               </button>
               <button
                 type="button"
                 class="touch-btn"
                 onClick={() => props.onSwitchShowcase('catalog')}
               >
-                纸艺图鉴
+                {t('settings.catalog', undefined, locale)}
               </button>
               <button
                 type="button"
@@ -1136,25 +1189,25 @@ export function MatchHud(props: MatchHudProps) {
                 data-testid="drawer-home-btn"
                 onClick={props.onGoHome}
               >
-                返回首页
+                {t('settings.home', undefined, locale)}
               </button>
             </div>
-            <div class="drawer-shortcuts" aria-label="快捷键速查">
-              <span><strong>Z</strong> 撤回</span>
-              <span><strong>T</strong> 威胁圈</span>
-              <span><strong>H</strong> 克制表</span>
-              <span><strong>Q/E</strong> 探视</span>
-              <span><strong>R</strong> 归正</span>
-              <span><strong>Tab</strong> 待命</span>
+            <div class="drawer-shortcuts" aria-label="Shortcuts">
+              <span><strong>Z</strong> {t('settings.shortcutUndo', undefined, locale)}</span>
+              <span><strong>T</strong> {t('settings.shortcutDanger', undefined, locale)}</span>
+              <span><strong>H</strong> {t('settings.shortcutCodex', undefined, locale)}</span>
+              <span><strong>Q/E</strong> {t('settings.shortcutRotate', undefined, locale)}</span>
+              <span><strong>R</strong> {t('settings.shortcutRecenter', undefined, locale)}</span>
+              <span><strong>Tab</strong> {t('settings.shortcutReady', undefined, locale)}</span>
             </div>
           </div>
         )}
 
         {props.webglContextLost && (
           <div class="webgl-recovery-banner journal-index-card" data-testid="webgl-context-lost-banner" role="alert">
-            <span>图形渲染上下文已暂停，战局进度已自动保存。</span>
+            <span>{t('settings.webglLost', undefined, locale)}</span>
             <button type="button" class="touch-btn is-active" onClick={props.onReloadAfterContextLoss}>
-              恢复渲染
+              {t('settings.webglRestore', undefined, locale)}
             </button>
           </div>
         )}
@@ -1393,8 +1446,14 @@ export function MatchHud(props: MatchHudProps) {
                     data-testid="co-energy-strip"
                     title={`交战即可充能；满 ${formatStars(powerAvail.copRequired)}★ 可发动普通必杀，满 ${formatStars(powerAvail.scopRequired)}★ 可发动超必杀`}
                   >
-                    <span class="co-energy-label">必杀能量</span>
-                    <strong class="co-energy-name">主 {priCoDef.name}</strong>
+                    <span class="co-energy-label">
+                      {locale === 'en-US' ? 'Power' : '必杀能量'}
+                    </span>
+                    <strong class="co-energy-name">
+                      {locale === 'en-US'
+                        ? `1 ${localizeCoInfo(activePlayer.primaryCo, locale).name}`
+                        : `主 ${priCoDef.name}`}
+                    </strong>
                     <span class="co-star-meter" aria-hidden="true">
                       {Array.from({ length: totalStars }, (_, idx) => {
                         const fillPct = Math.max(
@@ -1430,7 +1489,9 @@ export function MatchHud(props: MatchHudProps) {
               })()}
               {activePlayer.secondaryCo && (
                 <span class="info-co-chip is-sec">
-                  副 {CO_DEFS[activePlayer.secondaryCo].name}{' '}
+                  {locale === 'en-US'
+                    ? `2 ${localizeCoInfo(activePlayer.secondaryCo, locale).name}`
+                    : `副 ${CO_DEFS[activePlayer.secondaryCo].name}`}{' '}
                   {powerAvail.secondaryEnergy.toFixed(1)}/{formatStars(powerAvail.secScopRequired)}★
                 </span>
               )}
@@ -1439,16 +1500,26 @@ export function MatchHud(props: MatchHudProps) {
                 data-testid="co-d2d-status"
               >
                 {getActiveD2dCo(state, activePlayer.index)
-                  ? 'D2D 生效'
+                  ? locale === 'en-US'
+                    ? 'D2D Live'
+                    : 'D2D 生效'
                   : state.day < 3 && activePlayer.freeSortiesUsed === 0
-                    ? 'D3 HQ出击'
+                    ? locale === 'en-US'
+                      ? 'D3 HQ Sortie'
+                      : 'D3 HQ出击'
                     : !powerAvail.vehicleAlive
-                      ? '需HQ出击座驾'
-                      : '待命'}
+                      ? locale === 'en-US'
+                        ? 'Sortie at HQ'
+                        : '需HQ出击座驾'
+                      : locale === 'en-US'
+                        ? 'Standby'
+                        : '待命'}
               </span>
             </div>
             <div class="info-terrain-line">
-              <span class="info-title">{inspectTerrainDef.name}</span>
+              <span class="info-title">
+                {localizeTerrainName(inspectTerrainDef.id, locale)}
+              </span>
               {renderDefenseStamps(inspectTerrainDef.stars)}
               {inspectTile && inspectTerrainDef.capturable && inspectTile.captureProgress > 0 && (
                 <span class="info-extra info-capture-strip" data-testid="info-capture-bar">
@@ -1471,18 +1542,22 @@ export function MatchHud(props: MatchHudProps) {
               <div class="info-unit-line">
                 <span class={`info-unit-name faction-ink-${state.players[inspectUnit.owner]?.faction ?? 'crimson'}`}>
                   {inspectUnit.isCoVehicle
-                    ? `${CO_DEFS[inspectUnit.isCoVehicle].vehicleName}★`
-                    : inspectUnitDef.name}
+                    ? `${locale === 'en-US' ? localizeCoInfo(inspectUnit.isCoVehicle, locale).name : CO_DEFS[inspectUnit.isCoVehicle].vehicleName}★`
+                    : localizeUnitName(inspectUnitDef.id, locale)}
                 </span>
                 {inspectUnit.isCoVehicle ? (
                   <span class="elite-unit-chip is-co" data-testid="info-elite-chip">
                     {state.players[inspectUnit.owner]?.primaryCo === inspectUnit.isCoVehicle
-                      ? '王牌主将'
-                      : '王牌副将'}
+                      ? locale === 'en-US'
+                        ? 'Lead Ace'
+                        : '王牌主将'
+                      : locale === 'en-US'
+                        ? 'Tag Ace'
+                        : '王牌副将'}
                   </span>
                 ) : inspectUnit.type === 'LEV' ? (
                   <span class="elite-unit-chip is-apex" data-testid="info-elite-chip">
-                    重装精英
+                    {locale === 'en-US' ? 'Apex Armor' : '重装精英'}
                   </span>
                 ) : null}
                 <span
@@ -1494,7 +1569,13 @@ export function MatchHud(props: MatchHudProps) {
                       : '步兵/远程/空军：不阻拦敌方穿行'
                   }
                 >
-                  {unitExertsZoc(inspectUnit) ? '控制区 ZOC' : '无控制区'}
+                  {unitExertsZoc(inspectUnit)
+                    ? locale === 'en-US'
+                      ? 'ZOC'
+                      : '控制区 ZOC'
+                    : locale === 'en-US'
+                      ? 'No ZOC'
+                      : '无控制区'}
                 </span>
                 {isEffectiveFogActive(state) &&
                   inspectUnit.owner === state.activePlayer &&
@@ -1502,13 +1583,20 @@ export function MatchHud(props: MatchHudProps) {
                   TERRAIN_DEFS[inspectTile.terrain].forestConcealment &&
                   inspectUnitDef.moveType !== 'AIR' && (
                     <span class="concealed-stamp" data-testid="concealed-badge">
-                      隐蔽
+                      {locale === 'en-US' ? 'Hidden' : '隐蔽'}
                     </span>
                   )}
                 <span>HP {visualHp(inspectUnit.hp)}/10</span>
-                <span>油 {inspectUnit.fuel}/{inspectUnitDef.maxFuel}</span>
-                <span>弹 {inspectUnit.ammo === null ? '∞' : `${inspectUnit.ammo}/${inspectUnitDef.maxAmmo}`}</span>
-                {inspectUnit.cargoIds.length > 0 && <span class="info-cargo">已载 1</span>}
+                <span>
+                  {locale === 'en-US' ? 'F' : '油'} {inspectUnit.fuel}/{inspectUnitDef.maxFuel}
+                </span>
+                <span>
+                  {locale === 'en-US' ? 'A' : '弹'}{' '}
+                  {inspectUnit.ammo === null ? '∞' : `${inspectUnit.ammo}/${inspectUnitDef.maxAmmo}`}
+                </span>
+                {inspectUnit.cargoIds.length > 0 && (
+                  <span class="info-cargo">{locale === 'en-US' ? 'Cargo 1' : '已载 1'}</span>
+                )}
               </div>
             ) : inspectBossPart && state.boss ? (
               <div class="info-unit-line" data-testid="info-boss-line">
@@ -1559,7 +1647,7 @@ export function MatchHud(props: MatchHudProps) {
               title="行动前切换主副指挥官（每回合 1 次）"
               onClick={props.onSwapCoClick}
             >
-              换席
+              {locale === 'en-US' ? 'Swap' : '换席'}
             </button>
           )}
         </div>
@@ -1943,7 +2031,7 @@ export function MatchHud(props: MatchHudProps) {
                 data-testid="launcher-tab-skirmish"
                 onClick={() => props.onSetLauncherTab('skirmish')}
               >
-                遭遇战
+                {t('launcher.tabSkirmish', undefined, locale)}
               </button>
               <button
                 type="button"
@@ -1951,7 +2039,7 @@ export function MatchHud(props: MatchHudProps) {
                 data-testid="launcher-tab-campaign"
                 onClick={() => props.onSetLauncherTab('campaign')}
               >
-                战役关卡
+                {locale === 'en-US' ? t('launcher.tabCampaign', undefined, locale) : '战役关卡'}
               </button>
             </div>
             {props.launcherTab === 'skirmish' ? (
@@ -1965,12 +2053,12 @@ export function MatchHud(props: MatchHudProps) {
                     <div class="launcher-co-summary">
                       {(
                         [
-                          { slot: 'primary', idx: 0, label: '主将' },
-                          { slot: 'secondary', idx: 1, label: '副将' }
+                          { slot: 'primary', idx: 0, label: t('launcher.primaryCo', undefined, locale) },
+                          { slot: 'secondary', idx: 1, label: t('launcher.secondaryCo', undefined, locale) }
                         ] as const
                       ).map(({ slot, idx, label }) => {
                         const slotCoId = props.selectedCos[idx];
-                        const slotCo = CO_DEFS[slotCoId];
+                        const slotCo = localizeCoInfo(slotCoId, locale);
                         return (
                           <div key={slot} class="launcher-slot-cell">
                             <button
@@ -2057,9 +2145,11 @@ export function MatchHud(props: MatchHudProps) {
                                 />
                               </span>
                             )}
-                            <span>{co.name}</span>
+                            <span>{localizeCoInfo(coId, locale).name}</span>
                             {(isPri || isSec) && (
-                              <span class="co-role-badge">{isPri ? '主' : '副'}</span>
+                              <span class="co-role-badge">
+                                {isPri ? (locale === 'en-US' ? '1' : '主') : locale === 'en-US' ? '2' : '副'}
+                              </span>
                             )}
                           </button>
                         );
@@ -2075,7 +2165,7 @@ export function MatchHud(props: MatchHudProps) {
                       data-testid="launcher-mode-ai"
                       onClick={() => props.onSetOpponentMode('ai')}
                     >
-                      人机对战
+                      {locale === 'en-US' ? 'vs AI' : '人机对战'}
                     </button>
                     <button
                       type="button"
@@ -2083,7 +2173,7 @@ export function MatchHud(props: MatchHudProps) {
                       data-testid="launcher-mode-hotseat"
                       onClick={() => props.onSetOpponentMode('hotseat')}
                     >
-                      双人热座
+                      {locale === 'en-US' ? 'Hotseat' : '双人热座'}
                     </button>
                     <button
                       type="button"
@@ -2091,7 +2181,9 @@ export function MatchHud(props: MatchHudProps) {
                       data-testid="launcher-tag-toggle"
                       onClick={props.onToggleTagEnabled}
                     >
-                      双重轰鸣：{props.tagEnabled ? '开' : '关'}
+                      {locale === 'en-US'
+                        ? `Tag: ${props.tagEnabled ? 'On' : 'Off'}`
+                        : `双重轰鸣：${props.tagEnabled ? '开' : '关'}`}
                     </button>
                     <button
                       type="button"
@@ -2099,7 +2191,9 @@ export function MatchHud(props: MatchHudProps) {
                       data-testid="launcher-fog-toggle"
                       onClick={props.onToggleFogEnabled}
                     >
-                      战争迷雾：{props.fogEnabled ? '开' : '关'}
+                      {locale === 'en-US'
+                        ? `Fog: ${props.fogEnabled ? 'On' : 'Off'}`
+                        : `战争迷雾：${props.fogEnabled ? '开' : '关'}`}
                     </button>
                   </div>
                   <div class="launcher-list">
@@ -2111,9 +2205,16 @@ export function MatchHud(props: MatchHudProps) {
                         data-testid={`start-${m.id}`}
                         onClick={() => props.onStartMatch(m.id)}
                       >
-                        <span>{m.name}</span>
+                        <span>{localizeMapName(m.id, m.name, locale)}</span>
                         <span class="launcher-tag">
-                          {m.size[0]}×{m.size[1]} · {(m.units?.length ?? 0) > 0 ? '预设兵力' : '部署开局'}
+                          {m.size[0]}×{m.size[1]} ·{' '}
+                          {(m.units?.length ?? 0) > 0
+                            ? locale === 'en-US'
+                              ? 'Pre-deployed'
+                              : '预设兵力'
+                            : locale === 'en-US'
+                              ? 'Fresh Start'
+                              : '部署开局'}
                         </span>
                       </button>
                     ))}
@@ -2260,7 +2361,9 @@ export function MatchHud(props: MatchHudProps) {
                 作战结案章
               </span>
               <h2 class="victory-title">
-                {FACTION_NAMES[state.players[state.winner]?.faction ?? 'crimson']} 获胜！
+                {locale === 'en-US'
+                  ? `${localizeFactionName(state.players[state.winner]?.faction ?? 'crimson', locale)} Wins!`
+                  : `${localizeFactionName(state.players[state.winner]?.faction ?? 'crimson', locale)} 获胜！`}
               </h2>
               <p class="victory-desc">
                 第 {state.day} 天 · {reasonLabel}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { CoId, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
+import { localizeCoInfo, localizeMapName, localizeRegionName, useLocale } from '../i18n';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
 import {
   WORLD_ATLAS_DECOR,
@@ -88,6 +89,7 @@ function getRegionPrimaryColor(region: WorldMapRegionSpec, isActive: boolean): s
 }
 
 export function WorldMapView(props: WorldMapViewProps) {
+  const locale = useLocale();
   const nodeModels = useMemo(
     () => buildWorldMapNodeViewModels(props.campaignProgress, props.forceUnlockAllCos),
     [props.campaignProgress, props.forceUnlockAllCos]
@@ -139,20 +141,25 @@ export function WorldMapView(props: WorldMapViewProps) {
 
   const renderCoChip = (coId: CoId) => {
     const co = CO_DEFS[coId];
+    const coLoc = localizeCoInfo(coId, locale);
     const url = resolveCoPortraitUrl(coId, 'default');
     const displayTitle =
-      coId === 'ariel' && !arielRevealed ? '首席战情秘书' : co.title;
+      coId === 'ariel' && !arielRevealed
+        ? locale === 'en-US'
+          ? 'Chief Field Secretary'
+          : '首席战情秘书'
+        : coLoc.title;
     return (
       <span
         key={coId}
         class={`world-drawer-co faction-border-${co.faction}`}
-        title={`${co.name} · ${displayTitle}`}
+        title={`${coLoc.name} · ${displayTitle}`}
       >
         {url && !brokenImgUrls[url] && (
           <span class="world-drawer-co-frame">
             <img
               src={url}
-              alt={co.name}
+              alt={coLoc.name}
               class="world-drawer-co-img"
               loading="lazy"
               decoding="async"
@@ -160,7 +167,7 @@ export function WorldMapView(props: WorldMapViewProps) {
             />
           </span>
         )}
-        <span class="world-drawer-co-name">{co.name}</span>
+        <span class="world-drawer-co-name">{coLoc.name}</span>
       </span>
     );
   };
@@ -169,10 +176,16 @@ export function WorldMapView(props: WorldMapViewProps) {
     <div class="world-map-view" data-testid="world-map-view">
       <div class="world-map-topbar">
         <div class="world-map-heading">
-          <span class="badge faction-bg-crimson">第一卷</span>
-          <strong>千折大陆战区图 · 煤烟与白羽</strong>
+          <span class="badge faction-bg-crimson">{locale === 'en-US' ? 'Vol. I' : '第一卷'}</span>
+          <strong>
+            {locale === 'en-US'
+              ? 'Foldland Atlas · Soot & White Feather'
+              : '千折大陆战区图 · 煤烟与白羽'}
+          </strong>
           <span class="world-map-progress-pill">
-            已克复 {clearedCount} / {nodeModels.length}
+            {locale === 'en-US'
+              ? `Cleared ${clearedCount} / ${nodeModels.length}`
+              : `已克复 ${clearedCount} / ${nodeModels.length}`}
           </span>
         </div>
         <button
@@ -181,7 +194,7 @@ export function WorldMapView(props: WorldMapViewProps) {
           data-testid="campaign-view-toggle-btn"
           onClick={props.onToggleListView}
         >
-          切换列表
+          {locale === 'en-US' ? 'List View' : '切换列表'}
         </button>
       </div>
 
@@ -362,7 +375,7 @@ export function WorldMapView(props: WorldMapViewProps) {
                       font-weight="800"
                       fill={isActiveRegion ? PAPER_PALETTE.ink : PAPER_PALETTE.inkSoft}
                     >
-                      {region.name}
+                      {localizeRegionName(region.id, region.name, locale)}
                     </text>
                   </g>
                 );
@@ -426,7 +439,7 @@ export function WorldMapView(props: WorldMapViewProps) {
                 <span class="world-act-chip">{selectedVm.node.actLabel}</span>
               )}
               <span class={`badge faction-bg-${selectedRegion.faction}`}>
-                {selectedVm.node.code} · {selectedRegion.name}
+                {selectedVm.node.code} · {localizeRegionName(selectedRegion.id, selectedRegion.name, locale)}
               </span>
               {selectedVm.bestRecord ? (
                 <span
@@ -442,7 +455,11 @@ export function WorldMapView(props: WorldMapViewProps) {
             </div>
 
             <div class="world-drawer-title-row">
-              <strong class="world-drawer-title">{selectedVm.node.title}</strong>
+              <strong class="world-drawer-title">
+                {locale === 'en-US'
+                  ? localizeMapName(selectedVm.node.mapId, selectedVm.node.title, locale)
+                  : selectedVm.node.title}
+              </strong>
               <span class="world-drawer-obj">
                 目标：{selectedVm.objectiveSummary} · {selectedVm.parDays}D
               </span>

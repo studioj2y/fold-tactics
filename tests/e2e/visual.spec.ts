@@ -2142,4 +2142,54 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('m6-i18n-english-switch-and-zero-overflow', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. URL ?lang=en 启动进入英文主菜单，校验按钮英文文案与零溢流
+    await page.goto('/?skip_welcome=1&prologue_idle_ms=0&lang=en');
+    await waitForFrames(page, 2, 60_000);
+    await expect(page.getByTestId('title-campaign-btn')).toContainText('Campaign');
+    await expect(page.getByTestId('title-skirmish-btn')).toContainText('Skirmish');
+    await expect(page.getByTestId('title-lang-btn')).toHaveText('中文');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm6-en-title-1280x720.png') });
+
+    // 2. 打开英文遭遇战选关面板，校验 CO / 地图名与零溢流
+    await page.getByTestId('title-skirmish-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+    await expect(page.getByTestId('launcher-tab-skirmish')).toHaveText('Skirmish');
+    await expect(page.getByTestId('start-rivet_outpost')).toContainText('Rivet Outpost');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+
+    // 3. 进入对局 -> 校验英文 HUD、设置抽屉、克制矩阵零溢流，并在线切回中文再切回英文
+    await page.getByTestId('start-rivet_outpost').click();
+    await waitForFrames(page, 3, 60_000);
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('End Turn');
+    await expect(page.getByTestId('undo-btn')).toContainText('Undo');
+    await expect(page.getByTestId('danger-zone-btn')).toContainText('Threat');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+
+    await page.getByTestId('settings-btn').dispatchEvent('click');
+    await expect(page.getByTestId('settings-drawer')).toBeVisible();
+    await expect(page.getByTestId('lang-en-btn')).toHaveClass(/is-active/);
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm6-en-match-hud-1280x720.png') });
+
+    // 切换中文后即时重绘，再切回英文
+    await page.getByTestId('lang-zh-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('结束回合');
+    await page.getByTestId('lang-en-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('End Turn');
+
+    // 打开英文克制折页校验零溢流
+    await page.getByTestId('codex-btn').dispatchEvent('click');
+    await expect(page.getByTestId('tactical-codex-modal')).toBeVisible();
+    await expect(page.getByTestId('codex-unit-summary')).toContainText('Light Tank');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+
+    expect(errors).toEqual([]);
+  });
 });
