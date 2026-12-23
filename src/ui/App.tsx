@@ -11,6 +11,7 @@ import {
   applyCommand,
   canActivatePowerNow,
   computeBuildingVisionCoords,
+  computeEnemyDangerZone,
   computeEnemyZocKeys,
   computeNewlyRevealedFogCoords,
   computeUnitVisionCoords,
@@ -18,6 +19,7 @@ import {
   coordKey,
   createInitialStateFromMap,
   doesUnitIgnoreZoc,
+  evaluateCommandForUndo,
   evaluateMatchScore,
   findOwnedHqPos,
   getBoardAuraHexes,
@@ -29,8 +31,11 @@ import {
   hexDistance,
   isEffectiveFogActive,
   maskStateForViewer,
+  popUndoEntry,
+  pushUndoEntry,
   sameCoord,
-  unitExertsZoc
+  unitExertsZoc,
+  type UndoEntry
 } from '../core';
 import type {
   BattleRadioQuip,
@@ -65,6 +70,17 @@ import {
   recordMissionVictory,
   type CampaignProgressMap
 } from './campaignProgress';
+import {
+  clearMatchSession,
+  loadMatchSession,
+  saveMatchSession,
+  type SavedMatchSession
+} from './matchSessionSave';
+import {
+  loadUserPreferences,
+  saveUserPreferences,
+  type QualityPreset
+} from './userPreferences';
 import { TERRAIN_DEFS } from '../data/terrain';
 import { UNIT_DEFS } from '../data/units';
 import { attachInputListeners } from '../input';
@@ -117,6 +133,7 @@ const loadArchiveModal = () => import('./ArchiveModal').then((m) => m.ArchiveMod
 const loadStoryTheaterModal = () => import('./StoryTheaterModal').then((m) => m.StoryTheaterModal);
 const loadPrologueBookModal = () => import('./PrologueBookModal').then((m) => m.PrologueBookModal);
 const loadInterludeModal = () => import('./InterludeModal').then((m) => m.InterludeModal);
+const loadTacticalCodexModal = () => import('./TacticalCodexModal').then((m) => m.TacticalCodexModal);
 
 declare global {
   interface Window {
@@ -448,7 +465,8 @@ function computeOverlay(
   vision: { readonly fogActive: boolean; readonly visibleTileKeys: ReadonlySet<string> },
   hideAllForHandoff: boolean,
   precomputedFogCoords?: readonly Coord[],
-  precomputedAuraHexes?: ReadonlyArray<{ readonly coord: Coord; readonly colorHex: string }>
+  precomputedAuraHexes?: ReadonlyArray<{ readonly coord: Coord; readonly colorHex: string }>,
+  dangerCoords: readonly Coord[] = []
 ): MatchRenderOverlay {
   let reachableCoords: readonly Coord[] = [];
   let attackableCoords: readonly Coord[] = [];
@@ -580,6 +598,7 @@ function computeOverlay(
     visionRingCoords,
     visionPreviewFogCoords,
     telegraphCoords,
+    dangerCoords: hideAllForHandoff ? [] : dangerCoords,
     cursorCoord: hoveredCoord ?? cursorCoord,
     pendingUnitOverride
   };
@@ -650,9 +669,18 @@ export function App() {
   const [autoEndTurn, setAutoEndTurn] = useState(true);
   const [autoFocusEnabled, setAutoFocusEnabled] = useState(true);
   const [autoFocusLatched, setAutoFocusLatched] = useState(false);
+  const initialPrefs = useMemo(() => loadUserPreferences(), []);
+  const [savedSession, setSavedSession] = useState<SavedMatchSession | null>(() => loadMatchSession());
+  const [undoStack, setUndoStack] = useState<readonly UndoEntry[]>([]);
+  const [dangerZoneActive, setDangerZoneActive] = useState(false);
+  const [codexOpen, setCodexOpen] = useState(false);
+  const [webglContextLost, setWebglContextLost] = useState(false);
   const [opponentMode, setOpponentMode] = useState<OpponentMode>(readInitialOpponentMode);
   const [aiSpeed, setAiSpeed] = useState<1 | 2.5>(1);
-  const [audioMuted, setAudioMuted] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(initialPrefs.audioMuted);
+  const [bgmVolume, setBgmVolume] = useState(initialPrefs.bgmVolume);
+  const [sfxVolume, setSfxVolume] = useState(initialPrefs.sfxVolume);
+  const [qualityPreset, setQualityPreset] = useState<QualityPreset>(initialPrefs.qualityPreset);
   const [turnBanner, setTurnBanner] = useState<TurnBannerPayload | null>(null);
   const [combatPopups, setCombatPopups] = useState<CombatFloatPopup[]>([]);
   const [actedThisTurn, setActedThisTurn] = useState(false);
@@ -660,7 +688,7 @@ export function App() {
 
   const [yawDeg, setYawDeg] = useState(0);
   const [pitchDeg, setPitchDeg] = useState<CameraPitch>(46);
-  const [macroPostEnabled, setMacroPostEnabled] = useState(true);
+  const [macroPostEnabled, setMacroPostEnabled] = useState(initialPrefs.qualityPreset !== 'eco');
   const [zoom, setZoom] = useState<IntegerZoom>(() => {
     const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
     return logical.width < 960 || logical.height < 500 ? 1 : 2;
@@ -850,6 +878,20 @@ export function App() {
     [viewState, uiState, scheme]
   );
 
+  const dangerZone = useMemo(() => {
+    if (!dangerZoneActive || viewMode !== 'match' || hotseatHandoffOpen || titleOpen || launcherOpen) {
+      return { allCoords: [] as readonly Coord[], keySet: new Set<string>(), unitCount: 0 };
+    }
+    const viewer = opponentMode === 'hotseat' ? matchState.activePlayer : 0;
+    const hoveredEnemy =
+      hoveredCoord && uiState.mode === 'idle' ? getUnitAt(viewState, hoveredCoord) : null;
+    const focusEnemyId =
+      hoveredEnemy && hoveredEnemy.owner !== viewer && !hoveredEnemy.loadedInId
+        ? hoveredEnemy.id
+        : null;
+    return computeEnemyDangerZone(viewState, viewer, focusEnemyId);
+  }, [dangerZoneActive, viewMode, hotseatHandoffOpen, titleOpen, launcherOpen, opponentMode, matchState.activePlayer, hoveredCoord, uiState.mode, viewState]);
+
   const latestRef = useRef({
     viewMode,
     matchState,
@@ -864,6 +906,12 @@ export function App() {
     launcherOpen,
     storyModalOpen,
     drawerOpen,
+    codexOpen,
+    activeInterludeOpen: activeInterlude !== null,
+    archiveOpen,
+    prologueOpen,
+    undoStack,
+    opponentMode,
     hoveredCoord,
     autoFocusEnabled,
     autoFocusLatched,
@@ -890,6 +938,12 @@ export function App() {
     launcherOpen,
     storyModalOpen,
     drawerOpen,
+    codexOpen,
+    activeInterludeOpen: activeInterlude !== null,
+    archiveOpen,
+    prologueOpen,
+    undoStack,
+    opponentMode,
     hoveredCoord,
     autoFocusEnabled,
     autoFocusLatched,
@@ -1414,6 +1468,19 @@ export function App() {
       }
       lastActionAnimUntilRef.current =
         performance.now() + moveMs + (commandToDispatch.type === 'Attack' ? 420 : 120);
+      const viewerForUndo = cur.opponentMode === 'hotseat' ? cur.matchState.activePlayer : 0;
+      const undoEval = evaluateCommandForUndo(
+        cur.matchState,
+        nextState,
+        commandToDispatch,
+        nextEvents,
+        viewerForUndo
+      );
+      if (undoEval.action === 'push' && undoEval.entry) {
+        setUndoStack((prev) => pushUndoEntry(prev, undoEval.entry!));
+      } else if (undoEval.action === 'clear') {
+        setUndoStack([]);
+      }
       setMatchState(nextState);
       if (commandToDispatch.type !== 'SwapCo') {
         setActedThisTurn(commandToDispatch.type !== 'EndTurn');
@@ -1505,8 +1572,11 @@ export function App() {
     const initialMode = readInitialViewMode();
     const bank = new SoundBank();
     soundBankRef.current = bank;
+    bank.setVolume(sfxVolume);
+    bank.setMuted(audioMuted);
     const bgm = new BgmController();
     bgmRef.current = bgm;
+    bgm.setVolumeScale(bgmVolume);
     bgm.setMuted(audioMuted);
     bgm.setTrack(
       resolveActiveBgmTrack({
@@ -1551,6 +1621,10 @@ export function App() {
       }
     );
     rendererRef.current = renderer;
+    renderer.setContextStatusListener((lost) => setWebglContextLost(lost));
+    if (qualityPreset !== 'high') {
+      renderer.setQualityPreset(qualityPreset);
+    }
     window.__IRONSTACK_PROJECT__ = (gx, gy, yLayers) => renderer.projectGridToScreen(gx, gy, yLayers);
     if (initialMode === 'match' && latestRef.current.titleOpen) {
       frameTitleStage(renderer, latestRef.current.welcomeOpen);
@@ -1602,6 +1676,69 @@ export function App() {
         renderer.resetCamera();
       },
       onCycleNextReady: () => cycleNextReadyTarget(),
+      onUndo: () => {
+        const cur = latestRef.current;
+        if (
+          cur.viewMode !== 'match' ||
+          cur.titleOpen ||
+          cur.launcherOpen ||
+          cur.storyModalOpen ||
+          cur.hotseatHandoffOpen ||
+          cur.codexOpen ||
+          cur.activeInterludeOpen ||
+          cur.archiveOpen ||
+          cur.prologueOpen ||
+          cur.isTurnBannerPaused ||
+          cur.isAiTurn ||
+          cur.undoStack.length === 0
+        ) {
+          return;
+        }
+        const popped = popUndoEntry(cur.undoStack);
+        if (!popped.entry) return;
+        setUndoStack(popped.rest);
+        setMatchState(popped.entry.state);
+        setUiState(initialUiSelectionState());
+        setEndTurnConfirm(false);
+        setHoveredCoord(null);
+        soundBankRef.current?.play('ui_cancel');
+      },
+      onToggleDangerZone: () => {
+        const cur = latestRef.current;
+        if (
+          cur.viewMode !== 'match' ||
+          cur.titleOpen ||
+          cur.launcherOpen ||
+          cur.storyModalOpen ||
+          cur.hotseatHandoffOpen ||
+          cur.codexOpen ||
+          cur.activeInterludeOpen ||
+          cur.archiveOpen ||
+          cur.prologueOpen
+        ) {
+          return;
+        }
+        soundBankRef.current?.play('ui_tap');
+        setDangerZoneActive((v) => !v);
+      },
+      onToggleCodex: () => {
+        const cur = latestRef.current;
+        if (
+          cur.viewMode !== 'match' ||
+          cur.titleOpen ||
+          cur.launcherOpen ||
+          cur.storyModalOpen ||
+          cur.hotseatHandoffOpen ||
+          cur.activeInterludeOpen ||
+          cur.archiveOpen ||
+          cur.prologueOpen
+        ) {
+          return;
+        }
+        soundBankRef.current?.play('paper_flap');
+        setDrawerOpen(false);
+        setCodexOpen((v) => !v);
+      },
       onPointerMoveNorm: (nx, ny) => renderer.setPointerParallax(nx, ny),
       onPan: (dx, dy) => {
         if (latestRef.current.isTurnBannerPaused) {
@@ -1715,6 +1852,10 @@ export function App() {
         dispatchInteraction({ type: 'TileClick', coord, pointerType });
       },
       onCancel: () => {
+        if (latestRef.current.codexOpen) {
+          setCodexOpen(false);
+          return;
+        }
         setEndTurnConfirm(false);
         setDrawerOpen(false);
         dispatchInteraction({ type: 'Cancel' });
@@ -1759,10 +1900,42 @@ export function App() {
       vision,
       hotseatHandoffOpen,
       fogCoords,
-      auraHexes
+      auraHexes,
+      dangerZone.allCoords
     );
     renderer.setMatchState(viewState, overlay);
-  }, [viewMode, titleOpen, launcherOpen, hasStartedMatch, viewState, vision, hotseatHandoffOpen, uiState, hoveredCoord, cursorCoord, fogCoords, auraHexes]);
+  }, [viewMode, titleOpen, launcherOpen, hasStartedMatch, viewState, vision, hotseatHandoffOpen, uiState, hoveredCoord, cursorCoord, fogCoords, auraHexes, dangerZone]);
+
+  useEffect(() => {
+    saveUserPreferences({ bgmVolume, sfxVolume, audioMuted, qualityPreset });
+  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset]);
+
+  useEffect(() => {
+    if (viewMode !== 'match' || !hasStartedMatch || titleOpen) {
+      return;
+    }
+    if (matchState.winner !== null) {
+      clearMatchSession();
+      setSavedSession(null);
+      return;
+    }
+    if (isAiTurn) {
+      return;
+    }
+    const spec = BUILTIN_MAPS.find((m) => m.id === matchState.mapId);
+    const saved = saveMatchSession({
+      mapId: matchState.mapId,
+      mapName: spec?.name ?? matchState.mapId,
+      missionCode: matchState.campaign?.code ?? spec?.campaign?.code,
+      mode: matchState.mode,
+      opponentMode,
+      selectedCos,
+      state: matchState
+    });
+    if (saved) {
+      setSavedSession(saved);
+    }
+  }, [viewMode, hasStartedMatch, titleOpen, isAiTurn, matchState, opponentMode, selectedCos]);
 
   useEffect(() => {
     const sig = `${matchState.day}:${matchState.activePlayer}`;
@@ -2645,6 +2818,9 @@ export function App() {
     setStoryLineIndex(0);
     setMapId(targetMapId);
     setMatchState(fresh);
+    setUndoStack([]);
+    setDangerZoneActive(false);
+    setCodexOpen(false);
     dismissCutIn();
     dismissTurnBanner();
     setUiState(initialUiSelectionState());
@@ -2693,6 +2869,85 @@ export function App() {
     }
   };
 
+  const resumeSavedMatch = (): void => {
+    const latestSaved = loadMatchSession() ?? savedSession;
+    if (!latestSaved) return;
+    setCombatPopups([]);
+    setUndoStack([]);
+    setDangerZoneActive(false);
+    setCodexOpen(false);
+    setOpponentMode(latestSaved.opponentMode);
+    setSelectedCos(latestSaved.selectedCos);
+    setLauncherTab(latestSaved.mode === 'campaign' ? 'campaign' : 'skirmish');
+    hotseatTurnSigRef.current = `${latestSaved.state.day}:${latestSaved.state.activePlayer}`;
+    outroShownForMatchRef.current = false;
+    setJustUnlockedAriel(false);
+    setJustUnlockedVillains(false);
+    setHotseatHandoffOpen(false);
+    setAmbushToastText(null);
+    dismissRadioToast();
+    setActiveHint(null);
+    setHintDismissed(true);
+    setStoryReplayQueue(null);
+    setStoryStage(null);
+    setStoryLineIndex(0);
+    setMapId(latestSaved.mapId);
+    setMatchState(latestSaved.state);
+    dismissCutIn();
+    dismissTurnBanner();
+    setUiState(initialUiSelectionState());
+    setHoveredCoord(null);
+    setCursorCoord(null);
+    setEndTurnConfirm(false);
+    setActedThisTurn(false);
+    setAutoEndingSoon(false);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    prevTurnSigRef.current = `${latestSaved.state.day}:${latestSaved.state.activePlayer}`;
+    readyCycleIndexRef.current = 0;
+    soundBankRef.current?.play('ui_stamp');
+    setDrawerOpen(false);
+    setHasStartedMatch(true);
+    setShowcaseOrigin('match');
+    setWelcomeOpen(false);
+    setTitleOpen(false);
+    setLauncherOpen(false);
+    setViewMode('match');
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.setViewMode('match');
+      if (
+        (latestSaved.state.boss !== null || latestSaved.state.width >= 22) &&
+        !new URLSearchParams(window.location.search).has('zoom')
+      ) {
+        renderer.setZoom(1);
+      }
+      setZoom(renderer.getZoom());
+      renderer.resetMatchOrientations();
+      const viewer = latestSaved.opponentMode === 'hotseat' ? latestSaved.state.activePlayer : 0;
+      const resumedVision = computeVisionState(latestSaved.state, viewer);
+      const resumedView = maskStateForViewer(latestSaved.state, viewer);
+      renderer.setMatchState(
+        resumedView,
+        computeOverlay(resumedView, initialUiSelectionState(), null, null, resumedVision, false)
+      );
+      renderer.resetCamera();
+    }
+    focusNextPlayerTarget(latestSaved.state, null, true);
+  };
+
+  const handleUndoMove = (): void => {
+    if (isAiTurn || isTurnBannerPaused || undoStack.length === 0) return;
+    const popped = popUndoEntry(undoStack);
+    if (!popped.entry) return;
+    setUndoStack(popped.rest);
+    setMatchState(popped.entry.state);
+    setUiState(initialUiSelectionState());
+    setEndTurnConfirm(false);
+    setHoveredCoord(null);
+    soundBankRef.current?.play('ui_cancel');
+  };
+
   const handleEndTurnClick = (): void => {
     if (matchState.winner !== null || isAiTurn) return;
     const hasActionsLeft = hasRemainingPlayerActions(matchState);
@@ -2701,6 +2956,7 @@ export function App() {
       return;
     }
     dismissTurnBanner();
+    setUndoStack([]);
     setEndTurnConfirm(false);
     setAutoEndingSoon(false);
     setActedThisTurn(false);
@@ -2829,6 +3085,9 @@ export function App() {
   const LazyInterludeModal = useLazyModule(activeInterlude !== null, loadInterludeModal, () =>
     closeInterlude('skip')
   );
+  const LazyTacticalCodexModal = useLazyModule(codexOpen, loadTacticalCodexModal, () =>
+    setCodexOpen(false)
+  );
 
   useEffect(() => {
     const t1 = window.setTimeout(() => {
@@ -2852,8 +3111,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    rendererRef.current?.setRenderPaused(Boolean(prologueOpen || archiveOpen || activeInterlude !== null));
-  }, [prologueOpen, archiveOpen, activeInterlude]);
+    rendererRef.current?.setRenderPaused(
+      Boolean(prologueOpen || archiveOpen || activeInterlude !== null || codexOpen)
+    );
+  }, [prologueOpen, archiveOpen, activeInterlude, codexOpen]);
 
   const replayCampaignStory = (targetMapId: string, hasClearedOutro: boolean): void => {
     const spec = getBuiltinMap(targetMapId);
@@ -2947,6 +3208,34 @@ export function App() {
       bgmRef.current?.setMuted(next);
       return next;
     });
+  };
+
+  const handleBgmVolumeChange = (nextVol: number): void => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setBgmVolume(clamped);
+    bgmRef.current?.setVolumeScale(clamped);
+    if (audioMuted && clamped > 0) {
+      setAudioMuted(false);
+      bgmRef.current?.setMuted(false);
+      soundBankRef.current?.setMuted(false);
+    }
+  };
+
+  const handleSfxVolumeChange = (nextVol: number): void => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setSfxVolume(clamped);
+    soundBankRef.current?.setVolume(clamped);
+    if (audioMuted && clamped > 0) {
+      setAudioMuted(false);
+      bgmRef.current?.setMuted(false);
+      soundBankRef.current?.setMuted(false);
+    }
+  };
+
+  const handleQualityPresetChange = (preset: QualityPreset): void => {
+    setQualityPreset(preset);
+    setMacroPostEnabled(preset !== 'eco');
+    rendererRef.current?.setQualityPreset(preset);
   };
 
   return (
@@ -3048,8 +3337,10 @@ export function App() {
           welcomeOpen={welcomeOpen}
           completedCampaignCount={Object.keys(campaignProgress).length}
           totalCampaignCount={CAMPAIGN_MAPS.length}
+          savedSession={savedSession}
           audioMuted={audioMuted}
           onEnterFromWelcome={enterMenuFromWelcome}
+          onResumeSavedSession={resumeSavedMatch}
           onOpenCampaign={() => openLauncherFromTitle('campaign')}
           onOpenSkirmish={() => openLauncherFromTitle('skirmish')}
           onOpenDiorama={() => openShowcaseFromTitle('diorama')}
@@ -3079,6 +3370,28 @@ export function App() {
           isAiTurn={isAiTurn}
           aiSpeed={aiSpeed}
           audioMuted={audioMuted}
+          bgmVolume={bgmVolume}
+          sfxVolume={sfxVolume}
+          qualityPreset={qualityPreset}
+          undoCount={undoStack.length}
+          undoLabel={undoStack.length > 0 ? undoStack[undoStack.length - 1]!.label : null}
+          dangerZoneActive={dangerZoneActive}
+          dangerZoneCount={dangerZone.unitCount}
+          webglContextLost={webglContextLost}
+          onUndo={handleUndoMove}
+          onToggleDangerZone={() => {
+            soundBankRef.current?.play('ui_tap');
+            setDangerZoneActive((v) => !v);
+          }}
+          onOpenCodex={() => {
+            soundBankRef.current?.play('paper_flap');
+            setDrawerOpen(false);
+            setCodexOpen(true);
+          }}
+          onBgmVolumeChange={handleBgmVolumeChange}
+          onSfxVolumeChange={handleSfxVolumeChange}
+          onQualityPresetChange={handleQualityPresetChange}
+          onReloadAfterContextLoss={() => window.location.reload()}
           turnBanner={turnBanner}
           turnBannerPaused={isTurnBannerPaused}
           onDismissTurnBanner={dismissTurnBanner}
@@ -3243,6 +3556,10 @@ export function App() {
           onFinish={() => closeInterlude('finish')}
           onSkip={() => closeInterlude('skip')}
         />
+      )}
+
+      {codexOpen && LazyTacticalCodexModal && (
+        <LazyTacticalCodexModal onClose={() => setCodexOpen(false)} />
       )}
 
       {archiveOpen && LazyArchiveModal && (

@@ -293,6 +293,7 @@ export class SoundBank {
   private flapCounter = 0;
   private lastFlapTime = -1;
   private muted = false;
+  private volume = 0.80;
   private disposed = false;
 
   constructor(private readonly factory: AudioContextFactory = defaultAudioContextFactory) {}
@@ -301,11 +302,31 @@ export class SoundBank {
     return this.muted;
   }
 
+  public getVolume(): number {
+    return this.volume;
+  }
+
+  private getMasterGainValue(): number {
+    return this.muted ? 0 : Math.max(0, Math.min(1, this.volume)) * 0.35;
+  }
+
+  public setVolume(volume: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.8));
+    this.volume = clamped;
+    if (this.ctx && this.masterGain) {
+      try {
+        this.masterGain.gain.setValueAtTime(this.getMasterGainValue(), this.ctx.currentTime);
+      } catch {
+        // 忽略无音频后端时的参数写入异常
+      }
+    }
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.ctx && this.masterGain) {
       try {
-        this.masterGain.gain.setValueAtTime(muted ? 0 : 0.28, this.ctx.currentTime);
+        this.masterGain.gain.setValueAtTime(this.getMasterGainValue(), this.ctx.currentTime);
       } catch {
         // 忽略无音频后端时的参数写入异常
       }
@@ -377,7 +398,7 @@ export class SoundBank {
     }
     try {
       const master = created.createGain();
-      master.gain.setValueAtTime(this.muted ? 0 : 0.28, created.currentTime);
+      master.gain.setValueAtTime(this.getMasterGainValue(), created.currentTime);
       master.connect(created.destination);
       this.ctx = created;
       this.masterGain = master;

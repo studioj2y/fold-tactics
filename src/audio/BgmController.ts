@@ -94,6 +94,7 @@ export class BgmController {
 
   private unlocked = false;
   private muted = false;
+  private volumeScale = 1.0;
   private disposed = false;
   private currentTrack: BgmTrackId | null = null;
   private timerId: ReturnType<typeof setInterval> | null = null;
@@ -111,6 +112,36 @@ export class BgmController {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public getVolumeScale(): number {
+    return this.volumeScale;
+  }
+
+  public setVolumeScale(scale: number): void {
+    const clamped = clamp01(Number.isFinite(scale) ? scale : 1);
+    if (this.disposed || Math.abs(this.volumeScale - clamped) < 0.001) {
+      return;
+    }
+    this.volumeScale = clamped;
+    const effective = this.getEffectiveMaxVolume();
+    for (const [id, slot] of this.slots) {
+      if (id === this.currentTrack && !this.muted && this.unlocked) {
+        slot.targetVol = effective;
+        if (slot.elapsedMs >= slot.durationMs) {
+          slot.currentVol = effective;
+          try {
+            slot.el.volume = effective;
+          } catch {
+            // 忽略只读 volume 环境异常
+          }
+        }
+      }
+    }
+  }
+
+  private getEffectiveMaxVolume(): number {
+    return clamp01(this.maxVolume * this.volumeScale);
   }
 
   public isUnlocked(): boolean {
@@ -145,9 +176,9 @@ export class BgmController {
     if (track === this.currentTrack) {
       if (track !== null && this.unlocked && !this.muted) {
         const slot = this.ensureSlot(track);
-        if (slot && (slot.el.paused || slot.targetVol !== this.maxVolume)) {
+        if (slot && (slot.el.paused || slot.targetVol !== this.getEffectiveMaxVolume())) {
           slot.el.muted = false;
-          this.beginFade(slot, this.maxVolume, false);
+          this.beginFade(slot, this.getEffectiveMaxVolume(), false);
           this.safePlay(slot);
           this.ensureTimerState();
         }
@@ -163,7 +194,7 @@ export class BgmController {
     for (const [id, slot] of this.slots) {
       if (id === track && this.unlocked && !this.muted) {
         slot.el.muted = false;
-        this.beginFade(slot, this.maxVolume, false);
+        this.beginFade(slot, this.getEffectiveMaxVolume(), false);
         if (slot.el.paused) {
           this.safePlay(slot);
         }
@@ -196,7 +227,7 @@ export class BgmController {
     if (this.unlocked && this.currentTrack !== null) {
       const active = this.ensureSlot(this.currentTrack);
       if (active) {
-        this.beginFade(active, this.maxVolume, false);
+        this.beginFade(active, this.getEffectiveMaxVolume(), false);
         this.safePlay(active);
         this.ensureTimerState();
       }

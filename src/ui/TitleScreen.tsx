@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { SavedMatchSession } from './matchSessionSave';
 import { StampIcon } from './StampIcons';
 import { WelcomeEmblem } from './WelcomeEmblem';
 
@@ -6,8 +7,10 @@ export interface TitleScreenProps {
   readonly welcomeOpen: boolean;
   readonly completedCampaignCount: number;
   readonly totalCampaignCount: number;
+  readonly savedSession?: SavedMatchSession | null;
   readonly audioMuted: boolean;
   readonly onEnterFromWelcome: () => void;
+  readonly onResumeSavedSession?: () => void;
   readonly onOpenCampaign: () => void;
   readonly onOpenSkirmish: () => void;
   readonly onOpenDiorama: () => void;
@@ -126,9 +129,28 @@ export function TitleScreen(props: TitleScreenProps) {
             <div class="title-rule" />
 
             <nav class="title-nav" aria-label="主菜单">
+              {props.savedSession && props.onResumeSavedSession && (
+                <button
+                  type="button"
+                  class="touch-btn title-btn is-resume"
+                  data-testid="title-resume-btn"
+                  onClick={props.onResumeSavedSession}
+                >
+                  <span class="title-btn-label">
+                    <StampIcon kind="recenter" />
+                    <span>继续战局</span>
+                  </span>
+                  <span class="title-progress-chip">
+                    {props.savedSession.missionCode
+                      ? `${props.savedSession.missionCode} · D${props.savedSession.day}`
+                      : `${props.savedSession.mapName} · D${props.savedSession.day}`}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
-                class="touch-btn title-btn is-primary"
+                class={`touch-btn title-btn ${props.savedSession ? '' : 'is-primary'}`}
                 data-testid="title-campaign-btn"
                 onClick={props.onOpenCampaign}
               >

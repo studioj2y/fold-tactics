@@ -50,6 +50,7 @@ import {
   type IntegerZoom,
   type SceneViewMode
 } from '../render/SceneRenderer';
+import type { QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
 import { CoPortraitSlot } from './CoPortraitSlot';
 import { formatSevenPowerOutcome, PowerCutInBanner, type CutInBannerPayload } from './PowerCutInBanner';
@@ -99,6 +100,21 @@ export interface MatchHudProps {
   readonly isAiTurn: boolean;
   readonly aiSpeed: 1 | 2.5;
   readonly audioMuted: boolean;
+  readonly bgmVolume: number;
+  readonly sfxVolume: number;
+  readonly qualityPreset: QualityPreset;
+  readonly undoCount: number;
+  readonly undoLabel: string | null;
+  readonly dangerZoneActive: boolean;
+  readonly dangerZoneCount: number;
+  readonly webglContextLost: boolean;
+  readonly onUndo: () => void;
+  readonly onToggleDangerZone: () => void;
+  readonly onOpenCodex: () => void;
+  readonly onBgmVolumeChange: (volume: number) => void;
+  readonly onSfxVolumeChange: (volume: number) => void;
+  readonly onQualityPresetChange: (preset: QualityPreset) => void;
+  readonly onReloadAfterContextLoss: () => void;
   readonly turnBanner: TurnBannerPayload | null;
   readonly turnBannerPaused: boolean;
   readonly onDismissTurnBanner: () => void;
@@ -802,6 +818,37 @@ export function MatchHud(props: MatchHudProps) {
           </button>
           <button
             type="button"
+            class={`touch-btn ${props.undoCount === 0 || props.isAiTurn ? 'is-disabled' : ''}`}
+            disabled={props.undoCount === 0 || props.isAiTurn}
+            data-testid="undo-btn"
+            aria-label="撤回上一步安全走位"
+            title={props.undoLabel ? `${props.undoLabel} (Z / Ctrl+Z)` : '撤回走位 (Z / Ctrl+Z)'}
+            onClick={props.onUndo}
+          >
+            撤回{props.undoCount > 0 ? `(${props.undoCount})` : ''}
+          </button>
+          <button
+            type="button"
+            class={`touch-btn ${props.dangerZoneActive ? 'is-active is-danger-active' : ''}`}
+            data-testid="danger-zone-btn"
+            aria-label="切换敌军攻击威胁范围"
+            title="一键高亮可见敌军威胁范围 (T)"
+            onClick={props.onToggleDangerZone}
+          >
+            威胁{props.dangerZoneActive && props.dangerZoneCount > 0 ? `·${props.dangerZoneCount}` : ''}
+          </button>
+          <button
+            type="button"
+            class="touch-btn desktop-only-tab"
+            data-testid="codex-btn"
+            aria-label="打开兵种克制与地形速查表"
+            title="兵种克制与地形速查折页 (H / ?)"
+            onClick={props.onOpenCodex}
+          >
+            克制
+          </button>
+          <button
+            type="button"
             class={`touch-btn ${props.drawerOpen ? 'is-active' : ''}`}
             aria-label="打开手账设置"
             data-testid="settings-btn"
@@ -939,6 +986,64 @@ export function MatchHud(props: MatchHudProps) {
               </div>
             </div>
             <div class="drawer-row">
+              <span class="drawer-label">画质</span>
+              <div class="drawer-seg">
+                {(
+                  [
+                    ['high', '高'],
+                    ['standard', '标准'],
+                    ['eco', '省电']
+                  ] as const
+                ).map(([presetId, label]) => (
+                  <button
+                    key={presetId}
+                    type="button"
+                    class={`touch-btn ${props.qualityPreset === presetId ? 'is-active' : ''}`}
+                    data-testid={`quality-${presetId}-btn`}
+                    onClick={() => props.onQualityPresetChange(presetId)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div class="drawer-row drawer-slider-row">
+              <span class="drawer-label">配乐</span>
+              <div class="drawer-slider-wrap">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(props.bgmVolume * 100)}
+                  aria-label="背景音乐音量"
+                  data-testid="bgm-volume-slider"
+                  onInput={(ev) =>
+                    props.onBgmVolumeChange(Number((ev.currentTarget as HTMLInputElement).value) / 100)
+                  }
+                />
+                <span class="drawer-slider-val">{Math.round(props.bgmVolume * 100)}%</span>
+              </div>
+            </div>
+            <div class="drawer-row drawer-slider-row">
+              <span class="drawer-label">音效</span>
+              <div class="drawer-slider-wrap">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(props.sfxVolume * 100)}
+                  aria-label="纸艺音效音量"
+                  data-testid="sfx-volume-slider"
+                  onInput={(ev) =>
+                    props.onSfxVolumeChange(Number((ev.currentTarget as HTMLInputElement).value) / 100)
+                  }
+                />
+                <span class="drawer-slider-val">{Math.round(props.sfxVolume * 100)}%</span>
+              </div>
+            </div>
+            <div class="drawer-row">
               <span class="drawer-label">视角</span>
               <div class="drawer-seg">
                 <button
@@ -1015,6 +1120,9 @@ export function MatchHud(props: MatchHudProps) {
               <button type="button" class="touch-btn" onClick={props.onOpenLauncher}>
                 选关
               </button>
+              <button type="button" class="touch-btn" onClick={props.onOpenCodex}>
+                克制表
+              </button>
               <button
                 type="button"
                 class="touch-btn"
@@ -1031,6 +1139,23 @@ export function MatchHud(props: MatchHudProps) {
                 返回首页
               </button>
             </div>
+            <div class="drawer-shortcuts" aria-label="快捷键速查">
+              <span><strong>Z</strong> 撤回</span>
+              <span><strong>T</strong> 威胁圈</span>
+              <span><strong>H</strong> 克制表</span>
+              <span><strong>Q/E</strong> 探视</span>
+              <span><strong>R</strong> 归正</span>
+              <span><strong>Tab</strong> 待命</span>
+            </div>
+          </div>
+        )}
+
+        {props.webglContextLost && (
+          <div class="webgl-recovery-banner journal-index-card" data-testid="webgl-context-lost-banner" role="alert">
+            <span>图形渲染上下文已暂停，战局进度已自动保存。</span>
+            <button type="button" class="touch-btn is-active" onClick={props.onReloadAfterContextLoss}>
+              恢复渲染
+            </button>
           </div>
         )}
 
@@ -1141,9 +1266,10 @@ export function MatchHud(props: MatchHudProps) {
                     <div class="tutorial-sticky-avatar-frame">
                       <img
                         src={`/assets/portraits/${speaker}.webp`}
-                        alt=""
+                        alt={CO_DEFS[speaker].name}
                         class="tutorial-sticky-avatar"
-                        decoding="async"
+                        loading="eager"
+                        decoding="sync"
                         data-testid="tutorial-sticky-avatar"
                       />
                     </div>

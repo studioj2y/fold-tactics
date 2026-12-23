@@ -2083,4 +2083,63 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('m5-qol-autosave-undo-danger-codex-settings', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 直接进入遭遇战：校验撤回/威胁/克制按钮、威胁圈开关与无溢流
+    await page.goto('/?map=rivet_outpost&autostart=1&skip_interlude=1');
+    await waitForFrames(page, 4, 60_000);
+    await expect(page.getByTestId('undo-btn')).toBeDisabled();
+    await expect(page.getByTestId('danger-zone-btn')).toBeVisible();
+    await expect(page.getByTestId('codex-btn')).toBeVisible();
+
+    // 开启全局敌军威胁范围
+    await page.getByTestId('danger-zone-btn').dispatchEvent('click');
+    await expect(page.getByTestId('danger-zone-btn')).toHaveClass(/is-danger-active/);
+    await waitForMoreFrames(page, 2, 30_000);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm5-danger-zone-1280x720.png') });
+
+    // 2. 打开兵种克制与地形速查折页，切换两页并截图
+    await page.getByTestId('codex-btn').dispatchEvent('click');
+    await expect(page.getByTestId('tactical-codex-modal')).toBeVisible();
+    await expect(page.getByTestId('codex-unit-summary')).toContainText('LT');
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm5-codex-1280x720.png') });
+    await page.getByTestId('codex-tab-terrain').click();
+    await expect(page.locator('.codex-terrain-table')).toBeVisible();
+    await page.getByTestId('codex-close-btn').click();
+    await expect(page.getByTestId('tactical-codex-modal')).toBeHidden();
+
+    // 3. 设置抽屉：校验独立 BGM/SFX 滑块与画质档位持久化
+    await page.getByTestId('settings-btn').dispatchEvent('click');
+    await expect(page.getByTestId('settings-drawer')).toBeVisible();
+    await expect(page.getByTestId('bgm-volume-slider')).toBeVisible();
+    await expect(page.getByTestId('sfx-volume-slider')).toBeVisible();
+    await page.getByTestId('quality-standard-btn').click();
+    await page.getByTestId('bgm-volume-slider').fill('40');
+    await page.getByTestId('sfx-volume-slider').fill('60');
+    await page.waitForTimeout(150);
+
+    const savedPrefsAndSession = await page.evaluate(() => ({
+      prefs: JSON.parse(window.localStorage.getItem('fold-tactics.prefs.v1') ?? '{}'),
+      session: JSON.parse(window.localStorage.getItem('fold-tactics.match-session.v1') ?? 'null')
+    }));
+    expect(savedPrefsAndSession.prefs.qualityPreset).toBe('standard');
+    expect(savedPrefsAndSession.session).not.toBeNull();
+    expect(savedPrefsAndSession.session.mapId).toBe('rivet_outpost');
+
+    // 4. 刷新回到标题菜单 -> 显示「继续战局」按钮 -> 点击后无损恢复对局
+    await page.goto('/?skip_welcome=1&prologue_idle_ms=0');
+    await waitForFrames(page, 2, 60_000);
+    await expect(page.getByTestId('title-resume-btn')).toBeVisible();
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.getByTestId('title-resume-btn').click();
+    await waitForFrames(page, 2, 60_000);
+    await expect(page.getByTestId('end-turn-btn')).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
 });

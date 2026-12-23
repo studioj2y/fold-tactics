@@ -52,6 +52,7 @@ export interface HexBoardOverlayInput {
   readonly visionRingCoords?: ReadonlyArray<Coord>;
   readonly visionPreviewFogCoords?: ReadonlyArray<Coord>;
   readonly telegraphCoords?: ReadonlyArray<Coord>;
+  readonly dangerCoords?: ReadonlyArray<Coord>;
 }
 
 export interface RiverRippleAnimItem {
@@ -2258,6 +2259,92 @@ export function buildHexTacticalOverlay(opts: {
         overlayGroup.add(penMesh);
       }
     }
+  }
+
+  // M5.3：敌方威胁范围一键高亮层（低饱和朱红半透底片 + 虚线外框，位于可移动/可攻击层之下，不遮挡操作反馈）
+  if (overlay.dangerCoords && overlay.dangerCoords.length > 0) {
+    const dangerHexGeo = buildFlatHexGeometry(0.89 * HEX_RADIUS);
+    const dangerFillMat = new THREE.MeshBasicMaterial({
+      color: PAPER_PALETTE.washiAttack,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const dVerts = getPointyHexVertices2D(0.88 * HEX_RADIUS);
+    const dPos: number[] = [];
+    const dIdx: number[] = [];
+    for (let edge = 0; edge < 6; edge++) {
+      const a = dVerts[edge]!;
+      const b = dVerts[(edge + 1) % 6]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      const nx = -dz / len;
+      const nz = dx / len;
+      for (const [t0, t1] of [
+        [0.08, 0.42],
+        [0.58, 0.92]
+      ] as const) {
+        appendQuadSegmentXZ(
+          dPos,
+          dIdx,
+          a[0] + dx * t0,
+          a[1] + dz * t0,
+          a[0] + dx * t1,
+          a[1] + dz * t1,
+          nx,
+          nz,
+          0.015
+        );
+      }
+    }
+    const dangerBorderGeo = new THREE.BufferGeometry();
+    dangerBorderGeo.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3));
+    dangerBorderGeo.setIndex(dIdx);
+    dangerBorderGeo.computeVertexNormals();
+    const dangerBorderMat = new THREE.MeshBasicMaterial({
+      color: PAPER_PALETTE.stampRed,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
+    bucket.geometries.push(dangerHexGeo, dangerBorderGeo);
+    bucket.materials.push(dangerFillMat, dangerBorderMat);
+
+    const dangerFillInst = new THREE.InstancedMesh(dangerHexGeo, dangerFillMat, overlay.dangerCoords.length);
+    const dangerBorderInst = new THREE.InstancedMesh(dangerBorderGeo, dangerBorderMat, overlay.dangerCoords.length);
+    const dangerDummy = new THREE.Object3D();
+    overlay.dangerCoords.forEach((c, idx) => {
+      const { wx, wz } = hexToWorld(c.x, c.y, cols, rows);
+      const y = getOverlaySurfaceY(c) + 0.0022;
+      dangerDummy.position.set(wx, y, wz);
+      dangerDummy.rotation.set(0, 0, 0);
+      dangerDummy.scale.set(1, 1, 1);
+      dangerDummy.updateMatrix();
+      dangerFillInst.setMatrixAt(idx, dangerDummy.matrix);
+      dangerDummy.position.set(wx, y + 0.0008, wz);
+      dangerDummy.updateMatrix();
+      dangerBorderInst.setMatrixAt(idx, dangerDummy.matrix);
+    });
+    dangerFillInst.instanceMatrix.needsUpdate = true;
+    dangerBorderInst.instanceMatrix.needsUpdate = true;
+    dangerFillInst.frustumCulled = false;
+    dangerBorderInst.frustumCulled = false;
+    dangerFillInst.renderOrder = 16;
+    dangerBorderInst.renderOrder = 17;
+    dangerFillInst.userData.overlayKind = 'danger_zone';
+    dangerBorderInst.userData.overlayKind = 'danger_zone';
+    dangerFillInst.userData.skipGtao = true;
+    dangerBorderInst.userData.skipGtao = true;
+    overlayGroup.add(dangerFillInst, dangerBorderInst);
   }
 
   // 插件 1（A）：移动预览新开迷雾格高亮内框（提示走出这一步后可新增点亮的格子）

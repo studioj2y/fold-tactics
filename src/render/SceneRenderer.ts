@@ -14,6 +14,7 @@ import type {
   UnitTypeId
 } from '../core/types';
 import { hashTile } from './BoardPaperComposer';
+import type { QualityPreset } from '../ui/userPreferences';
 import { getLogicalLandscapeSize, isPortraitViewport } from '../ui/uiScale';
 import {
   buildCardstockDioramaShowcase,
@@ -147,6 +148,7 @@ export interface MatchRenderOverlay {
   readonly visionRingCoords?: ReadonlyArray<Coord>;
   readonly visionPreviewFogCoords?: ReadonlyArray<Coord>;
   readonly telegraphCoords?: ReadonlyArray<Coord>;
+  readonly dangerCoords?: ReadonlyArray<Coord>;
   readonly cursorCoord: Coord | null;
   readonly pendingUnitOverride?: {
     readonly unitId: string;
@@ -413,7 +415,22 @@ export class SceneRenderer {
   private cardstockMats: CardstockMaterialLibrary | null = null;
   private macroPost: MacroPostPipeline | null = null;
   private macroPostEnabled = true;
+  private qualityPreset: QualityPreset = 'high';
+  private contextLost = false;
   private renderPaused = false;
+  private onContextStatusChange?: (lost: boolean) => void;
+  private readonly handleWebGlContextLost = (ev: Event): void => {
+    ev.preventDefault();
+    this.contextLost = true;
+    this.onContextStatusChange?.(true);
+  };
+  private readonly handleWebGlContextRestored = (): void => {
+    this.contextLost = false;
+    this.markShadowDirty();
+    this.macroPost?.markGtaoDirty();
+    this.cameraDirty = true;
+    this.onContextStatusChange?.(false);
+  };
   private focalOverrideCoord: Coord | null = null;
   private currentFocalDist = 0;
   private readonly g0CamMode: boolean;
@@ -544,8 +561,10 @@ export class SceneRenderer {
       powerPreference: 'high-performance'
     });
     this.renderer.setPixelRatio(
-      computeEffectivePixelRatio(width, height, window.devicePixelRatio || 1)
+      computeEffectivePixelRatio(width, height, window.devicePixelRatio || 1, this.getPixelBudget())
     );
+    this.canvas.addEventListener('webglcontextlost', this.handleWebGlContextLost, false);
+    this.canvas.addEventListener('webglcontextrestored', this.handleWebGlContextRestored, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     enablePaperSoftShadows();
     this.renderer.shadowMap.enabled = true;
@@ -1496,6 +1515,7 @@ export class SceneRenderer {
     const visionRingCoords = overlay.visionRingCoords ?? [];
     const visionPreviewFogCoords = overlay.visionPreviewFogCoords ?? [];
     const telegraphCoords = overlay.telegraphCoords ?? [];
+    const dangerCoords = overlay.dangerCoords ?? [];
 
     const fogKey = fogCoords.map((c) => `${c.x},${c.y}`).join(';');
     if (fogKey !== this.lastFogMaskKey) {
@@ -1545,7 +1565,8 @@ export class SceneRenderer {
       overlay.pathCoords.map((c) => `${c.x},${c.y}`).join(';'),
       visionRingCoords.map((c) => `${c.x},${c.y}`).join(';'),
       visionPreviewFogCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      telegraphCoords.map((c) => `${c.x},${c.y}`).join(';')
+      telegraphCoords.map((c) => `${c.x},${c.y}`).join(';'),
+      dangerCoords.map((c) => `${c.x},${c.y}`).join(';')
     ].join('|');
 
     if (dynamicKey !== this.lastDynamicOverlayKey) {
@@ -1558,7 +1579,8 @@ export class SceneRenderer {
         overlay.pathCoords.length > 0 ||
         visionRingCoords.length > 0 ||
         visionPreviewFogCoords.length > 0 ||
-        telegraphCoords.length > 0;
+        telegraphCoords.length > 0 ||
+        dangerCoords.length > 0;
       if (hasDynamic) {
         const mats = this.ensureCardstockLibrary();
         const builtDynamic = buildHexTacticalOverlay({
@@ -1574,7 +1596,8 @@ export class SceneRenderer {
             fogCoords: [],
             visionRingCoords,
             visionPreviewFogCoords,
-            telegraphCoords
+            telegraphCoords,
+            dangerCoords
           },
           mats,
           bucket: this.dynamicOverlayDisposables
@@ -2796,6 +2819,22 @@ export class SceneRenderer {
     return this.macroPostEnabled;
   }
 
+  public setContextStatusListener(cb?: (lost: boolean) => void): void {
+    this.onContextStatusChange = cb;
+  }
+
+  private getPixelBudget(): number {
+    if (this.qualityPreset === 'eco') return 921_600;
+    if (this.qualityPreset === 'standard') return 1_400_000;
+    return 2_350_000;
+  }
+
+  public setQualityPreset(preset: QualityPreset): void {
+    this.qualityPreset = preset;
+    this.setMacroPostEnabled(preset !== 'eco');
+    this.resize();
+  }
+
   public togglePitch(): CameraPitch {
     if (this.attractActive) {
       return this.targetPitchDeg;
@@ -2908,7 +2947,7 @@ export class SceneRenderer {
     const height = Math.max(1, parent?.clientHeight ?? window.innerHeight);
 
     this.renderer.setPixelRatio(
-      computeEffectivePixelRatio(width, height, window.devicePixelRatio || 1)
+      computeEffectivePixelRatio(width, height, window.devicePixelRatio || 1, this.getPixelBudget())
     );
     this.renderer.setSize(width, height, false);
     this.cachedCanvasRect = this.canvas.getBoundingClientRect();
@@ -3050,7 +3089,7 @@ export class SceneRenderer {
     const tick = (now: number): void => {
       const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) / 1000));
       this.lastTime = now;
-      if (this.renderPaused || (typeof document !== 'undefined' && document.hidden)) {
+      if (this.renderPaused || this.contextLost || (typeof document !== 'undefined' && document.hidden)) {
         this.rafId = requestAnimationFrame(tick);
         return;
       }
@@ -3437,6 +3476,8 @@ export class SceneRenderer {
   }
 
   public dispose(): void {
+    this.canvas.removeEventListener('webglcontextlost', this.handleWebGlContextLost, false);
+    this.canvas.removeEventListener('webglcontextrestored', this.handleWebGlContextRestored, false);
     if (typeof window !== 'undefined' && window.__FOLD_TURNTABLE__) {
       delete window.__FOLD_TURNTABLE__;
     }

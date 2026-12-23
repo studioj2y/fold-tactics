@@ -5,6 +5,9 @@ export interface InputCallbacks {
   readonly onTogglePitch?: () => void;
   readonly onRecenter?: () => void;
   readonly onCycleNextReady?: () => boolean;
+  readonly onUndo?: () => void;
+  readonly onToggleDangerZone?: () => void;
+  readonly onToggleCodex?: () => void;
   readonly onPointerMoveNorm?: (nx: number, ny: number) => void;
   readonly onPan?: (dxPx: number, dyPx: number) => void;
   readonly onZoomDelta?: (dir: -1 | 1) => void;
@@ -48,14 +51,21 @@ export function attachInputListeners(
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
-      return;
-    }
     const targetEl = event.target as HTMLElement | null;
     if (
       targetEl &&
       (targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA' || targetEl.isContentEditable)
     ) {
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 'z' || event.key === 'Z')) {
+      if (!event.repeat) {
+        event.preventDefault();
+        callbacks.onUndo?.();
+      }
+      return;
+    }
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
     if (event.key === 'Tab' || event.key === 'n' || event.key === 'N') {
@@ -72,6 +82,12 @@ export function attachInputListeners(
       callbacks.onRecenter?.();
     } else if (event.key === 'v' || event.key === 'V') {
       callbacks.onTogglePitch?.();
+    } else if (event.key === 'z' || event.key === 'Z') {
+      callbacks.onUndo?.();
+    } else if (event.key === 't' || event.key === 'T') {
+      callbacks.onToggleDangerZone?.();
+    } else if (event.key === 'h' || event.key === 'H' || event.key === '?') {
+      callbacks.onToggleCodex?.();
     } else if (event.key === 'Escape') {
       callbacks.onCancel?.();
     }
