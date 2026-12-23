@@ -49,6 +49,9 @@ export const ZH_CN_MESSAGES = {
   'settings.qualityHigh': '高',
   'settings.qualityStandard': '标准',
   'settings.qualityEco': '省电',
+  'settings.combatCutaway': '特写',
+  'settings.cutawayOn': '交战特写开',
+  'settings.cutawayOff': '交战特写关',
   'settings.bgm': '配乐',
   'settings.sfx': '音效',
   'settings.language': '语言',
@@ -165,7 +168,18 @@ export const ZH_CN_MESSAGES = {
   'modal.interludeSkip': '跳过幕间',
   'modal.interludeBacklog': '回看手记',
   'modal.archiveTitle': '战情档案馆',
-  'modal.prologueTitle': '前情提要'
+  'modal.prologueTitle': '前情提要',
+  'archive.tabInterludes': '幕间手记',
+  'archive.replayInterlude': '翻阅手记',
+  'archive.interludeLocked': '推进战役解锁',
+  'archive.choiceRecorded': '参谋抉择：{label}',
+  'archive.skitToggleOpen': '展开小剧场',
+  'archive.skitToggleClose': '收起小剧场',
+  'archive.skitEchoTag': '幕间记忆彩蛋',
+  'world.interludeBtn': '幕间 · {title}',
+  'combat.destroyed': '击毁',
+  'combat.noCounter': '无反击',
+  'combat.indirect': '曲射'
 } as const;
 
 export type UiMessageKey = keyof typeof ZH_CN_MESSAGES;

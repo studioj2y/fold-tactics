@@ -1,5 +1,22 @@
+import type { InterludeBackdropId, InterludeSpec } from '../data/interludes';
+import { isCampaignMapUnlocked, type CampaignProgressMap } from './campaignProgress';
+
 export const INTERLUDE_SEEN_STORAGE_KEY = 'fold-tactics.interludes.seen';
 export const INTERLUDE_CHOICES_STORAGE_KEY = 'fold-tactics.interludes.choices';
+
+export const INTERLUDE_BACKDROP_IDS: readonly InterludeBackdropId[] = [
+  'command_tent',
+  'crimson_hangar',
+  'trench_dawn',
+  'troop_train',
+  'forest_campfire',
+  'azure_tower',
+  'amber_teahouse'
+];
+
+export function resolveInterludeBackdropUrl(backdrop: InterludeBackdropId): string {
+  return `./assets/interludes/${backdrop}.webp`;
+}
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -143,4 +160,34 @@ export function shouldAutoPlayInterlude(
     return !seenIds.includes(interludeId);
   }
   return !(seenIds as ReadonlySet<string>).has(interludeId);
+}
+
+/**
+ * 判断某篇幕间手记在世界地图书签与战情档案馆中是否已解锁可手动重温。
+ */
+export function isInterludeUnlocked(
+  spec: InterludeSpec,
+  campaignProgress: CampaignProgressMap,
+  seenIds: readonly string[],
+  orderedCampaignMapIds: readonly string[],
+  forceUnlockAll = false
+): boolean {
+  if (forceUnlockAll || seenIds.includes(spec.id)) {
+    return true;
+  }
+  if (spec.afterMapId) {
+    return Boolean(campaignProgress[spec.afterMapId]);
+  }
+  if (spec.beforeMapId === 'prologue_0_1') {
+    return true;
+  }
+  if (spec.beforeMapId.trim().length > 0) {
+    return isCampaignMapUnlocked(
+      spec.beforeMapId,
+      campaignProgress,
+      orderedCampaignMapIds,
+      forceUnlockAll
+    );
+  }
+  return false;
 }

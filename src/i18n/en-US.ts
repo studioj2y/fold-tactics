@@ -51,6 +51,9 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'settings.qualityHigh': 'High',
   'settings.qualityStandard': 'Med',
   'settings.qualityEco': 'Eco',
+  'settings.combatCutaway': 'FX',
+  'settings.cutawayOn': 'Cutaway On',
+  'settings.cutawayOff': 'Cutaway Off',
   'settings.bgm': 'BGM',
   'settings.sfx': 'SFX',
   'settings.language': 'Lang',
@@ -167,5 +170,16 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'modal.interludeSkip': 'Skip',
   'modal.interludeBacklog': 'Journal',
   'modal.archiveTitle': 'Field Archive',
-  'modal.prologueTitle': 'Prologue'
+  'modal.prologueTitle': 'Prologue',
+  'archive.tabInterludes': 'Interludes',
+  'archive.replayInterlude': 'Read Note',
+  'archive.interludeLocked': 'Advance Campaign',
+  'archive.choiceRecorded': 'Choice: {label}',
+  'archive.skitToggleOpen': 'Read Skit',
+  'archive.skitToggleClose': 'Hide Skit',
+  'archive.skitEchoTag': 'Interlude Echo',
+  'world.interludeBtn': 'Note · {title}',
+  'combat.destroyed': 'KO',
+  'combat.noCounter': 'No Counter',
+  'combat.indirect': 'Artillery'
 };

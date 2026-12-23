@@ -70,11 +70,60 @@ export interface VisibleCoDossier {
   readonly quote: string;
 }
 
+export interface SupportSkitChoiceEcho {
+  readonly interludeId: string;
+  readonly optionId: string;
+  readonly insertAfterIndex: number;
+  readonly lines: readonly StoryDialogueLine[];
+}
+
 export interface SupportSkitSpec {
   readonly id: string;
   readonly rank: 'C' | 'B' | 'A';
   readonly requiredBonds: number;
+  readonly title?: string;
   readonly lines: readonly StoryDialogueLine[];
+  readonly choiceEchoes?: readonly SupportSkitChoiceEcho[];
+}
+
+/**
+ * 按玩家在幕间手记中留下的抉择记录（fold-tactics.interludes.choices）拼装支援小剧场台词（纯函数、零 DOM）。
+ */
+export function resolveSupportSkitLines(
+  skit: SupportSkitSpec,
+  interludeChoices: Readonly<Record<string, string>> = {}
+): {
+  readonly lines: readonly StoryDialogueLine[];
+  readonly matchedEchoIds: readonly string[];
+} {
+  if (!skit.choiceEchoes || skit.choiceEchoes.length === 0) {
+    return { lines: skit.lines, matchedEchoIds: [] };
+  }
+  const matched = skit.choiceEchoes.filter(
+    (echo) => interludeChoices[echo.interludeId] === echo.optionId
+  );
+  if (matched.length === 0) {
+    return { lines: skit.lines, matchedEchoIds: [] };
+  }
+  const out: StoryDialogueLine[] = [];
+  const matchedEchoIds = matched.map((m) => `${m.interludeId}:${m.optionId}`);
+  for (let i = 0; i < skit.lines.length; i++) {
+    const line = skit.lines[i];
+    if (line) {
+      out.push(line);
+    }
+    for (const echo of matched) {
+      if (echo.insertAfterIndex === i) {
+        out.push(...echo.lines);
+      }
+    }
+  }
+  for (const echo of matched) {
+    if (echo.insertAfterIndex >= skit.lines.length || echo.insertAfterIndex < 0) {
+      out.push(...echo.lines);
+    }
+  }
+  return { lines: out, matchedEchoIds };
 }
 
 export interface TagBondLoreEntry {
@@ -439,7 +488,67 @@ export const TAG_BOND_LORE_ENTRIES: readonly TagBondLoreEntry[] = [
     teaser:
       '“参谋只管点红圈，我抡铁拳硬撞过去！”“收到，布雷兹队长——左翼缺口已标出，顺带一提，别把五页简报又塞进工具箱。”',
     bondPointsThreshold: 0,
-    supportSkits: []
+    supportSkits: [
+      {
+        id: 'skit_ariel_blaze_c',
+        rank: 'C',
+        requiredBonds: 0,
+        title: '红茶与热胶简报',
+        lines: [
+          {
+            speakerCo: 'blaze',
+            side: 'left',
+            expression: 'happy',
+            mood: 'excited',
+            text: '哈哈！说起来，新参谋刚进帐篷报到那天，我还真以为会被你那摞厚条例直接劝退呢！'
+          },
+          {
+            speakerCo: 'ariel',
+            side: 'right',
+            expression: 'happy',
+            mood: 'calm',
+            text: '那是您低估了参谋的定力。不过那天早上的第一课，我确实悄悄在桌面上放了一道小考题。'
+          },
+          {
+            speakerCo: 'blaze',
+            side: 'left',
+            expression: 'default',
+            mood: 'smug',
+            text: '行行行，反正现在咱仨一个画红圈、一个抡铁拳、一个定大局，比当年任何一份手册都管用！'
+          }
+        ],
+        choiceEchoes: [
+          {
+            interludeId: 'interlude_0',
+            optionId: 'tea',
+            insertAfterIndex: 1,
+            lines: [
+              {
+                speakerCo: 'ariel',
+                side: 'right',
+                expression: 'happy',
+                mood: 'smug',
+                text: '参谋当时二话不说先捧起了大吉岭热红茶，一眼就发现了杯底那张铅笔摘要——懂得挑重点的人，才镇得住东境战局。'
+              }
+            ]
+          },
+          {
+            interludeId: 'interlude_0',
+            optionId: 'briefing',
+            insertAfterIndex: 1,
+            lines: [
+              {
+                speakerCo: 'ariel',
+                side: 'right',
+                expression: 'default',
+                mood: 'calm',
+                text: '参谋当时竟规规矩矩先抓起了五页签收表和钢笔，连热红茶都等我温着——比某位拿手册拍蚊子的队长可省心多了。'
+              }
+            ]
+          }
+        ]
+      }
+    ]
   },
   {
     pair: ['ariel', 'zero'],
@@ -459,7 +568,67 @@ export const TAG_BOND_LORE_ENTRIES: readonly TagBondLoreEntry[] = [
     teaser:
       '“多莉！开路别把我的重坦也埋进泥里！”“咚咚咚——安啦哥！我刚把你前方的死胡同钻成了双车道，踩油门冲！”',
     bondPointsThreshold: 0,
-    supportSkits: []
+    supportSkits: [
+      {
+        id: 'skit_blaze_dolly_c',
+        rank: 'C',
+        requiredBonds: 0,
+        title: '扳手、布丁与新参谋',
+        lines: [
+          {
+            speakerCo: 'dolly',
+            side: 'right',
+            expression: 'happy',
+            mood: 'excited',
+            text: '咔哒咔哒！哥，你上次说新来的参谋特别合拍，第一天在帐篷里到底是啥脾气呀？'
+          },
+          {
+            speakerCo: 'blaze',
+            side: 'left',
+            expression: 'happy',
+            mood: 'smug',
+            text: '嘿，可别小看人家！比我会看沙盘、比你还会管补给，连厚简报都不带眨眼的！'
+          },
+          {
+            speakerCo: 'dolly',
+            side: 'right',
+            expression: 'serious',
+            mood: 'angry',
+            text: '哼，那也不许再把我的黄铜扳手塞进炮塔里！下次修车可要拿两杯焦糖布丁来换！'
+          }
+        ],
+        choiceEchoes: [
+          {
+            interludeId: 'interlude_0',
+            optionId: 'tea',
+            insertAfterIndex: 1,
+            lines: [
+              {
+                speakerCo: 'blaze',
+                side: 'left',
+                expression: 'happy',
+                mood: 'excited',
+                text: '听说进门连大吉岭热茶都先干了再看简报——跟咱绯红工坊先吃热烤麦饼再干活一个路子，痛快！'
+              }
+            ]
+          },
+          {
+            interludeId: 'interlude_0',
+            optionId: 'briefing',
+            insertAfterIndex: 1,
+            lines: [
+              {
+                speakerCo: 'blaze',
+                side: 'left',
+                expression: 'shocked',
+                mood: 'smug',
+                text: '人家报到那天先埋头签了五页条例，红茶摆手边都没顾上喝——要换成我，早拿手册垫桌脚咯！'
+              }
+            ]
+          }
+        ]
+      }
+    ]
   },
   {
     pair: ['blaze', 'hilda'],
@@ -479,7 +648,37 @@ export const TAG_BOND_LORE_ENTRIES: readonly TagBondLoreEntry[] = [
     teaser:
       '“树梢风动，正北三格，两门大铁罐头啰。”“……收到。半息之后请低头，记得护好你的松果甜饼。”',
     bondPointsThreshold: 0,
-    supportSkits: []
+    supportSkits: [
+      {
+        id: 'skit_hilda_robin_c',
+        rank: 'C',
+        requiredBonds: 0,
+        title: '松针与铜喇叭',
+        lines: [
+          {
+            speakerCo: 'robin',
+            side: 'left',
+            expression: 'happy',
+            mood: 'smug',
+            text: '希尔达姐，我刚烤的松果甜饼才掰开一半，你怎么隔着三棵冷杉就听见啦？'
+          },
+          {
+            speakerCo: 'hilda',
+            side: 'right',
+            expression: 'happy',
+            mood: 'calm',
+            text: '……酥皮落进油纸袋的脆响，比履带碾过碎石好认得多。分我半块，别让布雷兹听见。'
+          },
+          {
+            speakerCo: 'robin',
+            side: 'left',
+            expression: 'happy',
+            mood: 'excited',
+            text: '遵命啰！顺带报个风信——东边草丛里蹲着两台蠢铁罐头，等吃完甜饼咱们再给它们点礼花！'
+          }
+        ]
+      }
+    ]
   },
 
   // ★★★ (+15%)
@@ -541,7 +740,37 @@ export const TAG_BOND_LORE_ENTRIES: readonly TagBondLoreEntry[] = [
     teaser:
       '“老爷子！别突然把我的顺风变成酸雨呀！”“急个什么劲，老朽正用乌云把对面高射炮的眼睛全糊住呢！”',
     bondPointsThreshold: 0,
-    supportSkits: []
+    supportSkits: [
+      {
+        id: 'skit_celine_noah_c',
+        rank: 'C',
+        requiredBonds: 0,
+        title: '低空限速与老茶炉',
+        lines: [
+          {
+            speakerCo: 'celine',
+            side: 'right',
+            expression: 'serious',
+            mood: 'angry',
+            text: '老爷子！塔台跑道边那块“低空限速”木牌，是不是您趁我加燃料时又偷偷往高处钉了两寸？！'
+          },
+          {
+            speakerCo: 'noah',
+            side: 'left',
+            expression: 'happy',
+            mood: 'smug',
+            text: '哼，谁叫你昨天掠过塔顶时把老朽茶炉里的火星子全卷上天了？少喝两瓶柑橘苏打，飞稳当些！'
+          },
+          {
+            speakerCo: 'celine',
+            side: 'right',
+            expression: 'happy',
+            mood: 'excited',
+            text: '好啦好啦！下回替您把跑道尽头那排高射炮扫干净，顺带空投一罐冰镇橘子汽水赔罪！'
+          }
+        ]
+      }
+    ]
   },
   {
     pair: ['celine', 'robin'],
@@ -571,7 +800,81 @@ export const TAG_BOND_LORE_ENTRIES: readonly TagBondLoreEntry[] = [
     teaser:
       '“赛文！你敢全押军费我就把你丢进账房抵债！”“大小姐息怒嘛——赢下的城市全归你记毛利，我只要口哨声！”',
     bondPointsThreshold: 0,
-    supportSkits: []
+    supportSkits: [
+      {
+        id: 'skit_claudia_seven_c',
+        rank: 'C',
+        requiredBonds: 0,
+        title: '运河茶寮的十七张白条',
+        lines: [
+          {
+            speakerCo: 'claudia',
+            side: 'left',
+            expression: 'serious',
+            mood: 'calm',
+            text: '赛文先生，请停下你手里那对骨骰。运河船坞上月预支的那批机油，至今还挂在应收折旧栏里。'
+          },
+          {
+            speakerCo: 'seven',
+            side: 'right',
+            expression: 'happy',
+            mood: 'smug',
+            text: '哎呀大小姐，账面冷冰冰的哪有牌桌热乎？真算起来，前几天在茶寮里咱们可还请新参谋做过公证呢！'
+          },
+          {
+            speakerCo: 'claudia',
+            side: 'left',
+            expression: 'default',
+            mood: 'smug',
+            text: '少拿参谋当挡箭牌。今日战果若低于七成毛利，你就去财务室替我把整箱红票据按日期排齐。'
+          }
+        ],
+        choiceEchoes: [
+          {
+            interludeId: 'interlude_6',
+            optionId: 'audit',
+            insertAfterIndex: 1,
+            lines: [
+              {
+                speakerCo: 'claudia',
+                side: 'left',
+                expression: 'happy',
+                mood: 'smug',
+                text: '多亏参谋那天当机立断接过红钢笔帮我对清了底账——扣下你那箱加急弹药后，军费报表整整漂亮了三个百分点。'
+              },
+              {
+                speakerCo: 'seven',
+                side: 'right',
+                expression: 'shocked',
+                mood: 'angry',
+                text: '呜哇，参谋您怎么连大小姐的复利算盘都学会了呀！下次可得给我留枚幸运筹码！'
+              }
+            ]
+          },
+          {
+            interludeId: 'interlude_6',
+            optionId: 'dice',
+            insertAfterIndex: 1,
+            lines: [
+              {
+                speakerCo: 'seven',
+                side: 'right',
+                expression: 'happy',
+                mood: 'excited',
+                text: '瞧见没，连参谋那天都陪我猜了一把大小！手气正旺的时候就该顺风加注嘛！'
+              },
+              {
+                speakerCo: 'claudia',
+                side: 'left',
+                expression: 'serious',
+                mood: 'angry',
+                text: '所以那天记下的双倍利息，已经由我的折扇亲自敲定生效了——赛文先生，请签收罚单。'
+              }
+            ]
+          }
+        ]
+      }
+    ]
   },
   {
     pair: ['dolly', 'noah'],

@@ -1,24 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CoId, CoPortraitVariant, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
+import { INTERLUDES, type InterludeSpec } from '../data/interludes';
 import {
   getVisibleCoDossiers,
   getVisibleFactionLore,
   getVisibleTagBonds,
+  resolveSupportSkitLines,
   WORLD_CHRONICLE_CHAPTERS,
   type VisibleCoDossier
 } from '../data/loreArchive';
+import { CAMPAIGN_MAPS } from '../data/maps';
+import { t, useLocale } from '../i18n';
 import type { CampaignProgressMap } from './campaignProgress';
+import {
+  isInterludeUnlocked,
+  resolveInterludeBackdropUrl
+} from './interludeProgress';
 import { getAvailableVariantsForCo, resolveCoPortraitUrl } from './portraitResolver';
 import { StampIcon } from './StampIcons';
 
-export type ArchiveTab = 'cos' | 'world' | 'bonds';
+export type ArchiveTab = 'cos' | 'world' | 'bonds' | 'interludes';
+
+const ORDERED_CAMPAIGN_MAP_IDS: readonly string[] = CAMPAIGN_MAPS.map((m) => m.id);
+
+function findChoiceOptionLabel(spec: InterludeSpec, optionId: string | undefined): string | null {
+  if (!optionId) return null;
+  for (const beat of spec.beats) {
+    if (beat.kind === 'choice') {
+      const opt = beat.options.find((o) => o.id === optionId);
+      if (opt) return opt.label;
+    }
+  }
+  return null;
+}
 
 export interface ArchiveModalProps {
   readonly open: boolean;
   readonly initialCoId?: CoId | null;
   readonly campaignProgress: CampaignProgressMap;
   readonly forceUnlockAllCos: boolean;
+  readonly seenInterludes?: readonly string[];
+  readonly interludeChoices?: Readonly<Record<string, string>>;
+  readonly onReplayInterlude?: (interludeId: string) => void;
   readonly onClose: () => void;
 }
 
@@ -42,12 +66,37 @@ const PORTRAIT_VARIANT_OPTIONS: readonly {
 ];
 
 export function ArchiveModal(props: ArchiveModalProps) {
+  const locale = useLocale();
   const [activeTab, setActiveTab] = useState<ArchiveTab>('cos');
   const [selectedCoId, setSelectedCoId] = useState<CoId>('blaze');
   const [selectedVariant, setSelectedVariant] = useState<CoPortraitVariant>('default');
+  const [expandedSkitIds, setExpandedSkitIds] = useState<Record<string, boolean>>({});
   const [brokenImgUrls, setBrokenImgUrls] = useState<Record<string, true>>({});
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
+
+  const seenInterludes = props.seenInterludes ?? [];
+  const interludeChoices = props.interludeChoices ?? {};
+
+  const interludeEntries = useMemo(
+    () =>
+      INTERLUDES.map((spec, idx) => ({
+        spec,
+        code: spec.id === 'interlude_epilogue' ? 'E' : `I${idx}`,
+        unlocked: isInterludeUnlocked(
+          spec,
+          props.campaignProgress,
+          seenInterludes,
+          ORDERED_CAMPAIGN_MAP_IDS,
+          props.forceUnlockAllCos
+        ),
+        seen: seenInterludes.includes(spec.id),
+        chosenLabel: findChoiceOptionLabel(spec, interludeChoices[spec.id])
+      })),
+    [props.campaignProgress, props.forceUnlockAllCos, seenInterludes, interludeChoices]
+  );
+
+  const unlockedInterludeCount = interludeEntries.filter((item) => item.unlocked).length;
 
   const markBrokenImg = (url: string): void => {
     setBrokenImgUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
@@ -216,6 +265,16 @@ export function ArchiveModal(props: ArchiveModalProps) {
             onClick={() => setActiveTab('bonds')}
           >
             羁绊手账
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'interludes'}
+            class={`touch-btn ${activeTab === 'interludes' ? 'is-active' : ''}`}
+            data-testid="archive-tab-interludes"
+            onClick={() => setActiveTab('interludes')}
+          >
+            {t('archive.tabInterludes', undefined, locale)} ({unlockedInterludeCount}/{INTERLUDES.length})
           </button>
         </div>
 
@@ -434,6 +493,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
                     const [coA, coB] = bond.pair;
                     const urlA = resolveCoPortraitUrl(coA, 'default');
                     const urlB = resolveCoPortraitUrl(coB, 'default');
+                    const firstSkit = bond.supportSkits?.[0] ?? null;
+                    const resolvedSkit = firstSkit
+                      ? resolveSupportSkitLines(firstSkit, interludeChoices)
+                      : null;
+                    const isSkitOpen = Boolean(firstSkit && expandedSkitIds[firstSkit.id]);
                     return (
                       <article
                         key={`${coA}-${coB}`}
@@ -478,11 +542,138 @@ export function ArchiveModal(props: ArchiveModalProps) {
                           </span>
                         </div>
                         <p class="archive-bond-teaser">{bond.teaser}</p>
+
+                        {firstSkit && resolvedSkit && (
+                          <div class="archive-skit-block">
+                            <div class="archive-skit-bar">
+                              <button
+                                type="button"
+                                class={`touch-btn archive-skit-toggle ${isSkitOpen ? 'is-active' : ''}`}
+                                data-testid={`archive-skit-toggle-${coA}-${coB}`}
+                                onClick={() =>
+                                  setExpandedSkitIds((prev) => ({
+                                    ...prev,
+                                    [firstSkit.id]: !prev[firstSkit.id]
+                                  }))
+                                }
+                              >
+                                {isSkitOpen
+                                  ? t('archive.skitToggleClose', undefined, locale)
+                                  : t('archive.skitToggleOpen', undefined, locale)}
+                                {firstSkit.title ? ` · ${firstSkit.title}` : ''}
+                              </button>
+                              {resolvedSkit.matchedEchoIds.length > 0 && (
+                                <span
+                                  class="archive-skit-echo-badge"
+                                  data-testid={`archive-skit-echo-${coA}-${coB}`}
+                                >
+                                  {t('archive.skitEchoTag', undefined, locale)}
+                                </span>
+                              )}
+                            </div>
+
+                            {isSkitOpen && (
+                              <div
+                                class="archive-skit-lines"
+                                data-testid={`archive-skit-lines-${coA}-${coB}`}
+                              >
+                                {resolvedSkit.lines.map((line, lineIdx) => {
+                                  const speaker = CO_DEFS[line.speakerCo];
+                                  return (
+                                    <div key={`${firstSkit.id}-${lineIdx}`} class="archive-skit-line">
+                                      <strong class={`faction-ink-${speaker.faction}`}>
+                                        {speaker.name}：
+                                      </strong>
+                                      <span>{line.text}</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </article>
                     );
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'interludes' && (
+            <div class="archive-interludes-wrap" data-testid="archive-interludes-panel">
+              <div class="archive-section-note">
+                已解锁幕间手记：{unlockedInterludeCount} / {INTERLUDES.length} 篇（可随时重温并体验不同参谋抉择）
+              </div>
+              <div class="archive-interludes-grid">
+                {interludeEntries.map(({ spec, code, unlocked, seen, chosenLabel }) => {
+                  const thumbUrl = resolveInterludeBackdropUrl(spec.backdrop);
+                  return (
+                    <article
+                      key={spec.id}
+                      class={`archive-interlude-card ${unlocked ? 'is-unlocked' : 'is-locked'}`}
+                      data-testid={`archive-interlude-card-${spec.id}`}
+                    >
+                      <div class="archive-interlude-thumb-wrap">
+                        {unlocked && !brokenImgUrls[thumbUrl] ? (
+                          <img
+                            src={thumbUrl}
+                            alt={spec.title}
+                            class="archive-interlude-thumb"
+                            data-testid={`archive-interlude-thumb-${spec.id}`}
+                            loading="eager"
+                            decoding="sync"
+                            onError={() => markBrokenImg(thumbUrl)}
+                          />
+                        ) : (
+                          <div class="archive-interlude-thumb-fallback">
+                            {unlocked ? (
+                              <span class="archive-interlude-fallback-glyph">📜</span>
+                            ) : (
+                              <StampIcon kind="lock" />
+                            )}
+                          </div>
+                        )}
+                        <span class="archive-interlude-code">{code}</span>
+                        {seen && <span class="archive-interlude-seen">已阅</span>}
+                      </div>
+
+                      <div class="archive-interlude-body">
+                        <div class="archive-interlude-title-row">
+                          <strong>{unlocked ? spec.title : '未拆封手记'}</strong>
+                          <span class="archive-interlude-time">
+                            {unlocked ? spec.timeLabel : '？？？'}
+                          </span>
+                        </div>
+                        <p class="archive-interlude-loc">
+                          {unlocked ? spec.locationLabel : t('archive.interludeLocked', undefined, locale)}
+                        </p>
+                        {unlocked && chosenLabel && (
+                          <div
+                            class="archive-interlude-choice-pill"
+                            data-testid={`archive-interlude-choice-${spec.id}`}
+                          >
+                            {t('archive.choiceRecorded', { label: chosenLabel }, locale)}
+                          </div>
+                        )}
+                        <div class="archive-interlude-actions">
+                          <button
+                            type="button"
+                            class={`touch-btn ${unlocked ? 'is-active' : ''}`}
+                            disabled={!unlocked || !props.onReplayInterlude}
+                            data-testid={`archive-replay-${spec.id}`}
+                            onClick={() => props.onReplayInterlude?.(spec.id)}
+                          >
+                            {unlocked
+                              ? t('archive.replayInterlude', undefined, locale)
+                              : t('archive.interludeLocked', undefined, locale)}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

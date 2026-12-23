@@ -4281,7 +4281,7 @@ body,
 
 .archive-tab-bar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: calc(8px * var(--ui-scale));
   flex-shrink: 0;
 }
@@ -4290,6 +4290,15 @@ body,
   width: 100%;
   min-width: 0;
   font-size: calc(13px * var(--ui-scale));
+  transition: none;
+}
+
+.archive-tab-bar .touch-btn.is-active,
+.archive-tab-bar .touch-btn.is-active:hover {
+  background: var(--paper-kraft);
+  border-color: var(--paper-ink);
+  color: var(--paper-ink);
+  box-shadow: inset 0 -2.5px 0 var(--paper-stamp-red);
 }
 
 .archive-body {
@@ -6647,7 +6656,7 @@ body,
 .interlude-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: 90;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7039,7 +7048,7 @@ body,
 .codex-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 75;
+  z-index: 88;
   background: rgba(58, 42, 30, 0.56);
   display: flex;
   align-items: center;
@@ -7232,4 +7241,606 @@ body,
   margin: 0;
   font-size: 11.5px;
   color: var(--paper-ink-soft);
+}
+
+/* ==========================================================================
+   M6.1 · 幕间水彩卡纸底图叠层、世界地图书签与档案馆幕间手记 / 支援小剧场
+   ========================================================================== */
+
+.interlude-backdrop-media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.interlude-backdrop-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+  pointer-events: none;
+}
+
+.interlude-backdrop-img.is-loaded {
+  opacity: 1;
+}
+
+.interlude-backdrop-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(42, 30, 22, 0.16) 0%, rgba(42, 30, 22, 0.04) 36%, rgba(42, 30, 22, 0.24) 100%),
+    radial-gradient(ellipse at center, rgba(250, 243, 228, 0) 54%, rgba(42, 30, 22, 0.22) 100%);
+}
+
+/* 世界地图折线书签 */
+.world-interlude-bookmark {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(-4deg);
+  pointer-events: auto;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(24px * var(--ui-scale));
+  height: calc(19px * var(--ui-scale));
+  padding: 0 calc(5px * var(--ui-scale));
+  border-radius: 3px 3px 5px 5px;
+  border: 1.5px solid var(--paper-ink);
+  background: #f8ecc1;
+  color: var(--paper-ink);
+  font-size: calc(9.5px * var(--ui-scale));
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 1.5px 2.5px 0 rgba(58, 42, 30, 0.32);
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.world-interlude-bookmark:hover,
+.world-interlude-bookmark:focus-visible {
+  transform: translate(-50%, -58%) rotate(0deg) scale(1.1);
+  background: #fff4d1;
+  outline: 2px solid var(--paper-stamp-red);
+  outline-offset: 1px;
+  z-index: 4;
+}
+
+.world-bookmark-code {
+  letter-spacing: 0.02em;
+}
+
+.world-interlude-drawer-btn {
+  background: #f8ecc1;
+}
+
+/* 战情档案馆 · 幕间手记分栏 */
+.archive-interludes-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale));
+}
+
+.archive-interludes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(240px * var(--ui-scale)), 1fr));
+  gap: calc(12px * var(--ui-scale));
+}
+
+.archive-interlude-card {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--paper-ink);
+  border-radius: 6px;
+  background: var(--paper-ivory);
+  box-shadow: 2px 3px 0 rgba(58, 42, 30, 0.22);
+  overflow: hidden;
+}
+
+.archive-interlude-card.is-locked {
+  background: var(--paper-cream-alt);
+  border-style: dashed;
+  border-color: var(--paper-kraft-deep);
+  opacity: 0.86;
+}
+
+.archive-interlude-thumb-wrap {
+  position: relative;
+  width: 100%;
+  height: calc(128px * var(--ui-scale));
+  flex-shrink: 0;
+  background: #e6d7bd;
+  border-bottom: 1.5px solid var(--paper-kraft-deep);
+  overflow: hidden;
+}
+
+.archive-interlude-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.archive-interlude-thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--paper-ink-soft);
+}
+
+.archive-interlude-code {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-ink);
+  background: #f8ecc1;
+  color: var(--paper-ink);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.archive-interlude-seen {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(58, 42, 30, 0.78);
+  color: var(--paper-ivory);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.archive-interlude-body {
+  padding: 9px 11px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.archive-interlude-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.archive-interlude-title-row strong {
+  font-size: calc(13.5px * var(--ui-scale));
+  color: var(--paper-ink);
+}
+
+.archive-interlude-time {
+  font-size: 10.5px;
+  color: var(--paper-ink-soft);
+  white-space: nowrap;
+}
+
+.archive-interlude-loc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--paper-ink-soft);
+}
+
+.archive-interlude-choice-pill {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #f6e7c2;
+  border: 1px dashed var(--paper-kraft-deep);
+  color: var(--paper-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.archive-interlude-actions {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 战情档案馆 · 羁绊支援小剧场与幕间抉择彩蛋 */
+.archive-skit-block {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--paper-kraft-deep);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.archive-skit-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.archive-skit-toggle {
+  font-size: 11.5px;
+  padding: 3px 9px;
+}
+
+.archive-skit-echo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-stamp-red);
+  background: #fbe8e2;
+  color: var(--paper-stamp-red);
+  font-size: 10.5px;
+  font-weight: 900;
+}
+
+.archive-skit-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: #f8f1e1;
+  border: 1.5px solid var(--paper-kraft-deep);
+}
+
+.archive-skit-line {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--paper-ink);
+}
+
+/* ==========================================================================
+   M6.3 · 轻量战地手账贴纸风交战特写框（CombatCutawayOverlay）
+   ========================================================================== */
+
+.combat-cutaway-wrap {
+  position: absolute;
+  top: calc(64px * var(--ui-scale));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 52;
+  pointer-events: none;
+  width: min(calc(460px * var(--ui-scale)), calc(92 * var(--app-vw)));
+  animation: combat-cutaway-slide-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.combat-cutaway-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+  background: var(--paper-ivory);
+  border: 2.5px solid var(--paper-ink);
+  border-radius: 8px;
+  box-shadow:
+    0 8px 22px rgba(48, 35, 25, 0.28),
+    3px 5px 0 rgba(58, 42, 30, 0.32);
+  overflow: visible;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.combat-cutaway-tape {
+  position: absolute;
+  top: -8px;
+  width: 46px;
+  height: 14px;
+  background: rgba(235, 212, 152, 0.88);
+  border: 1px solid rgba(120, 96, 68, 0.45);
+  box-shadow: 0 1px 2px rgba(58, 42, 30, 0.16);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.combat-cutaway-tape.is-left {
+  left: 16px;
+  transform: rotate(-6deg);
+}
+
+.combat-cutaway-tape.is-right {
+  right: 16px;
+  transform: rotate(5deg);
+}
+
+.combat-cutaway-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 7px;
+  border-radius: 5px;
+  background: #f6eedc;
+  position: relative;
+  overflow: hidden;
+  transition: background-color 140ms ease;
+}
+
+.combat-cutaway-pane.faction-pane-crimson {
+  background: linear-gradient(155deg, #faece6 0%, #f3dad1 100%);
+}
+.combat-cutaway-pane.faction-pane-azure {
+  background: linear-gradient(155deg, #e7f1f7 0%, #d5e6f1 100%);
+}
+.combat-cutaway-pane.faction-pane-amber {
+  background: linear-gradient(155deg, #f9f1d9 0%, #f1e1b6 100%);
+}
+.combat-cutaway-pane.faction-pane-verdant {
+  background: linear-gradient(155deg, #e8f2e7 0%, #d5e7d3 100%);
+}
+.combat-cutaway-pane.faction-pane-soot {
+  background: linear-gradient(155deg, #ece8e4 0%, #dbd4cf 100%);
+}
+
+.combat-cutaway-pane.is-hit {
+  animation: combat-pane-shake 260ms ease-out;
+}
+
+.combat-pane-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+.combat-pane-unit {
+  font-weight: 900;
+  color: var(--paper-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combat-pane-terrain {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--paper-ink-soft);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 250, 238, 0.72);
+  border: 1px solid rgba(112, 88, 66, 0.35);
+  white-space: nowrap;
+}
+
+.combat-pane-stage {
+  position: relative;
+  height: calc(64px * var(--ui-scale));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 360px;
+}
+
+.combat-co-stamp {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-ivory);
+  overflow: hidden;
+  box-shadow: 1px 1.5px 0 rgba(58, 42, 30, 0.25);
+  z-index: 2;
+}
+
+.combat-co-stamp.is-right {
+  left: auto;
+  right: 0;
+}
+
+.combat-co-stamp-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.combat-unit-sticker {
+  max-height: calc(60px * var(--ui-scale));
+  max-width: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 2px rgba(58, 42, 30, 0.28));
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+
+.combat-cutaway-wrap.phase-impact .combat-unit-sticker.is-attacker-sticker {
+  transform: translateX(6px) scale(1.04);
+}
+
+.combat-cutaway-wrap.phase-impact .combat-unit-sticker.is-defender-sticker {
+  transform: translateX(4px) rotate(4deg);
+}
+
+.combat-unit-sticker.is-folded-down {
+  transform: rotateX(68deg) translateY(10px) scale(0.86) !important;
+  opacity: 0.34;
+}
+
+.combat-sticker-fallback {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--paper-ink);
+}
+
+.combat-hit-burst {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 2px solid var(--paper-ink);
+  background: #d1473b;
+  color: #fff8ea;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 1.5px 2px 0 rgba(58, 42, 30, 0.35);
+  transform: rotate(-6deg);
+  animation: combat-burst-pop 200ms cubic-bezier(0.18, 1.32, 0.4, 1) both;
+  z-index: 3;
+}
+
+.combat-hit-burst.is-counter {
+  right: auto;
+  left: 4px;
+  background: #c7762b;
+  transform: rotate(5deg);
+}
+
+.combat-nocounter-pill {
+  position: absolute;
+  left: 4px;
+  bottom: 2px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(58, 42, 30, 0.72);
+  color: var(--paper-ivory);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.combat-cutaway-seam {
+  width: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #ebe0c9 0px,
+    #ebe0c9 5px,
+    #dfd1b4 5px,
+    #dfd1b4 10px
+  );
+  border-left: 1.5px dashed var(--paper-ink);
+  border-right: 1.5px dashed var(--paper-ink);
+  position: relative;
+  z-index: 2;
+}
+
+.combat-vs-chip {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--paper-ink);
+  color: var(--paper-ivory);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.combat-stamp-tag {
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1.5px solid var(--paper-ink);
+  background: #f6cf63;
+  color: var(--paper-ink);
+  font-size: 10px;
+  font-weight: 900;
+  transform: rotate(-8deg);
+  box-shadow: 1px 2px 0 rgba(58, 42, 30, 0.3);
+  animation: combat-burst-pop 210ms cubic-bezier(0.18, 1.32, 0.4, 1) both;
+}
+
+.combat-stamp-tag.is-ko-stamp {
+  background: #c93f33;
+  color: #fff8ea;
+}
+
+.combat-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat-hp-track {
+  position: relative;
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(58, 42, 30, 0.16);
+  border: 1px solid rgba(58, 42, 30, 0.42);
+  overflow: hidden;
+}
+
+.combat-hp-ghost {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(217, 134, 62, 0.55);
+}
+
+.combat-hp-fill {
+  position: relative;
+  height: 100%;
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.combat-hp-text {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: var(--paper-ink);
+  white-space: nowrap;
+}
+
+@keyframes combat-cutaway-slide-in {
+  from {
+    opacity: 0.92;
+    transform: translate(-50%, -8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes combat-pane-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  55% {
+    transform: translateX(4px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes combat-burst-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combat-cutaway-wrap,
+  .combat-cutaway-pane.is-hit,
+  .combat-hit-burst,
+  .combat-stamp-tag {
+    animation: none !important;
+  }
+  .combat-unit-sticker,
+  .combat-hp-fill,
+  .interlude-backdrop-img {
+    transition: none !important;
+  }
 }

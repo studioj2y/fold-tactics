@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CoId, FactionId, StoryDialogueLine } from '../core/types';
 import { CO_DEFS } from '../data/cos';
 import type { InterludeBackdropId, InterludeBeat, InterludePropId, InterludeSpec } from '../data/interludes';
+import { resolveInterludeBackdropUrl } from './interludeProgress';
 import { resolveCoPortraitUrl } from './portraitResolver';
 import {
   createTypewriterController,
@@ -314,14 +315,22 @@ const PROP_TITLES: Readonly<Record<InterludePropId, string>> = {
 };
 
 function InterludeBackdropLayer({ backdrop }: { readonly backdrop: InterludeBackdropId }) {
+  const [imgState, setImgState] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const artworkUrl = resolveInterludeBackdropUrl(backdrop);
+
+  useEffect(() => {
+    setImgState('loading');
+  }, [backdrop]);
+
   return (
-    <svg
-      class="interlude-scene-svg"
-      viewBox="0 0 960 360"
-      preserveAspectRatio="xMidYMid slice"
-      data-testid={`interlude-backdrop-${backdrop}`}
-      aria-hidden="true"
-    >
+    <div class="interlude-backdrop-media" data-testid={`interlude-backdrop-media-${backdrop}`}>
+      <svg
+        class="interlude-scene-svg"
+        viewBox="0 0 960 360"
+        preserveAspectRatio="xMidYMid slice"
+        data-testid={`interlude-backdrop-${backdrop}`}
+        aria-hidden="true"
+      >
       {backdrop === 'command_tent' && (
         <g>
           <rect width="960" height="360" fill="#efe3ca" />
@@ -402,6 +411,20 @@ function InterludeBackdropLayer({ backdrop }: { readonly backdrop: InterludeBack
         </g>
       )}
     </svg>
+      {imgState !== 'error' && (
+        <img
+          src={artworkUrl}
+          alt=""
+          class={`interlude-backdrop-img ${imgState === 'loaded' ? 'is-loaded' : ''}`}
+          data-testid={`interlude-backdrop-img-${backdrop}`}
+          loading="eager"
+          decoding="async"
+          onLoad={() => setImgState('loaded')}
+          onError={() => setImgState('error')}
+        />
+      )}
+      <div class="interlude-backdrop-vignette" aria-hidden="true" />
+    </div>
   );
 }
 

@@ -114,6 +114,8 @@ export interface MatchHudProps {
   readonly bgmVolume: number;
   readonly sfxVolume: number;
   readonly qualityPreset: QualityPreset;
+  readonly combatCutawayEnabled: boolean;
+  readonly onToggleCombatCutaway: () => void;
   readonly undoCount: number;
   readonly undoLabel: string | null;
   readonly dangerZoneActive: boolean;
@@ -178,6 +180,8 @@ export interface MatchHudProps {
   readonly campaignViewMode: 'map' | 'list';
   readonly onSetCampaignViewMode: (mode: 'map' | 'list') => void;
   readonly onReplayStory: (mapId: string, hasClearedOutro: boolean) => void;
+  readonly onReplayInterlude?: (interludeId: string) => void;
+  readonly seenInterludes?: readonly string[];
   readonly onOpenArchive: (focusCoId?: CoId) => void;
   readonly campaignProgress: CampaignProgressMap;
   readonly forceUnlockAllCos: boolean;
@@ -1036,6 +1040,21 @@ export function MatchHud(props: MatchHudProps) {
               </div>
             </div>
             <div class="drawer-row">
+              <span class="drawer-label">{t('settings.combatCutaway', undefined, locale)}</span>
+              <div class="drawer-seg">
+                <button
+                  type="button"
+                  class={`touch-btn ${props.combatCutawayEnabled ? 'is-active' : ''}`}
+                  data-testid="combat-cutaway-toggle-btn"
+                  onClick={props.onToggleCombatCutaway}
+                >
+                  {props.combatCutawayEnabled
+                    ? t('settings.cutawayOn', undefined, locale)
+                    : t('settings.cutawayOff', undefined, locale)}
+                </button>
+              </div>
+            </div>
+            <div class="drawer-row">
               <span class="drawer-label">{t('settings.language', undefined, locale)}</span>
               <div class="drawer-seg">
                 <button
@@ -1700,6 +1719,7 @@ export function MatchHud(props: MatchHudProps) {
             <button
               type="button"
               class="touch-btn is-active forecast-fire-btn"
+              data-testid="forecast-fire-btn"
               onClick={props.onQuickFireConfirm}
             >
               <StampIcon kind="attack" />
@@ -2225,8 +2245,10 @@ export function MatchHud(props: MatchHudProps) {
               <WorldMapView
                 campaignProgress={props.campaignProgress}
                 forceUnlockAllCos={props.forceUnlockAllCos}
+                seenInterludes={props.seenInterludes}
                 onStartMatch={props.onStartMatch}
                 onReplayStory={props.onReplayStory}
+                onReplayInterlude={props.onReplayInterlude}
                 onToggleListView={() => props.onSetCampaignViewMode('list')}
               />
             ) : (

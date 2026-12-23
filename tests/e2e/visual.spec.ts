@@ -2192,4 +2192,139 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('m6-interlude-backdrops-replay-and-combat-cutaway', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 进入 0-1 战役 -> 触发 I0 幕间，验证水彩折纸 .webp 底图真实加载、选择红茶写入 choices 并截图
+    await page.goto('/?skip_welcome=1&prologue_idle_ms=0&instant_story=1&hold_cutaway=1');
+    await waitForFrames(page, 2, 60_000);
+    await page.getByTestId('title-campaign-btn').click();
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+
+    // 验证世界地图上 I0 幕间折页书签可见
+    await expect(page.getByTestId('world-interlude-bookmark-interlude_0')).toBeVisible();
+    await expect(page.getByTestId('world-drawer-interlude-btn')).toBeVisible();
+    expect(await collectButtonOverflows(page)).toEqual([]);
+
+    // 点击出击 0-1 自动触发 I0
+    await page.getByTestId('world-deploy-btn').click();
+    await expect(page.getByTestId('interlude-modal')).toBeVisible();
+    const backdropImg = page.getByTestId('interlude-backdrop-img-command_tent');
+    await expect(backdropImg).toBeVisible();
+    await expect
+      .poll(async () => backdropImg.evaluate((el) => (el as HTMLImageElement).naturalWidth), {
+        timeout: 15_000
+      })
+      .toBeGreaterThanOrEqual(1000);
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm6-interlude-i0-backdrop-1280x720.png') });
+
+    // 推进至抉择拍并选择「端起热红茶先润润嗓子」
+    for (let step = 0; step < 12; step++) {
+      if (await page.getByTestId('interlude-choice-tea').isVisible().catch(() => false)) {
+        break;
+      }
+      await page.getByTestId('interlude-next-btn').click();
+      await page.waitForTimeout(80);
+    }
+    await expect(page.getByTestId('interlude-choice-tea')).toBeVisible();
+    await page.getByTestId('interlude-choice-tea').click();
+    const savedChoices = await page.evaluate(() =>
+      JSON.parse(window.localStorage.getItem('fold-tactics.interludes.choices') ?? '{}')
+    );
+    expect(savedChoices.interlude_0).toBe('tea');
+
+    // 跳过幕间与 0-1 战前卷宗进入实战棋盘
+    await page.getByTestId('interlude-skip-btn').click();
+    await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    await waitForFrames(page, 2, 60_000);
+    if (await page.getByTestId('story-skip-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('story-skip-btn').dispatchEvent('click');
+      await waitForFrames(page, 2, 45_000);
+    }
+    if (await page.getByTestId('tutorial-sticky').isVisible().catch(() => false)) {
+      await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
+    }
+
+    // 2. 设置抽屉确认「交战特写」开关默认开启且可切关/重开
+    const gotItBtn = page.getByRole('button', { name: '知道了' });
+    if (await gotItBtn.isVisible().catch(() => false)) {
+      await gotItBtn.click();
+    }
+    await page.getByTestId('settings-btn').dispatchEvent('click');
+    await expect(page.getByTestId('combat-cutaway-toggle-btn')).toBeVisible();
+    await expect(page.getByTestId('combat-cutaway-toggle-btn')).toHaveClass(/is-active/);
+    await page.getByTestId('combat-cutaway-toggle-btn').click();
+    await expect(page.getByTestId('combat-cutaway-toggle-btn')).not.toHaveClass(/is-active/);
+    await page.getByTestId('combat-cutaway-toggle-btn').click();
+    await expect(page.getByTestId('combat-cutaway-toggle-btn')).toHaveClass(/is-active/);
+    await page.getByTestId('settings-btn').dispatchEvent('click');
+
+    // 3. 实战开火（0-1 我方 LT (2,4) 沿道路开至桥头 (5,4) 并攻击 (6,4) 敌方 SCT）触发战地手账交战特写框并截图
+    await waitForMoreFrames(page, 4, 30_000);
+    if (await gotItBtn.isVisible().catch(() => false)) {
+      await gotItBtn.click();
+    }
+    const ltPt = await projectTile(page, 2, 4, 6);
+    await page.mouse.click(ltPt.x, ltPt.y);
+    await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦', { timeout: 10_000 });
+    await waitForMoreFrames(page, 4, 30_000);
+    const bridgePt = await projectTile(page, 5, 4, 12);
+    await page.mouse.click(bridgePt.x, bridgePt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible({ timeout: 10_000 });
+    await page.locator('[data-testid="action-menu"] button.is-danger').click();
+    await waitForMoreFrames(page, 2, 30_000);
+    const sctPt = await projectTile(page, 6, 4, 6);
+    await page.mouse.click(sctPt.x, sctPt.y);
+
+    const cutaway = page.getByTestId('combat-cutaway-overlay');
+    await expect(cutaway).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 5_000 });
+    await waitForMoreFrames(page, 2, 30_000);
+    await page.waitForTimeout(240);
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'm6-combat-cutaway-1280x720.png')
+    });
+    await expect(cutaway).toBeVisible();
+
+    // 4. 回到主菜单打开战情档案馆：校验「幕间手记」分栏重温 & 羁绊手账记忆彩蛋
+    await page.goto('/?skip_welcome=1&prologue_idle_ms=0&instant_story=1');
+    await waitForFrames(page, 2, 60_000);
+    await page.getByTestId('title-archive-btn').click();
+    await expect(page.getByTestId('archive-modal')).toBeVisible();
+
+    await page.getByTestId('archive-tab-interludes').click();
+    await expect(page.getByTestId('archive-tab-interludes')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('archive-interludes-panel')).toBeVisible();
+    await expect(page.getByTestId('archive-interlude-choice-interlude_0')).toContainText('端起热红茶');
+    const i0Thumb = page.getByTestId('archive-interlude-thumb-interlude_0');
+    await expect(i0Thumb).toBeVisible();
+    await expect
+      .poll(async () => i0Thumb.evaluate((el) => (el as HTMLImageElement).naturalWidth), {
+        timeout: 10_000
+      })
+      .toBeGreaterThanOrEqual(1000);
+    await page.waitForTimeout(160);
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm6-archive-interludes-1280x720.png') });
+
+    // 点击翻阅手记重温 I0 并关闭回到档案室
+    await page.getByTestId('archive-replay-interlude_0').click();
+    await expect(page.getByTestId('interlude-modal')).toBeVisible();
+    await page.getByTestId('interlude-skip-btn').click();
+    await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    await expect(page.getByTestId('archive-modal')).toBeVisible();
+
+    // 切到羁绊手账，展开「布雷兹 × 多莉」小剧场并验证 I0 红茶选择彩蛋命中
+    await page.getByTestId('archive-tab-bonds').click();
+    await expect(page.getByTestId('archive-skit-echo-blaze-dolly')).toBeVisible();
+    await page.getByTestId('archive-skit-toggle-blaze-dolly').click();
+    await expect(page.getByTestId('archive-skit-lines-blaze-dolly')).toContainText('大吉岭热茶');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm6-archive-bond-skit-1280x720.png') });
+
+    expect(errors).toEqual([]);
+  });
 });

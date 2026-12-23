@@ -7,13 +7,15 @@ export interface UserPreferences {
   readonly sfxVolume: number; // 0..1
   readonly audioMuted: boolean;
   readonly qualityPreset: QualityPreset;
+  readonly combatCutaway: boolean;
 }
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   bgmVolume: 0.72,
   sfxVolume: 0.80,
   audioMuted: false,
-  qualityPreset: 'high'
+  qualityPreset: 'high',
+  combatCutaway: true
 };
 
 function clamp01(val: number): number {
@@ -55,7 +57,11 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
         typeof parsed.audioMuted === 'boolean'
           ? parsed.audioMuted
           : DEFAULT_USER_PREFERENCES.audioMuted,
-      qualityPreset
+      qualityPreset,
+      combatCutaway:
+        typeof parsed.combatCutaway === 'boolean'
+          ? parsed.combatCutaway
+          : DEFAULT_USER_PREFERENCES.combatCutaway
     };
   } catch {
     return DEFAULT_USER_PREFERENCES;

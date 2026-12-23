@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { CoId, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
-import { localizeCoInfo, localizeMapName, localizeRegionName, useLocale } from '../i18n';
+import { getInterludeAfterMap, getInterludeBeforeMap, type InterludeSpec } from '../data/interludes';
+import { localizeCoInfo, localizeMapName, localizeRegionName, t, useLocale } from '../i18n';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
 import {
   WORLD_ATLAS_DECOR,
@@ -19,6 +20,7 @@ import {
   type CampaignProgressMap,
   type MissionBestRecord
 } from './campaignProgress';
+import { isInterludeUnlocked } from './interludeProgress';
 import { resolveCoPortraitUrl } from './portraitResolver';
 import { StampIcon } from './StampIcons';
 
@@ -42,8 +44,10 @@ export interface WorldMapNodeViewModel {
 export interface WorldMapViewProps {
   readonly campaignProgress: CampaignProgressMap;
   readonly forceUnlockAllCos: boolean;
+  readonly seenInterludes?: readonly string[];
   readonly onStartMatch: (mapId: string) => void;
   readonly onReplayStory: (mapId: string, hasClearedOutro: boolean) => void;
+  readonly onReplayInterlude?: (interludeId: string) => void;
   readonly onToggleListView: () => void;
 }
 
@@ -138,6 +142,97 @@ export function WorldMapView(props: WorldMapViewProps) {
   const canReplaySelected =
     selectedVm.unlocked &&
     (selectedVm.hasIntro || (selectedVm.cleared && selectedVm.hasOutro));
+
+  const seenInterludes = props.seenInterludes ?? [];
+
+  const selectedPreInterlude = useMemo(() => {
+    const spec = getInterludeBeforeMap(selectedVm.node.mapId);
+    if (!spec) return null;
+    const unlocked = isInterludeUnlocked(
+      spec,
+      props.campaignProgress,
+      seenInterludes,
+      ORDERED_CAMPAIGN_IDS,
+      props.forceUnlockAllCos
+    );
+    return unlocked ? spec : null;
+  }, [selectedVm.node.mapId, props.campaignProgress, seenInterludes, props.forceUnlockAllCos]);
+
+  const routeBookmarks = useMemo(() => {
+    const items: Array<{
+      readonly spec: InterludeSpec;
+      readonly code: string;
+      readonly x: number;
+      readonly y: number;
+    }> = [];
+    // I0 开篇书签（位于 0-1 节点左上方偏移）
+    const firstNode = nodeModels[0]?.node;
+    const i0 = firstNode ? getInterludeBeforeMap(firstNode.mapId) : null;
+    if (
+      firstNode &&
+      i0 &&
+      isInterludeUnlocked(
+        i0,
+        props.campaignProgress,
+        seenInterludes,
+        ORDERED_CAMPAIGN_IDS,
+        props.forceUnlockAllCos
+      )
+    ) {
+      items.push({
+        spec: i0,
+        code: 'I0',
+        x: Math.max(44, firstNode.coord2d[0] - 46),
+        y: Math.max(42, firstNode.coord2d[1] - 28)
+      });
+    }
+    // 关间连线中点书签（I1 ~ I10）
+    for (let i = 0; i < nodeModels.length - 1; i++) {
+      const a = nodeModels[i]!;
+      const b = nodeModels[i + 1]!;
+      const spec = getInterludeBeforeMap(b.node.mapId);
+      if (!spec) continue;
+      if (
+        !isInterludeUnlocked(
+          spec,
+          props.campaignProgress,
+          seenInterludes,
+          ORDERED_CAMPAIGN_IDS,
+          props.forceUnlockAllCos
+        )
+      ) {
+        continue;
+      }
+      items.push({
+        spec,
+        code: `I${i + 1}`,
+        x: (a.node.coord2d[0] + b.node.coord2d[0]) * 0.5,
+        y: (a.node.coord2d[1] + b.node.coord2d[1]) * 0.5
+      });
+    }
+    // 尾声 E 书签（通关 2-4 后位于终关右下方）
+    const lastNode = nodeModels[nodeModels.length - 1]?.node;
+    const epilogue = lastNode ? getInterludeAfterMap(lastNode.mapId) : null;
+    if (
+      lastNode &&
+      epilogue &&
+      isInterludeUnlocked(
+        epilogue,
+        props.campaignProgress,
+        seenInterludes,
+        ORDERED_CAMPAIGN_IDS,
+        props.forceUnlockAllCos
+      )
+    ) {
+      items.push({
+        spec: epilogue,
+        code: 'E',
+        x: Math.min(ATLAS_WIDTH - 46, lastNode.coord2d[0] + 46),
+        y: Math.min(ATLAS_HEIGHT - 42, lastNode.coord2d[1] + 24)
+      });
+    }
+    return items;
+  }, [nodeModels, props.campaignProgress, seenInterludes, props.forceUnlockAllCos]);
 
   const renderCoChip = (coId: CoId) => {
     const co = CO_DEFS[coId];
@@ -427,6 +522,27 @@ export function WorldMapView(props: WorldMapViewProps) {
                   </button>
                 );
               })}
+
+              {/* 幕间折页书签节点（Phase 3 手动重温入口） */}
+              {props.onReplayInterlude &&
+                routeBookmarks.map((bm) => {
+                  const leftPct = (bm.x / ATLAS_WIDTH) * 100;
+                  const topPct = (bm.y / ATLAS_HEIGHT) * 100;
+                  return (
+                    <button
+                      key={`bm-${bm.spec.id}`}
+                      type="button"
+                      style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                      class="world-interlude-bookmark"
+                      data-testid={`world-interlude-bookmark-${bm.spec.id}`}
+                      title={`幕间手记 ${bm.code} · ${bm.spec.title}`}
+                      aria-label={`重温幕间手记 ${bm.code} ${bm.spec.title}`}
+                      onClick={() => props.onReplayInterlude?.(bm.spec.id)}
+                    >
+                      <span class="world-bookmark-code">{bm.code}</span>
+                    </button>
+                  );
+                })}
             </div>
           </div>
         </div>
@@ -476,6 +592,16 @@ export function WorldMapView(props: WorldMapViewProps) {
           </div>
 
           <div class="world-drawer-actions">
+            {selectedPreInterlude && props.onReplayInterlude && (
+              <button
+                type="button"
+                class="touch-btn world-interlude-drawer-btn"
+                data-testid="world-drawer-interlude-btn"
+                onClick={() => props.onReplayInterlude?.(selectedPreInterlude.id)}
+              >
+                {t('world.interludeBtn', { title: selectedPreInterlude.title }, locale)}
+              </button>
+            )}
             <button
               type="button"
               class="touch-btn world-replay-btn"

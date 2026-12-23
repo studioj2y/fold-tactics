@@ -52,16 +52,20 @@ import { CO_DEFS, PLAYABLE_CO_IDS } from '../data/cos';
 import {
   getInterludeAfterMap,
   getInterludeBeforeMap,
+  getInterludeById,
   type InterludeSpec
 } from '../data/interludes';
 import { BUILTIN_MAPS, CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
 import {
   hasSkipInterludeParam,
+  loadInterludeChoices,
   loadSeenInterludes,
   markInterludeSeen,
   recordInterludeChoice,
   shouldAutoPlayInterlude
 } from './interludeProgress';
+import { buildCombatCutawayEvent, type CombatCutawayEvent } from './combatCutaway';
+import { CombatCutawayOverlay } from './CombatCutawayOverlay';
 import {
   hasForceUnlockParam,
   isCampaignMapUnlocked,
@@ -645,6 +649,9 @@ export function App() {
   const [prologueOpen, setPrologueOpen] = useState<boolean>(false);
   const [prologueAudioNeedsUnlock, setPrologueAudioNeedsUnlock] = useState<boolean>(false);
   const [seenInterludes, setSeenInterludes] = useState<readonly string[]>(() => loadSeenInterludes());
+  const [interludeChoices, setInterludeChoices] = useState<Readonly<Record<string, string>>>(() =>
+    loadInterludeChoices()
+  );
   const [activeInterlude, setActiveInterlude] = useState<{
     readonly spec: InterludeSpec;
     readonly pendingMapId: string | null;
@@ -683,6 +690,14 @@ export function App() {
   const [bgmVolume, setBgmVolume] = useState(initialPrefs.bgmVolume);
   const [sfxVolume, setSfxVolume] = useState(initialPrefs.sfxVolume);
   const [qualityPreset, setQualityPreset] = useState<QualityPreset>(initialPrefs.qualityPreset);
+  const [combatCutawayEnabled, setCombatCutawayEnabled] = useState<boolean>(
+    initialPrefs.combatCutaway
+  );
+  const combatCutawayEnabledRef = useRef<boolean>(initialPrefs.combatCutaway);
+  combatCutawayEnabledRef.current = combatCutawayEnabled;
+  const [combatCutawayEvent, setCombatCutawayEvent] = useState<CombatCutawayEvent | null>(null);
+  const combatCutawaySeqRef = useRef(1);
+  const combatCutawayTimerRef = useRef<number | null>(null);
   const [turnBanner, setTurnBanner] = useState<TurnBannerPayload | null>(null);
   const [combatPopups, setCombatPopups] = useState<CombatFloatPopup[]>([]);
   const [actedThisTurn, setActedThisTurn] = useState(false);
@@ -996,13 +1011,22 @@ export function App() {
     pendingPopupTimersRef.current.add(timerId);
   };
 
+  const dismissCombatCutaway = (): void => {
+    if (combatCutawayTimerRef.current !== null) {
+      window.clearTimeout(combatCutawayTimerRef.current);
+      combatCutawayTimerRef.current = null;
+    }
+    setCombatCutawayEvent(null);
+  };
+
   const triggerAttackPaperFx = (
     prevState: GameState,
     nextState: GameState,
     unitId: string,
     path: readonly Coord[],
     target: Coord,
-    events: readonly DomainEvent[]
+    events: readonly DomainEvent[],
+    isFastAi = false
   ): void => {
     const prevAtk = prevState.units.find((u) => u.id === unitId);
     const attackerFrom = path[path.length - 1] ?? prevAtk?.pos ?? target;
@@ -1051,6 +1075,32 @@ export function App() {
         destroyedAttackerUnit: destroyedAttacker && prevAtk ? prevAtk : null
       }
     );
+    if (combatCutawayEnabledRef.current) {
+      const cutaway = buildCombatCutawayEvent(
+        prevState,
+        nextState,
+        unitId,
+        path,
+        target,
+        events,
+        combatCutawaySeqRef.current++,
+        { fastAi: isFastAi, moveDelayMs: Math.round(moveDelaySec * 1000) }
+      );
+      if (cutaway) {
+        if (combatCutawayTimerRef.current !== null) {
+          window.clearTimeout(combatCutawayTimerRef.current);
+        }
+        setCombatCutawayEvent(cutaway);
+        const holdCutaway =
+          typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).has('hold_cutaway');
+        const totalMs = holdCutaway ? 45000 : cutaway.durationMs + cutaway.delayMs;
+        combatCutawayTimerRef.current = window.setTimeout(() => {
+          combatCutawayTimerRef.current = null;
+          setCombatCutawayEvent(null);
+        }, totalMs);
+      }
+    }
   };
 
   const dismissCutIn = (): void => {
@@ -1909,8 +1959,14 @@ export function App() {
   }, [viewMode, titleOpen, launcherOpen, hasStartedMatch, viewState, vision, hotseatHandoffOpen, uiState, hoveredCoord, cursorCoord, fogCoords, auraHexes, dangerZone]);
 
   useEffect(() => {
-    saveUserPreferences({ bgmVolume, sfxVolume, audioMuted, qualityPreset });
-  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset]);
+    saveUserPreferences({
+      bgmVolume,
+      sfxVolume,
+      audioMuted,
+      qualityPreset,
+      combatCutaway: combatCutawayEnabled
+    });
+  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset, combatCutawayEnabled]);
 
   useEffect(() => {
     if (viewMode !== 'match' || !hasStartedMatch || titleOpen) {
@@ -2148,7 +2204,15 @@ export function App() {
           (e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged' || e.type === 'PipeSeamDamaged'
         )
       ) {
-        triggerAttackPaperFx(cur.matchState, nextState, cmd.unitId, cmd.path, cmd.target, nextEvents);
+        triggerAttackPaperFx(
+          cur.matchState,
+          nextState,
+          cmd.unitId,
+          cmd.path,
+          cmd.target,
+          nextEvents,
+          cur.aiSpeed > 1
+        );
       }
     }, delay);
 
@@ -2636,6 +2700,7 @@ export function App() {
     dismissRadioToast();
     seenRadioKeysRef.current.clear();
     setCombatPopups([]);
+    dismissCombatCutaway();
     setStoryReplayQueue(null);
     setStoryStage(null);
     setArchiveOpen(false);
@@ -2687,6 +2752,7 @@ export function App() {
     }
     setViewMode(nextMode);
     setCombatPopups([]);
+    dismissCombatCutaway();
     setDrawerOpen(false);
     setWelcomeOpen(false);
     setTitleOpen(false);
@@ -2757,6 +2823,13 @@ export function App() {
     setActiveInterlude({ spec: epilogue, pendingMapId: null, cos: selectedCos });
   };
 
+  const replayInterludeById = (interludeId: string): void => {
+    const spec = getInterludeById(interludeId);
+    if (!spec) return;
+    soundBankRef.current?.play('paper_flap');
+    setActiveInterlude({ spec, pendingMapId: null, cos: selectedCos });
+  };
+
   const closeInterlude = (reason: 'finish' | 'skip'): void => {
     if (!activeInterlude) return;
     soundBankRef.current?.play(reason === 'finish' ? 'paper_flap' : 'ui_tap');
@@ -2771,7 +2844,8 @@ export function App() {
   };
 
   const handleInterludeChoice = (interludeId: string, optionId: string): void => {
-    recordInterludeChoice(interludeId, optionId);
+    const updated = recordInterludeChoice(interludeId, optionId);
+    setInterludeChoices(updated);
   };
 
   const startNewMatch = (targetMapId: string, customCos: readonly [CoId, CoId] | null = selectedCos): void => {
@@ -2788,6 +2862,7 @@ export function App() {
       return;
     }
     setCombatPopups([]);
+    dismissCombatCutaway();
     const isLockedCampaign = base.mode === 'campaign' && base.campaign?.lockLoadout !== false;
     const effectiveOpponentMode: OpponentMode = base.mode === 'campaign' ? 'ai' : opponentMode;
     if (base.mode === 'campaign') {
@@ -2875,6 +2950,7 @@ export function App() {
     const latestSaved = loadMatchSession() ?? savedSession;
     if (!latestSaved) return;
     setCombatPopups([]);
+    dismissCombatCutaway();
     setUndoStack([]);
     setDangerZoneActive(false);
     setCodexOpen(false);
@@ -3240,6 +3316,17 @@ export function App() {
     rendererRef.current?.setQualityPreset(preset);
   };
 
+  const handleToggleCombatCutaway = (): void => {
+    setCombatCutawayEnabled((prev) => {
+      const next = !prev;
+      if (!next) {
+        dismissCombatCutaway();
+      }
+      return next;
+    });
+    soundBankRef.current?.play('ui_tap');
+  };
+
   return (
     <div class={`viewport-shell${viewportSize.isPortrait ? ' is-forced-landscape' : ''}`}>
       <canvas ref={canvasRef} class="stage-canvas" />
@@ -3375,6 +3462,8 @@ export function App() {
           bgmVolume={bgmVolume}
           sfxVolume={sfxVolume}
           qualityPreset={qualityPreset}
+          combatCutawayEnabled={combatCutawayEnabled}
+          onToggleCombatCutaway={handleToggleCombatCutaway}
           undoCount={undoStack.length}
           undoLabel={undoStack.length > 0 ? undoStack[undoStack.length - 1]!.label : null}
           dangerZoneActive={dangerZoneActive}
@@ -3472,6 +3561,8 @@ export function App() {
           campaignViewMode={campaignViewMode}
           onSetCampaignViewMode={setCampaignViewMode}
           onReplayStory={replayCampaignStory}
+          onReplayInterlude={replayInterludeById}
+          seenInterludes={seenInterludes}
           onOpenArchive={(focusCoId) => openArchiveModal(focusCoId)}
           campaignProgress={campaignProgress}
           forceUnlockAllCos={forceUnlockAllCos}
@@ -3517,6 +3608,15 @@ export function App() {
           }}
         />
       )}
+
+      {viewMode === 'match' &&
+        !titleOpen &&
+        !launcherOpen &&
+        !storyModalOpen &&
+        !hotseatHandoffOpen &&
+        !cutInBanner && (
+          <CombatCutawayOverlay event={combatCutawayEvent} onDismiss={dismissCombatCutaway} />
+        )}
 
       {viewMode === 'match' &&
         !titleOpen &&
@@ -3570,6 +3670,9 @@ export function App() {
           initialCoId={archiveFocusCoId}
           campaignProgress={campaignProgress}
           forceUnlockAllCos={forceUnlockAllCos}
+          seenInterludes={seenInterludes}
+          interludeChoices={interludeChoices}
+          onReplayInterlude={replayInterludeById}
           onClose={closeArchiveModal}
         />
       )}
