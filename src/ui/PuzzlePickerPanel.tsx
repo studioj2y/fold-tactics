@@ -1,5 +1,5 @@
 import { PUZZLE_ENTRIES } from '../data/puzzles';
-import { useLocale } from '../i18n';
+import { localizePuzzleMeta, useLocale, useNarrativePack } from '../i18n';
 import type { PuzzleProgressMap } from './puzzleProgress';
 
 export interface PuzzlePickerPanelProps {
@@ -15,6 +15,7 @@ const TIERS = [
 
 export function PuzzlePickerPanel({ progress, onStartPuzzle }: PuzzlePickerPanelProps) {
   const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
   const solvedCount = PUZZLE_ENTRIES.filter((p) => Boolean(progress[p.spec.id])).length;
 
   return (
@@ -41,7 +42,14 @@ export function PuzzlePickerPanel({ progress, onStartPuzzle }: PuzzlePickerPanel
               <h4 class="puzzle-tier-title">{locale === 'en-US' ? tier.en : tier.zh}</h4>
               <div class="puzzle-grid">
                 {items.map((entry) => {
-                  const meta = entry.spec.puzzle!;
+                  const localized = localizePuzzleMeta(
+                    entry.spec.id,
+                    entry.spec.name,
+                    entry.spec.puzzle!,
+                    locale,
+                    narrativePack
+                  );
+                  const meta = localized.meta;
                   const solved = Boolean(progress[entry.spec.id]);
                   return (
                     <button
@@ -55,10 +63,16 @@ export function PuzzlePickerPanel({ progress, onStartPuzzle }: PuzzlePickerPanel
                         <span class="badge faction-bg-crimson">{meta.code}</span>
                         <span class="puzzle-tag">{meta.mechanicTag}</span>
                         <span class={`puzzle-status ${solved ? 'is-done' : ''}`}>
-                          {solved ? '★ 已破局' : `${meta.turnLimit} 回合`}
+                          {solved
+                            ? locale === 'en-US'
+                              ? '★ Solved'
+                              : '★ 已破局'
+                            : locale === 'en-US'
+                              ? `${meta.turnLimit}T`
+                              : `${meta.turnLimit} 回合`}
                         </span>
                       </div>
-                      <strong>{entry.spec.name}</strong>
+                      <strong>{localized.name}</strong>
                       <small>{meta.objectiveSummary}</small>
                     </button>
                   );

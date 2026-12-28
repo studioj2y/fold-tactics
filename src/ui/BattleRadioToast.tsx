@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { BattleRadioQuip, BossPartId, CoId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
+import { localizeCoInfo, useLocale } from '../i18n';
 import { PAPER_PALETTE } from '../render/palette';
 import { resolveCoPortraitUrl } from './portraitResolver';
 
@@ -73,6 +74,7 @@ export function pickBattleRadioQuip(
  * 战地电台短气泡：右上角非阻塞纸艺电台卡片，展示 CO 表情立绘与单行战地快讯，点击可立即收起。
  */
 export function BattleRadioToast({ quip, onDismiss }: BattleRadioToastProps) {
+  const locale = useLocale();
   const [imgFailed, setImgFailed] = useState(false);
   const portraitUrl = quip
     ? resolveCoPortraitUrl(quip.speakerCo, quip.expression ?? 'default')
@@ -87,6 +89,7 @@ export function BattleRadioToast({ quip, onDismiss }: BattleRadioToastProps) {
   }
 
   const co = CO_DEFS[quip.speakerCo];
+  const coLoc = localizeCoInfo(quip.speakerCo, locale);
   const ramp = PAPER_PALETTE.factions[co.faction];
 
   return (
@@ -95,14 +98,14 @@ export function BattleRadioToast({ quip, onDismiss }: BattleRadioToastProps) {
       data-testid="battle-radio-toast"
       role="status"
       aria-live="polite"
-      title="点击收起战地电台"
+      title={locale === 'en-US' ? 'Click to dismiss field radio' : '点击收起战地电台'}
       onClick={onDismiss}
     >
       <div class="battle-radio-portrait" style={{ backgroundColor: PAPER_PALETTE.deskWood }}>
         {portraitUrl && !imgFailed ? (
           <img
             src={portraitUrl}
-            alt={co.name}
+            alt={coLoc.name}
             class="battle-radio-portrait-img"
             decoding="async"
             onError={() => setImgFailed(true)}
@@ -118,7 +121,7 @@ export function BattleRadioToast({ quip, onDismiss }: BattleRadioToastProps) {
       <div class="battle-radio-copy">
         <div class="battle-radio-meta">
           <span class={`badge faction-bg-${co.faction}`}>RADIO</span>
-          <strong class={`battle-radio-speaker faction-ink-${co.faction}`}>{co.name}</strong>
+          <strong class={`battle-radio-speaker faction-ink-${co.faction}`}>{coLoc.name}</strong>
         </div>
         <p class="battle-radio-text" data-testid="battle-radio-text">
           {quip.text}

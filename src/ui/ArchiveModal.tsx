@@ -11,7 +11,18 @@ import {
   type VisibleCoDossier
 } from '../data/loreArchive';
 import { CAMPAIGN_MAPS } from '../data/maps';
-import { t, useLocale } from '../i18n';
+import {
+  localizeCoInfo,
+  localizeFactionName,
+  localizeInterludeSpec,
+  localizeTagBonds,
+  localizeVisibleCoDossiers,
+  localizeVisibleFactionLore,
+  localizeWorldChronicles,
+  t,
+  useLocale,
+  useNarrativePack
+} from '../i18n';
 import type { CampaignProgressMap } from './campaignProgress';
 import {
   isInterludeUnlocked,
@@ -46,27 +57,22 @@ export interface ArchiveModalProps {
   readonly onClose: () => void;
 }
 
-const FACTION_NAMES: Record<FactionId, string> = {
-  crimson: '绯红联邦',
-  azure: '蔚蓝同盟',
-  amber: '琥珀共和',
-  verdant: '苍翠议会',
-  soot: '煤烟辛迪加'
-};
-
 const PORTRAIT_VARIANT_OPTIONS: readonly {
   readonly id: CoPortraitVariant;
-  readonly label: string;
+  readonly labelZh: string;
+  readonly labelEn: string;
 }[] = [
-  { id: 'default', label: '常态' },
-  { id: 'happy', label: '喜悦' },
-  { id: 'serious', label: '凝重' },
-  { id: 'shocked', label: '惊愕' },
-  { id: 'power', label: '必杀' }
+  { id: 'default', labelZh: '常态', labelEn: 'Default' },
+  { id: 'happy', labelZh: '喜悦', labelEn: 'Happy' },
+  { id: 'serious', labelZh: '凝重', labelEn: 'Serious' },
+  { id: 'shocked', labelZh: '惊愕', labelEn: 'Shocked' },
+  { id: 'power', labelZh: '必杀', labelEn: 'Power' }
 ];
 
 export function ArchiveModal(props: ArchiveModalProps) {
   const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
+  const isEn = locale === 'en-US';
   const [activeTab, setActiveTab] = useState<ArchiveTab>('cos');
   const [selectedCoId, setSelectedCoId] = useState<CoId>('blaze');
   const [selectedVariant, setSelectedVariant] = useState<CoPortraitVariant>('default');
@@ -80,20 +86,23 @@ export function ArchiveModal(props: ArchiveModalProps) {
 
   const interludeEntries = useMemo(
     () =>
-      INTERLUDES.map((spec, idx) => ({
-        spec,
-        code: spec.id === 'interlude_epilogue' ? 'E' : `I${idx}`,
-        unlocked: isInterludeUnlocked(
+      INTERLUDES.map((rawSpec, idx) => {
+        const spec = localizeInterludeSpec(rawSpec, locale, narrativePack) ?? rawSpec;
+        return {
           spec,
-          props.campaignProgress,
-          seenInterludes,
-          ORDERED_CAMPAIGN_MAP_IDS,
-          props.forceUnlockAllCos
-        ),
-        seen: seenInterludes.includes(spec.id),
-        chosenLabel: findChoiceOptionLabel(spec, interludeChoices[spec.id])
-      })),
-    [props.campaignProgress, props.forceUnlockAllCos, seenInterludes, interludeChoices]
+          code: spec.id === 'interlude_epilogue' ? 'E' : `I${idx}`,
+          unlocked: isInterludeUnlocked(
+            rawSpec,
+            props.campaignProgress,
+            seenInterludes,
+            ORDERED_CAMPAIGN_MAP_IDS,
+            props.forceUnlockAllCos
+          ),
+          seen: seenInterludes.includes(spec.id),
+          chosenLabel: findChoiceOptionLabel(spec, interludeChoices[spec.id])
+        };
+      }),
+    [props.campaignProgress, props.forceUnlockAllCos, seenInterludes, interludeChoices, locale, narrativePack]
   );
 
   const unlockedInterludeCount = interludeEntries.filter((item) => item.unlocked).length;
@@ -103,18 +112,38 @@ export function ArchiveModal(props: ArchiveModalProps) {
   };
 
   const visibleDossiers = useMemo(
-    () => getVisibleCoDossiers(props.campaignProgress, props.forceUnlockAllCos),
-    [props.campaignProgress, props.forceUnlockAllCos]
+    () =>
+      localizeVisibleCoDossiers(
+        getVisibleCoDossiers(props.campaignProgress, props.forceUnlockAllCos),
+        locale,
+        narrativePack
+      ),
+    [props.campaignProgress, props.forceUnlockAllCos, locale, narrativePack]
   );
 
   const visibleFactions = useMemo(
-    () => getVisibleFactionLore(props.campaignProgress, props.forceUnlockAllCos),
-    [props.campaignProgress, props.forceUnlockAllCos]
+    () =>
+      localizeVisibleFactionLore(
+        getVisibleFactionLore(props.campaignProgress, props.forceUnlockAllCos),
+        locale,
+        narrativePack
+      ),
+    [props.campaignProgress, props.forceUnlockAllCos, locale, narrativePack]
   );
 
   const visibleBonds = useMemo(
-    () => getVisibleTagBonds(props.campaignProgress, props.forceUnlockAllCos),
-    [props.campaignProgress, props.forceUnlockAllCos]
+    () =>
+      localizeTagBonds(
+        getVisibleTagBonds(props.campaignProgress, props.forceUnlockAllCos),
+        locale,
+        narrativePack
+      ),
+    [props.campaignProgress, props.forceUnlockAllCos, locale, narrativePack]
+  );
+
+  const chronicles = useMemo(
+    () => localizeWorldChronicles(WORLD_CHRONICLE_CHAPTERS, locale, narrativePack),
+    [locale, narrativePack]
   );
 
   useEffect(() => {
@@ -216,26 +245,30 @@ export function ArchiveModal(props: ArchiveModalProps) {
         data-testid="archive-card"
         role="dialog"
         aria-modal="true"
-        aria-label="战情档案馆"
+        aria-label={isEn ? 'War Archive' : '战情档案馆'}
       >
         <div class="modal-header archive-header">
           <span class="launcher-header-title">
             <span class="badge">ARCHIVE</span>
-            <span>战情档案馆 · 第一卷「煤烟与白羽」</span>
+            <span>
+              {isEn
+                ? 'War Archive · Vol. I: Soot & White Feather'
+                : '战情档案馆 · 第一卷「煤烟与白羽」'}
+            </span>
           </span>
           <button
             type="button"
             class="touch-btn launcher-nav-btn"
             data-testid="archive-close-btn"
-            aria-label="关闭战情档案馆"
+            aria-label={isEn ? 'Close War Archive' : '关闭战情档案馆'}
             onClick={props.onClose}
           >
             <StampIcon kind="cancel" />
-            <span>关闭</span>
+            <span>{isEn ? 'Close' : '关闭'}</span>
           </button>
         </div>
 
-        <div class="archive-tab-bar" role="tablist" aria-label="战情档案馆分类">
+        <div class="archive-tab-bar" role="tablist" aria-label={isEn ? 'Archive Sections' : '战情档案馆分类'}>
           <button
             type="button"
             role="tab"
@@ -244,7 +277,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
             data-testid="archive-tab-cos"
             onClick={() => setActiveTab('cos')}
           >
-            指挥官人物志
+            {isEn ? 'Commanders' : '指挥官人物志'}
           </button>
           <button
             type="button"
@@ -254,7 +287,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
             data-testid="archive-tab-world"
             onClick={() => setActiveTab('world')}
           >
-            势力与世界志
+            {isEn ? 'World & Factions' : '势力与世界志'}
           </button>
           <button
             type="button"
@@ -264,7 +297,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
             data-testid="archive-tab-bonds"
             onClick={() => setActiveTab('bonds')}
           >
-            羁绊手账
+            {isEn ? 'Tag Bonds' : '羁绊手账'}
           </button>
           <button
             type="button"
@@ -281,9 +314,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
         <div class="archive-body" ref={bodyRef}>
           {activeTab === 'cos' && activeDossier && activeCoDef && (
             <div class="archive-cos-spread">
-              <aside class="archive-co-roster" aria-label="指挥官名录">
+              <aside class="archive-co-roster" aria-label={isEn ? 'Commander Roster' : '指挥官名录'}>
                 <div class="archive-section-note">
-                  已收录 {visibleDossiers.length} / 12 位战地人物
+                  {isEn
+                    ? `Recorded ${visibleDossiers.length} / 12 Commanders`
+                    : `已收录 ${visibleDossiers.length} / 12 位战地人物`}
                 </div>
                 <div class="archive-co-list">
                   {visibleDossiers.map((dossier) => {
@@ -345,8 +380,9 @@ export function ArchiveModal(props: ArchiveModalProps) {
                       )}
                     </div>
 
-                    <div class="archive-expr-bar" role="group" aria-label="立绘神态切换">
+                    <div class="archive-expr-bar" role="group" aria-label={isEn ? 'Portrait Expressions' : '立绘神态切换'}>
                       {PORTRAIT_VARIANT_OPTIONS.map((opt) => {
+                        const optLabel = isEn ? opt.labelEn : opt.labelZh;
                         const isSecretaryLocked =
                           activeDossier.stage === 'secretary' && opt.id !== 'default';
                         const isAvailable =
@@ -361,12 +397,16 @@ export function ArchiveModal(props: ArchiveModalProps) {
                             data-testid={`archive-expr-${opt.id}`}
                             title={
                               isAvailable
-                                ? `查看${opt.label}立绘`
-                                : `${opt.label}立绘尚未归档`
+                                ? isEn
+                                  ? `View ${optLabel} portrait`
+                                  : `查看${optLabel}立绘`
+                                : isEn
+                                  ? `${optLabel} portrait locked`
+                                  : `${optLabel}立绘尚未归档`
                             }
                             onClick={() => setSelectedVariant(opt.id)}
                           >
-                            {opt.label}
+                            {optLabel}
                           </button>
                         );
                       })}
@@ -376,7 +416,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
                   <div class="archive-detail-meta">
                     <div class="archive-detail-badges">
                       <span class={`badge faction-bg-${activeDossier.faction}`}>
-                        {FACTION_NAMES[activeDossier.faction]}
+                        {localizeFactionName(activeDossier.faction, locale)}
                       </span>
                       <span class="archive-role-chip">{activeDossier.roleLabel}</span>
                     </div>
@@ -390,11 +430,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
 
                     <div class="archive-prefs-grid">
                       <div class="archive-pref-item">
-                        <span class="archive-pref-label">喜欢</span>
+                        <span class="archive-pref-label">{isEn ? 'Likes' : '喜欢'}</span>
                         <span>{activeDossier.likes}</span>
                       </div>
                       <div class="archive-pref-item">
-                        <span class="archive-pref-label">讨厌</span>
+                        <span class="archive-pref-label">{isEn ? 'Dislikes' : '讨厌'}</span>
                         <span>{activeDossier.dislikes}</span>
                       </div>
                     </div>
@@ -408,7 +448,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
                     <div class="archive-vehicle-box" data-testid="archive-vehicle-box">
                       <div class="archive-vehicle-head">
                         <StampIcon kind="settings" className="inline-stamp" />
-                        <strong>专属座驾：{activeCoDef.vehicleName}</strong>
+                        <strong>
+                          {isEn
+                            ? `Signature Rig · ${activeDossier.name}`
+                            : `专属座驾：${activeCoDef.vehicleName}`}
+                        </strong>
                       </div>
                       <p class="archive-vehicle-note">{activeDossier.vehicleNote}</p>
                     </div>
@@ -416,14 +460,21 @@ export function ArchiveModal(props: ArchiveModalProps) {
 
                   {activeDossier.stage !== 'secretary' && (
                     <div class="archive-bond-summary">
-                      <span>已解锁羁绊：{activeBonds.length} 组</span>
+                      <span>
+                        {isEn
+                          ? `Unlocked Bonds: ${activeBonds.length}`
+                          : `已解锁羁绊：${activeBonds.length} 组`}
+                      </span>
                       {activeBonds.length > 0 && (
                         <span class="archive-bond-partners">
                           {activeBonds
                             .map((b) => {
                               const partnerId =
                                 b.pair[0] === activeDossier.coId ? b.pair[1] : b.pair[0];
-                              return `${CO_DEFS[partnerId].name}（${b.title}）`;
+                              const partnerName = localizeCoInfo(partnerId, locale).name;
+                              return isEn
+                                ? `${partnerName} (${b.title})`
+                                : `${partnerName}（${b.title}）`;
                             })
                             .join(' · ')}
                         </span>
@@ -438,9 +489,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
           {activeTab === 'world' && (
             <div class="archive-world-grid">
               <section class="archive-world-section">
-                <h3 class="archive-section-title">千折大陆编年纪要</h3>
+                <h3 class="archive-section-title">
+                  {isEn ? 'Foldland World Chronicle' : '千折大陆编年纪要'}
+                </h3>
                 <div class="archive-chronicle-list">
-                  {WORLD_CHRONICLE_CHAPTERS.map((chap) => (
+                  {chronicles.map((chap) => (
                     <article key={chap.id} class="archive-lore-card">
                       <div class="archive-lore-head">
                         <span class="badge faction-bg-amber">{chap.eraLabel}</span>
@@ -454,7 +507,9 @@ export function ArchiveModal(props: ArchiveModalProps) {
 
               <section class="archive-world-section">
                 <h3 class="archive-section-title">
-                  大陆势力志（已收录 {visibleFactions.length} / 5）
+                  {isEn
+                    ? `Continental Powers (${visibleFactions.length} / 5)`
+                    : `大陆势力志（已收录 ${visibleFactions.length} / 5）`}
                 </h3>
                 <div class="archive-faction-list">
                   {visibleFactions.map((fac) => (
@@ -466,10 +521,14 @@ export function ArchiveModal(props: ArchiveModalProps) {
                         <span class={`badge faction-bg-${fac.faction}`}>{fac.name}</span>
                         <strong>{fac.tagline}</strong>
                         {fac.stage === 'initial' && (
-                          <span class="archive-stage-tag">初探情报</span>
+                          <span class="archive-stage-tag">
+                            {isEn ? 'Initial Intel' : '初探情报'}
+                          </span>
                         )}
                       </div>
-                      <p class="archive-lore-geo">风土：{fac.geography}</p>
+                      <p class="archive-lore-geo">
+                        {isEn ? `Geography: ${fac.geography}` : `风土：${fac.geography}`}
+                      </p>
                       <p class="archive-lore-copy">{fac.overview}</p>
                     </article>
                   ))}
@@ -481,16 +540,22 @@ export function ArchiveModal(props: ArchiveModalProps) {
           {activeTab === 'bonds' && (
             <div class="archive-bonds-wrap">
               <div class="archive-section-note">
-                已解锁联合羁绊：{visibleBonds.length} / 20 组
+                {isEn
+                  ? `Unlocked Tag Bonds: ${visibleBonds.length} / 20`
+                  : `已解锁联合羁绊：${visibleBonds.length} / 20 组`}
               </div>
               {visibleBonds.length === 0 ? (
                 <div class="archive-empty-note">
-                  随着战役推进与四国指挥官合流，双人羁绊手账将在此自动点亮。
+                  {isEn
+                    ? 'As allied commanders unite across the campaign, their Tag Bond entries will appear here.'
+                    : '随着战役推进与四国指挥官合流，双人羁绊手账将在此自动点亮。'}
                 </div>
               ) : (
                 <div class="archive-bonds-grid">
                   {visibleBonds.map((bond) => {
                     const [coA, coB] = bond.pair;
+                    const nameA = localizeCoInfo(coA, locale).name;
+                    const nameB = localizeCoInfo(coB, locale).name;
                     const urlA = resolveCoPortraitUrl(coA, 'default');
                     const urlB = resolveCoPortraitUrl(coB, 'default');
                     const firstSkit = bond.supportSkits?.[0] ?? null;
@@ -510,7 +575,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
                               <span class="archive-bond-avatar-frame">
                                 <img
                                   src={urlA}
-                                  alt={CO_DEFS[coA].name}
+                                  alt={nameA}
                                   class="archive-co-thumb"
                                   loading="lazy"
                                   decoding="async"
@@ -522,7 +587,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
                               <span class="archive-bond-avatar-frame">
                                 <img
                                   src={urlB}
-                                  alt={CO_DEFS[coB].name}
+                                  alt={nameB}
                                   class="archive-co-thumb"
                                   loading="lazy"
                                   decoding="async"
@@ -534,7 +599,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
                           <div class="archive-bond-title-wrap">
                             <strong>{bond.title}</strong>
                             <small>
-                              {CO_DEFS[coA].name} × {CO_DEFS[coB].name}
+                              {nameA} × {nameB}
                             </small>
                           </div>
                           <span class="archive-bond-stars">
@@ -579,10 +644,11 @@ export function ArchiveModal(props: ArchiveModalProps) {
                               >
                                 {resolvedSkit.lines.map((line, lineIdx) => {
                                   const speaker = CO_DEFS[line.speakerCo];
+                                  const speakerName = localizeCoInfo(line.speakerCo, locale).name;
                                   return (
                                     <div key={`${firstSkit.id}-${lineIdx}`} class="archive-skit-line">
                                       <strong class={`faction-ink-${speaker.faction}`}>
-                                        {speaker.name}：
+                                        {isEn ? `${speakerName}: ` : `${speakerName}：`}
                                       </strong>
                                       <span>{line.text}</span>
                                     </div>
@@ -603,7 +669,9 @@ export function ArchiveModal(props: ArchiveModalProps) {
           {activeTab === 'interludes' && (
             <div class="archive-interludes-wrap" data-testid="archive-interludes-panel">
               <div class="archive-section-note">
-                已解锁幕间手记：{unlockedInterludeCount} / {INTERLUDES.length} 篇（可随时重温并体验不同参谋抉择）
+                {isEn
+                  ? `Unlocked Interludes: ${unlockedInterludeCount} / ${INTERLUDES.length} (replay anytime to explore alternate choices)`
+                  : `已解锁幕间手记：${unlockedInterludeCount} / ${INTERLUDES.length} 篇（可随时重温并体验不同参谋抉择）`}
               </div>
               <div class="archive-interludes-grid">
                 {interludeEntries.map(({ spec, code, unlocked, seen, chosenLabel }) => {
@@ -635,14 +703,20 @@ export function ArchiveModal(props: ArchiveModalProps) {
                           </div>
                         )}
                         <span class="archive-interlude-code">{code}</span>
-                        {seen && <span class="archive-interlude-seen">已阅</span>}
+                        {seen && (
+                          <span class="archive-interlude-seen">
+                            {isEn ? 'Read' : '已阅'}
+                          </span>
+                        )}
                       </div>
 
                       <div class="archive-interlude-body">
                         <div class="archive-interlude-title-row">
-                          <strong>{unlocked ? spec.title : '未拆封手记'}</strong>
+                          <strong>
+                            {unlocked ? spec.title : isEn ? 'Sealed Note' : '未拆封手记'}
+                          </strong>
                           <span class="archive-interlude-time">
-                            {unlocked ? spec.timeLabel : '？？？'}
+                            {unlocked ? spec.timeLabel : '???'}
                           </span>
                         </div>
                         <p class="archive-interlude-loc">

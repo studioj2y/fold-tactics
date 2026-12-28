@@ -142,6 +142,7 @@ export interface UnitAnimBinding {
   hasYawOverride: boolean;
   mode: 'static' | 'idle_rock' | 'hover';
   readonly phase: number;
+  readonly damageRollZ?: number;
 }
 
 export interface MutableUnitPickTarget3D {
@@ -159,6 +160,8 @@ export interface TileTerrainCacheEntry {
   readonly anims: readonly CardstockAnimatedItem[];
   readonly beacons: readonly THREE.Mesh[];
   readonly bucket: CardstockDisposableBucket;
+  readonly ownerFaction?: FactionId | 'neutral';
+  readonly captureFlag?: THREE.Group | null;
 }
 
 export interface BuiltUnitRecord {

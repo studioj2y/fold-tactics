@@ -126,6 +126,31 @@ const WEATHER_TAG_META: Readonly<
   }
 };
 
+const WEATHER_TAG_META_EN: Readonly<
+  Record<Exclude<WeatherType, 'clear'>, { readonly label: string; readonly detail: string }>
+> = {
+  acid_rain: {
+    label: 'Acid Rain',
+    detail: 'Acid rain drains extra fuel from frontline and air units each turn'
+  },
+  smog: {
+    label: 'Heavy Smog',
+    detail: 'Dense industrial soot trims sightlines; rely on scouts and com towers'
+  },
+  blizzard: {
+    label: 'Blizzard',
+    detail: 'Freezing squalls slow mobility and increase fuel burn'
+  },
+  sandstorm: {
+    label: 'Sandstorm',
+    detail: 'Gale-force dust narrows firing range and vision; watch for ambushes'
+  },
+  thunderstorm: {
+    label: 'Thunderstorm',
+    detail: 'High-altitude lightning disrupts flight corridors and comms'
+  }
+};
+
 /**
  * 获取指定关卡的战前简报预设；遭遇战或未配置简报的地图返回 null。
  */
@@ -136,7 +161,11 @@ export function getMissionBriefing(mapId: string): MissionBriefingSpec | null {
 /**
  * 从地图配置自动提取地形、天候、雾区、限期、Boss 与双 CO 等战场特征标签。
  */
-export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTag[] {
+export function getMissionHazardTags(
+  mapSpec: MapSpec,
+  locale: 'zh-CN' | 'en-US' = 'zh-CN'
+): readonly MissionHazardTag[] {
+  const isEn = locale === 'en-US';
   const tags: MissionHazardTag[] = [];
   const parsed = parseAsciiTerrain(mapSpec.size, mapSpec.rows);
   const flatTiles = parsed.flat();
@@ -149,16 +178,18 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (fogActive) {
     tags.push({
       id: 'fog',
-      label: '迷雾战争',
-      detail: mapSpec.fogEnabled
-        ? '未侦察区域隐藏敌方动向，林地单位具备潜伏隐蔽性'
-        : '当前天候伴随战争迷雾，未侦察区域隐藏敌方动向与林地伏兵',
+      label: isEn ? 'Fog of War' : '迷雾战争',
+      detail: isEn
+        ? 'Unscouted hexes hide enemy movements; forests conceal ambushes'
+        : mapSpec.fogEnabled
+          ? '未侦察区域隐藏敌方动向，林地单位具备潜伏隐蔽性'
+          : '当前天候伴随战争迷雾，未侦察区域隐藏敌方动向与林地伏兵',
       tone: 'fog'
     });
   }
 
   if (mapSpec.weather && mapSpec.weather !== 'clear') {
-    const meta = WEATHER_TAG_META[mapSpec.weather];
+    const meta = isEn ? WEATHER_TAG_META_EN[mapSpec.weather] : WEATHER_TAG_META[mapSpec.weather];
     tags.push({
       id: `weather_${mapSpec.weather}`,
       label: meta.label,
@@ -170,8 +201,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (mapSpec.boss) {
     tags.push({
       id: 'rail_boss',
-      label: '铁道巨炮',
-      detail: `「${mapSpec.boss.name}」沿铁轨推进，须在撞入终点站前摧毁炮塔车`,
+      label: isEn ? 'Rail Behemoth' : '铁道巨炮',
+      detail: isEn
+        ? 'Armored rail cannon advances along the tracks—destroy its turret car before it hits the terminus'
+        : `「${mapSpec.boss.name}」沿铁轨推进，须在撞入终点站前摧毁炮塔车`,
       tone: 'boss'
     });
   }
@@ -179,8 +212,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (mapSpec.units?.some((u) => u.type === 'LEV')) {
     tags.push({
       id: 'leviathan',
-      label: '末日巨像',
-      detail: '敌阵部署高甲决战巨像，推荐远程削甲后集火合围',
+      label: isEn ? 'Behemoth Tank' : '末日巨像',
+      detail: isEn
+        ? 'Heavily armored super-tank deployed; soften with indirect fire before closing in'
+        : '敌阵部署高甲决战巨像，推荐远程削甲后集火合围',
       tone: 'boss'
     });
   }
@@ -189,8 +224,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (seamCount > 0) {
     tags.push({
       id: 'pipe_seam',
-      label: `管线接缝 ×${seamCount}`,
-      detail: '99HP 可击穿接缝；摧毁后可撕开原本不可通行的黄铜管墙',
+      label: isEn ? `Pipe Seams ×${seamCount}` : `管线接缝 ×${seamCount}`,
+      detail: isEn
+        ? '99HP breachable brass seams; shatter them to punch through impassable pipe walls'
+        : '99HP 可击穿接缝；摧毁后可撕开原本不可通行的黄铜管墙',
       tone: 'terrain'
     });
   }
@@ -198,8 +235,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (flatTiles.some((t) => t.terrain === 'mud')) {
     tags.push({
       id: 'mud',
-      label: '泥沼湿地',
-      detail: '轮式与重履带通过受阻，气垫坦可无阻高速穿越',
+      label: isEn ? 'Marshland' : '泥沼湿地',
+      detail: isEn
+        ? 'Bogs down wheeled and heavy tracked units; Hover Assault glides straight across'
+        : '轮式与重履带通过受阻，气垫坦可无阻高速穿越',
       tone: 'terrain'
     });
   }
@@ -208,8 +247,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (comTowerCount > 0) {
     tags.push({
       id: 'com_tower',
-      label: `增幅电塔 ×${comTowerCount}`,
-      detail: '每控制一座电塔可为全军提供 +10% 攻击加成与额外视野',
+      label: isEn ? `Com Towers ×${comTowerCount}` : `增幅电塔 ×${comTowerCount}`,
+      detail: isEn
+        ? 'Each controlled Com Tower grants +10% global ATK and expanded vision'
+        : '每控制一座电塔可为全军提供 +10% 攻击加成与额外视野',
       tone: 'terrain'
     });
   }
@@ -217,8 +258,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (mapSpec.campaign?.surviveDays) {
     tags.push({
       id: 'survive_days',
-      label: `坚守 ${mapSpec.campaign.surviveDays} 日`,
-      detail: `保住己方 HQ 并撑过第 ${mapSpec.campaign.surviveDays} 天结束`,
+      label: isEn ? `Hold ${mapSpec.campaign.surviveDays}D` : `坚守 ${mapSpec.campaign.surviveDays} 日`,
+      detail: isEn
+        ? `Defend your HQ through the end of Day ${mapSpec.campaign.surviveDays}`
+        : `保住己方 HQ 并撑过第 ${mapSpec.campaign.surviveDays} 天结束`,
       tone: 'survive'
     });
   }
@@ -226,8 +269,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (mapSpec.campaign?.turnLimitDays) {
     tags.push({
       id: 'turn_limit',
-      label: `限期 ${mapSpec.campaign.turnLimitDays} 日`,
-      detail: `须在第 ${mapSpec.campaign.turnLimitDays} 天结束前达成胜利条件`,
+      label: isEn ? `Limit ${mapSpec.campaign.turnLimitDays}D` : `限期 ${mapSpec.campaign.turnLimitDays} 日`,
+      detail: isEn
+        ? `Achieve victory before the end of Day ${mapSpec.campaign.turnLimitDays}`
+        : `须在第 ${mapSpec.campaign.turnLimitDays} 天结束前达成胜利条件`,
       tone: 'turn_limit'
     });
   }
@@ -235,8 +280,10 @@ export function getMissionHazardTags(mapSpec: MapSpec): readonly MissionHazardTa
   if (mapSpec.tagEnabled) {
     tags.push({
       id: 'tag_enabled',
-      label: '双 CO 换席',
-      detail: '支持主副指挥官切席协同与 TAG 联动技能',
+      label: isEn ? 'Dual CO Tag' : '双 CO 换席',
+      detail: isEn
+        ? 'Supports primary/secondary CO swapping and Dual Strike Tag powers'
+        : '支持主副指挥官切席协同与 TAG 联动技能',
       tone: 'tag'
     });
   }

@@ -2,7 +2,16 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { BonusStampSpec, CoId, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
 import { getInterludeAfterMap, getInterludeBeforeMap, type InterludeSpec } from '../data/interludes';
-import { localizeCoInfo, localizeMapName, localizeRegionName, t, useLocale } from '../i18n';
+import {
+  localizeCampaignSpec,
+  localizeCoInfo,
+  localizeInterludeSpec,
+  localizeMapName,
+  localizeRegionName,
+  t,
+  useLocale,
+  useNarrativePack
+} from '../i18n';
 import { CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
 import {
   WORLD_ATLAS_DECOR,
@@ -96,6 +105,8 @@ function getRegionPrimaryColor(region: WorldMapRegionSpec, isActive: boolean): s
 
 export function WorldMapView(props: WorldMapViewProps) {
   const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
+  const isEn = locale === 'en-US';
   const nodeModels = useMemo(
     () => buildWorldMapNodeViewModels(props.campaignProgress, props.forceUnlockAllCos),
     [props.campaignProgress, props.forceUnlockAllCos]
@@ -560,95 +571,129 @@ export function WorldMapView(props: WorldMapViewProps) {
         </div>
 
         {/* 底部战情抽屉 */}
-        <div class="world-map-drawer" data-testid="world-map-drawer">
-          <div class="world-drawer-info">
-            <div class="world-drawer-badges">
-              {selectedVm.node.actLabel && (
-                <span class="world-act-chip">{selectedVm.node.actLabel}</span>
-              )}
-              <span class={`badge faction-bg-${selectedRegion.faction}`}>
-                {selectedVm.node.code} · {localizeRegionName(selectedRegion.id, selectedRegion.name, locale)}
-              </span>
-              {selectedVm.bestRecord ? (
-                <span
-                  class={`campaign-rank-pill rank-${selectedVm.bestRecord.bestRank.toLowerCase()}`}
+        {(() => {
+          const selectedRawSpec = getBuiltinMap(selectedVm.node.mapId);
+          const selectedLocCampaign = localizeCampaignSpec(
+            selectedVm.node.mapId,
+            selectedRawSpec.campaign,
+            locale,
+            narrativePack
+          );
+          const selectedLocInterlude = selectedPreInterlude
+            ? localizeInterludeSpec(selectedPreInterlude, locale, narrativePack) ?? selectedPreInterlude
+            : null;
+          const displayActLabel = selectedLocCampaign?.actLabel ?? selectedVm.node.actLabel;
+          const displayObjective =
+            selectedLocCampaign?.objectiveSummary ?? selectedVm.objectiveSummary;
+          const displayBonus = selectedLocCampaign?.bonusStamp ?? selectedVm.bonusStamp;
+          const displayBlurb = isEn
+            ? narrativePack?.briefings[selectedVm.node.mapId]?.subtitle ?? selectedVm.node.regionBlurb
+            : selectedVm.node.regionBlurb;
+          return (
+            <div class="world-map-drawer" data-testid="world-map-drawer">
+              <div class="world-drawer-info">
+                <div class="world-drawer-badges">
+                  {displayActLabel && (
+                    <span class="world-act-chip">{displayActLabel}</span>
+                  )}
+                  <span class={`badge faction-bg-${selectedRegion.faction}`}>
+                    {selectedVm.node.code} · {localizeRegionName(selectedRegion.id, selectedRegion.name, locale)}
+                  </span>
+                  {selectedVm.bestRecord ? (
+                    <span
+                      class={`campaign-rank-pill rank-${selectedVm.bestRecord.bestRank.toLowerCase()}`}
+                    >
+                      {isEn
+                        ? `Rank ${selectedVm.bestRecord.bestRank} · ${selectedVm.bestRecord.bestScore}`
+                        : `${selectedVm.bestRecord.bestRank} 级 · ${selectedVm.bestRecord.bestScore}`}
+                    </span>
+                  ) : (
+                    <span class="campaign-rank-pill">
+                      {selectedVm.isFrontier
+                        ? isEn
+                          ? 'Active Front'
+                          : '当前前线'
+                        : isEn
+                          ? 'Ready'
+                          : '待出击'}
+                    </span>
+                  )}
+                </div>
+
+                <div class="world-drawer-title-row">
+                  <strong class="world-drawer-title">
+                    {isEn
+                      ? localizeMapName(selectedVm.node.mapId, selectedVm.node.title, locale)
+                      : selectedVm.node.title}
+                  </strong>
+                  <span class="world-drawer-obj">
+                    {isEn
+                      ? `Goal: ${displayObjective} · ${selectedVm.parDays}D`
+                      : `目标：${displayObjective} · ${selectedVm.parDays}D`}
+                  </span>
+                </div>
+
+                {displayBonus && (
+                  <div
+                    class={`world-drawer-bonus-stamp ${selectedVm.bestRecord?.bonusStampEarned ? 'is-earned' : ''}`}
+                    data-testid="world-drawer-bonus-stamp"
+                  >
+                    <StampIcon kind="star" className="inline-stamp" />
+                    <span>
+                      {isEn
+                        ? `${selectedVm.bestRecord?.bonusStampEarned ? 'Bonus Earned' : 'Bonus Stamp'} "${displayBonus.title}": ${displayBonus.desc}`
+                        : `${selectedVm.bestRecord?.bonusStampEarned ? '已获荣誉章' : '荣誉挑战章'}「${displayBonus.title}」：${displayBonus.desc}`}
+                    </span>
+                  </div>
+                )}
+
+                <p class="world-drawer-blurb">{displayBlurb}</p>
+
+                <div class="world-drawer-cos">
+                  <span class="world-drawer-cos-label">
+                    {isEn ? 'Commanders:' : '活跃将领：'}
+                  </span>
+                  <div class="world-drawer-co-list">
+                    {selectedVm.node.featuredCos.map(renderCoChip)}
+                  </div>
+                </div>
+              </div>
+
+              <div class="world-drawer-actions">
+                {selectedLocInterlude && props.onReplayInterlude && (
+                  <button
+                    type="button"
+                    class="touch-btn world-interlude-drawer-btn"
+                    data-testid="world-drawer-interlude-btn"
+                    onClick={() => props.onReplayInterlude?.(selectedLocInterlude.id)}
+                  >
+                    {t('world.interludeBtn', { title: selectedLocInterlude.title }, locale)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="touch-btn world-replay-btn"
+                  data-testid="world-replay-btn"
+                  disabled={!canReplaySelected}
+                  onClick={() =>
+                    props.onReplayStory(selectedVm.node.mapId, selectedVm.cleared)
+                  }
                 >
-                  {selectedVm.bestRecord.bestRank} 级 · {selectedVm.bestRecord.bestScore}
-                </span>
-              ) : (
-                <span class="campaign-rank-pill">
-                  {selectedVm.isFrontier ? '当前前线' : '待出击'}
-                </span>
-              )}
-            </div>
-
-            <div class="world-drawer-title-row">
-              <strong class="world-drawer-title">
-                {locale === 'en-US'
-                  ? localizeMapName(selectedVm.node.mapId, selectedVm.node.title, locale)
-                  : selectedVm.node.title}
-              </strong>
-              <span class="world-drawer-obj">
-                目标：{selectedVm.objectiveSummary} · {selectedVm.parDays}D
-              </span>
-            </div>
-
-            {selectedVm.bonusStamp && (
-              <div
-                class={`world-drawer-bonus-stamp ${selectedVm.bestRecord?.bonusStampEarned ? 'is-earned' : ''}`}
-                data-testid="world-drawer-bonus-stamp"
-              >
-                <StampIcon kind="star" className="inline-stamp" />
-                <span>
-                  {selectedVm.bestRecord?.bonusStampEarned ? '已获荣誉章' : '荣誉挑战章'}「
-                  {selectedVm.bonusStamp.title}」：{selectedVm.bonusStamp.desc}
-                </span>
-              </div>
-            )}
-
-            <p class="world-drawer-blurb">{selectedVm.node.regionBlurb}</p>
-
-            <div class="world-drawer-cos">
-              <span class="world-drawer-cos-label">活跃将领：</span>
-              <div class="world-drawer-co-list">
-                {selectedVm.node.featuredCos.map(renderCoChip)}
+                  {isEn ? 'Replay Story' : '重温剧情'}
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn is-active world-deploy-btn"
+                  data-testid="world-deploy-btn"
+                  disabled={!selectedVm.unlocked}
+                  onClick={() => props.onStartMatch(selectedVm.node.mapId)}
+                >
+                  {isEn ? 'Deploy' : '出击作战'}
+                </button>
               </div>
             </div>
-          </div>
-
-          <div class="world-drawer-actions">
-            {selectedPreInterlude && props.onReplayInterlude && (
-              <button
-                type="button"
-                class="touch-btn world-interlude-drawer-btn"
-                data-testid="world-drawer-interlude-btn"
-                onClick={() => props.onReplayInterlude?.(selectedPreInterlude.id)}
-              >
-                {t('world.interludeBtn', { title: selectedPreInterlude.title }, locale)}
-              </button>
-            )}
-            <button
-              type="button"
-              class="touch-btn world-replay-btn"
-              data-testid="world-replay-btn"
-              disabled={!canReplaySelected}
-              onClick={() =>
-                props.onReplayStory(selectedVm.node.mapId, selectedVm.cleared)
-              }
-            >
-              重温剧情
-            </button>
-            <button
-              type="button"
-              class="touch-btn is-active world-deploy-btn"
-              data-testid="world-deploy-btn"
-              disabled={!selectedVm.unlocked}
-              onClick={() => props.onStartMatch(selectedVm.node.mapId)}
-            >
-              出击作战
-            </button>
-          </div>
-        </div>
+          );
+        })()}
       </div>
     </div>
   );

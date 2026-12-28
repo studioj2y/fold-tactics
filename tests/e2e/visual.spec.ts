@@ -2391,4 +2391,123 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('r2-english-volume1-narrative-zero-cjk-and-zero-overflow', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    const assertZeroCjkAndNoOverflow = async (scopeSelector: string) => {
+      const check = await page.evaluate((sel) => {
+        const root = document.querySelector<HTMLElement>(sel);
+        const rawText = root?.innerText ?? '';
+        const cjkMatches = rawText.match(/[\u4e00-\u9fff]+/g) ?? [];
+        const overflows: string[] = [];
+        const buttons = (root ?? document).querySelectorAll<HTMLElement>('.touch-btn');
+        for (const el of buttons) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
+            overflows.push(
+              `${el.textContent?.trim().slice(0, 28) ?? ''}(W:${el.scrollWidth}>${el.clientWidth},H:${el.scrollHeight}>${el.clientHeight})`
+            );
+          }
+        }
+        return { cjk: [...new Set(cjkMatches)].slice(0, 12), overflows };
+      }, scopeSelector);
+      expect(check.cjk, `Unexpected CJK in ${scopeSelector}: ${check.cjk.join(', ')}`).toEqual([]);
+      expect(check.overflows, `Button overflow in ${scopeSelector}`).toEqual([]);
+    };
+
+    // 1. Open in English mode (?lang=en) on Title main menu + unlock all for full Archive/World check
+    await page.goto('/?lang=en&unlock_all=1&skip_welcome=1&instant_story=1');
+    await expect(page.getByTestId('title-screen')).toBeVisible();
+    await expect(page.getByTestId('title-prologue-btn')).toBeVisible();
+    await page.waitForTimeout(300);
+
+    // 2. Prologue Book in English (await artwork decode & settle entry animation)
+    await page.getByTestId('title-prologue-btn').click();
+    await expect(page.getByTestId('prologue-modal')).toBeVisible();
+    await expect(page.getByTestId('prologue-modal')).toContainText('Static Calamity');
+    await expect
+      .poll(
+        async () =>
+          page.locator('.prologue-plate-img').evaluateAll((imgs) =>
+            imgs.length >= 1 &&
+            imgs.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            })
+          ),
+        { timeout: 10_000 }
+      )
+      .toBe(true);
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('.prologue-body, .prologue-world-page, .prologue-plate-img')) {
+        for (const anim of el.getAnimations()) {
+          try {
+            anim.finish();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    });
+    await page.waitForTimeout(150);
+    await assertZeroCjkAndNoOverflow('[data-testid="prologue-modal"]');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-en-prologue-1280x720.png') });
+    await page.getByTestId('prologue-skip-btn').click();
+    await expect(page.getByTestId('prologue-modal')).toBeHidden();
+
+    // 3. War Archive in English (Commanders + World + Bonds + Interludes)
+    await page.getByTestId('title-archive-btn').click();
+    await expect(page.getByTestId('archive-modal')).toBeVisible();
+    await expect(page.getByTestId('archive-modal')).toContainText('War Archive');
+    await assertZeroCjkAndNoOverflow('[data-testid="archive-modal"]');
+    await page.getByTestId('archive-tab-world').click();
+    await assertZeroCjkAndNoOverflow('[data-testid="archive-modal"]');
+    await page.getByTestId('archive-tab-bonds').click();
+    await assertZeroCjkAndNoOverflow('[data-testid="archive-modal"]');
+    await page.getByTestId('archive-tab-interludes').click();
+    await assertZeroCjkAndNoOverflow('[data-testid="archive-modal"]');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-en-archive-1280x720.png') });
+
+    // 4. Launch Interlude I0 in English from Archive
+    await page.getByTestId('archive-replay-interlude_0').click();
+    await expect(page.getByTestId('interlude-modal')).toBeVisible();
+    await expect(page.getByTestId('interlude-modal')).toContainText('Interlude');
+    const curInterludeText = await page.getByTestId('interlude-text').textContent();
+    if (!curInterludeText?.includes('canvas flap.')) {
+      await page.locator('.interlude-narration-card').click();
+    }
+    await expect(page.getByTestId('interlude-text')).toContainText('canvas flap.');
+    await assertZeroCjkAndNoOverflow('[data-testid="interlude-modal"]');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-en-interlude-1280x720.png') });
+    await page.getByTestId('interlude-skip-btn').click();
+    await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    if (await page.getByTestId('archive-modal').isVisible().catch(() => false)) {
+      await page.getByTestId('archive-close-btn').click();
+      await expect(page.getByTestId('archive-modal')).toBeHidden();
+    }
+
+    // 5. Campaign World Map + Deploy 0-1 Briefing Dossier & Dialogue in English
+    await page.getByTestId('title-campaign-btn').click();
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+    await assertZeroCjkAndNoOverflow('[data-testid="world-map-view"]');
+    await page.getByTestId('world-deploy-btn').click();
+    // Skip I0 if auto-played
+    if (await page.getByTestId('interlude-modal').isVisible({ timeout: 2500 }).catch(() => false)) {
+      await page.getByTestId('interlude-skip-btn').click();
+    }
+    await expect(page.getByTestId('briefing-dossier-panel')).toBeVisible({ timeout: 20_000 });
+    await assertZeroCjkAndNoOverflow('[data-testid="briefing-dossier-panel"]');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-en-briefing-1280x720.png') });
+    await page.getByTestId('briefing-enter-dialogue-btn').click();
+    await expect(page.getByTestId('story-dialogue-text')).toBeVisible();
+    await assertZeroCjkAndNoOverflow('[data-testid="story-theater-modal"]');
+    await page.getByTestId('story-skip-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeHidden();
+
+    expect(errors).toEqual([]);
+  });
 });

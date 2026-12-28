@@ -65,6 +65,7 @@ import type {
   Coord,
   DifficultyId,
   DomainEvent,
+  FactionId,
   GameState,
   MapSpec,
   MatchRulesConfig,
@@ -124,7 +125,13 @@ import {
 } from './userPreferences';
 import { TERRAIN_DEFS } from '../data/terrain';
 import { UNIT_DEFS } from '../data/units';
-import { t, useLocale } from '../i18n';
+import {
+  getLocale,
+  localizeCampaignSpec,
+  t,
+  useLocale,
+  useNarrativePack
+} from '../i18n';
 import { attachInputListeners } from '../input';
 import { hexToWorld } from '../render/hexGeometry';
 import { PAPER_PALETTE } from '../render/palette';
@@ -186,6 +193,7 @@ declare global {
 
 export function App() {
   const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<SceneRenderer | null>(null);
 
@@ -757,7 +765,12 @@ export function App() {
     isFastAi = false
   ): void => {
     const bank = soundBankRef.current;
-    const battleQuips = latestRef.current.matchState.campaign?.battleQuips;
+    const curMatchState = latestRef.current.matchState;
+    const battleQuips = localizeCampaignSpec(
+      curMatchState.mapId,
+      curMatchState.campaign,
+      getLocale()
+    )?.battleQuips;
     const cutInHoldMs = isFastAi
       ? 1200
       : new URLSearchParams(window.location.search).has('e2e_m2b')
@@ -839,7 +852,11 @@ export function App() {
           if (ambushTimerRef.current !== null) {
             window.clearTimeout(ambushTimerRef.current);
           }
-          setAmbushToastText(`遭遇伏击！部队在 (${ev.stopPos.x}, ${ev.stopPos.y}) 被迫刹停`);
+          setAmbushToastText(
+            getLocale() === 'en-US'
+              ? `Ambush! Unit halted at (${ev.stopPos.x}, ${ev.stopPos.y})`
+              : `遭遇伏击！部队在 (${ev.stopPos.x}, ${ev.stopPos.y}) 被迫刹停`
+          );
           ambushTimerRef.current = window.setTimeout(() => {
             ambushTimerRef.current = null;
             setAmbushToastText(null);
@@ -1042,6 +1059,8 @@ export function App() {
       const bossPartDestroyed = events.some((e) => e.type === 'BossPartDestroyed');
       if (targetDead || seamDestroyed || bossPartDestroyed) {
         scheduleAudioTimeout(() => soundBankRef.current?.play('explode'), moveDelayMs + 130);
+      } else if (prevDef && nextDef && prevDef.hp > 50 && nextDef.hp <= 50) {
+        scheduleAudioTimeout(() => soundBankRef.current?.play('damage_creak'), moveDelayMs + 135);
       }
       if (attackerDead) {
         const atkExplodeDelay = hasCounter ? moveDelayMs + 285 : moveDelayMs + 130;
@@ -1055,7 +1074,8 @@ export function App() {
         }
       }
       if (cmd.type === 'Capture') {
-        bank.play('capture');
+        const completedCapture = events.some((e) => e.type === 'TileCaptured');
+        bank.play(completedCapture ? 'capture' : 'capture_tick');
       } else if (cmd.type === 'Wait' || cmd.type === 'Move') {
         if (events.some((e) => e.type === 'UnitRestHealed')) {
           bank.play('ui_stamp');
@@ -2928,7 +2948,13 @@ export function App() {
 
   const activeStorySpec = storyReplayQueue ? getBuiltinMap(storyReplayQueue.mapId) : null;
   const activeStoryMapSpec = activeStorySpec ?? getBuiltinMap(matchState.mapId);
-  const activeStoryCampaign = activeStorySpec?.campaign ?? matchState.campaign;
+  const rawActiveStoryCampaign = activeStorySpec?.campaign ?? matchState.campaign;
+  const activeStoryCampaign = localizeCampaignSpec(
+    activeStoryMapSpec.id,
+    rawActiveStoryCampaign,
+    locale,
+    narrativePack
+  );
   const activeStoryMissionName = activeStoryMapSpec.name;
   const activeStoryLines =
     storyStage === 'intro'
@@ -3059,6 +3085,24 @@ export function App() {
   void getUnitAt;
 
   const hasBossInMatch = matchState.boss !== null;
+  const activeTheaterFaction: FactionId | undefined = (() => {
+    const id = matchState.mapId;
+    if (id === 'campaign_1_1' || id === 'emerald_canopy' || id === 'mist_switchyard') return 'verdant';
+    if (id === 'campaign_1_2' || id === 'skyline_airfield' || id === 'wind_plateau' || id === 'cobalt_deltas') return 'azure';
+    if (id === 'campaign_1_3' || id === 'campaign_1_4' || id === 'amber_canal' || id === 'acid_basin') return 'amber';
+    if (id === 'campaign_2_2' || id === 'campaign_2_3' || id === 'soot_refinery' || id === 'foundry_ring' || id === 'clockwork_pass') return 'soot';
+    if (id.startsWith('prologue_') || id === 'campaign_2_1') return 'crimson';
+    return matchState.players[0]?.faction;
+  })();
+  const isCrisisTrack = (() => {
+    if (matchState.winner !== null || matchState.puzzle) return false;
+    const activeP = matchState.players[matchState.activePlayer];
+    if (activeP && activeP.activePower !== 'none') return true;
+    const p0Units = matchState.units.filter((u) => u.owner === 0).length;
+    const enemyUnits = matchState.units.filter((u) => u.owner !== 0).length;
+    return matchState.day >= 4 && p0Units > 0 && p0Units <= 2 && enemyUnits >= p0Units + 2;
+  })();
+  const isVictoryTrack = matchState.winner === 0;
 
   useEffect(() => {
     bgmRef.current?.setTrack(
@@ -3068,10 +3112,23 @@ export function App() {
         launcherOpen,
         interludeOpen: activeInterlude !== null,
         mapId: matchState.mapId,
-        hasBoss: hasBossInMatch
+        hasBoss: hasBossInMatch,
+        theaterFaction: activeTheaterFaction,
+        isCrisis: isCrisisTrack,
+        isVictory: isVictoryTrack
       })
     );
-  }, [viewMode, titleOpen, launcherOpen, activeInterlude, matchState.mapId, hasBossInMatch]);
+  }, [
+    viewMode,
+    titleOpen,
+    launcherOpen,
+    activeInterlude,
+    matchState.mapId,
+    hasBossInMatch,
+    activeTheaterFaction,
+    isCrisisTrack,
+    isVictoryTrack
+  ]);
 
   const toggleAudioMute = (): void => {
     setAudioMuted((prev) => {

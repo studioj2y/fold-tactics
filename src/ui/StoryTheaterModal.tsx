@@ -7,6 +7,15 @@ import type {
   StoryDialogueMood
 } from '../core/types';
 import { CO_DEFS } from '../data/cos';
+import {
+  localizeCampaignSpec,
+  localizeCoInfo,
+  localizeMapName,
+  localizeMissionBriefing,
+  useLocale,
+  useNarrativePack,
+  type LocaleId
+} from '../i18n';
 import type { BriefingHotspotKind } from '../data/missionBriefings';
 import { PAPER_PALETTE } from '../render/palette';
 import { HexBriefingMinimap, getHotspotKey } from './HexBriefingMinimap';
@@ -163,7 +172,7 @@ export function detectInstantTheaterText(): boolean {
   }
 }
 
-const HOTSPOT_KIND_LABELS: Readonly<Record<BriefingHotspotKind, string>> = {
+const HOTSPOT_KIND_LABELS_ZH: Readonly<Record<BriefingHotspotKind, string>> = {
   ally: '己方据点',
   objective: '作战目标',
   hazard: '危险区域',
@@ -171,11 +180,19 @@ const HOTSPOT_KIND_LABELS: Readonly<Record<BriefingHotspotKind, string>> = {
   boss: '巨炮威胁'
 };
 
-function formatCoList(cos: readonly CoId[]): string {
+const HOTSPOT_KIND_LABELS_EN: Readonly<Record<BriefingHotspotKind, string>> = {
+  ally: 'Allied Post',
+  objective: 'Objective',
+  hazard: 'Hazard Zone',
+  facility: 'Key Facility',
+  boss: 'Rail Threat'
+};
+
+function formatCoList(cos: readonly CoId[], locale: LocaleId): string {
   if (cos.length === 0) {
-    return '常规战区指挥官';
+    return locale === 'en-US' ? 'Field Officer' : '常规战区指挥官';
   }
-  return cos.map((id) => CO_DEFS[id]?.name ?? id).join(' / ');
+  return cos.map((id) => localizeCoInfo(id, locale).name).join(' / ');
 }
 
 export function TheaterPortrait({
@@ -237,7 +254,20 @@ export function TheaterPortrait({
  * 折页战情剧场（战前军情卷宗简报 + 单侧精雕立绘对白 + 对白回看抽屉）。
  */
 export function StoryTheaterModal(props: StoryTheaterModalProps) {
-  const briefing = props.mapSpec ? getMissionBriefing(props.mapSpec.id) : null;
+  const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
+  const isEn = locale === 'en-US';
+  const rawBriefing = props.mapSpec ? getMissionBriefing(props.mapSpec.id) : null;
+  const briefing = rawBriefing
+    ? localizeMissionBriefing(rawBriefing, locale, narrativePack) ?? rawBriefing
+    : null;
+  const localizedCampaign = props.mapSpec?.campaign
+    ? localizeCampaignSpec(props.mapSpec.id, props.mapSpec.campaign, locale, narrativePack)
+    : undefined;
+  const displayMissionName = props.mapSpec
+    ? localizeMapName(props.mapSpec.id, props.missionName, locale)
+    : props.missionName;
+  const displayActLabel = localizedCampaign?.actLabel ?? props.actLabel;
   const hasDossier = props.stage === 'intro' && Boolean(props.mapSpec && briefing);
   const [phase, setPhase] = useState<StoryTheaterPhase>(() =>
     getInitialBriefingPhase(props.stage, props.mapSpec, props.initialPhase)
@@ -368,7 +398,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
     (effectivePhase === 'dossier' || props.lineIndex === 0);
 
   if (effectivePhase === 'dossier' && props.mapSpec && briefing) {
-    const hazards = getMissionHazardTags(props.mapSpec);
+    const hazards = getMissionHazardTags(props.mapSpec, locale);
     const forceSummary = getForceSummary(props.mapSpec);
     const safeHotspotIdx =
       briefing.hotspots.length > 0
@@ -378,7 +408,8 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
     const activeHotspotId = activeHotspot
       ? getHotspotKey(activeHotspot, safeHotspotIdx)
       : null;
-    const campaignMeta = props.mapSpec.campaign;
+    const campaignMeta = localizedCampaign ?? props.mapSpec.campaign;
+    const hotspotLabels = isEn ? HOTSPOT_KIND_LABELS_EN : HOTSPOT_KIND_LABELS_ZH;
 
     return (
       <div
@@ -389,21 +420,21 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
           class={`story-theater-card is-dossier journal-casefile faction-border-${cardFaction}`}
           data-testid="briefing-dossier-panel"
         >
-          {showActPill && (
+          {showActPill && displayActLabel && (
             <div class="story-act-pill" data-testid="story-act-pill">
               <span class="story-act-seal" aria-hidden="true">
                 ❖
               </span>
-              <span>{props.actLabel}</span>
+              <span>{displayActLabel}</span>
             </div>
           )}
 
           <div class="story-theater-head">
             <div class="story-theater-title-wrap">
               <span class={`badge faction-bg-${cardFaction}`}>
-                {props.missionCode} · 军情卷宗
+                {props.missionCode} · {isEn ? 'Field Dossier' : '军情卷宗'}
               </span>
-              <strong class="story-mission-name">{props.missionName}</strong>
+              <strong class="story-mission-name">{displayMissionName}</strong>
               <span class="story-step-count">{briefing.subtitle}</span>
             </div>
             <div class="story-head-actions">
@@ -413,7 +444,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                 data-testid="story-skip-btn"
                 onClick={props.onSkip}
               >
-                跳过
+                {isEn ? 'Skip' : '跳过'}
               </button>
             </div>
           </div>
@@ -436,7 +467,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                 <div class="briefing-hotspot-detail" data-testid="briefing-hotspot-detail">
                   <div class="briefing-hotspot-head">
                     <span class={`briefing-hotspot-badge is-kind-${activeHotspot.kind}`}>
-                      #{safeHotspotIdx + 1} · {HOTSPOT_KIND_LABELS[activeHotspot.kind]}
+                      #{safeHotspotIdx + 1} · {hotspotLabels[activeHotspot.kind]}
                     </span>
                     <strong class="briefing-hotspot-title">{activeHotspot.label}</strong>
                     <span class="briefing-hotspot-coord">
@@ -465,14 +496,14 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               )}
 
               <div class="briefing-orders-box">
-                <div class="briefing-section-label">作战指令</div>
+                <div class="briefing-section-label">{isEn ? 'Mission Orders' : '作战指令'}</div>
                 {campaignMeta?.objectiveSummary && (
                   <p class="briefing-objective-line">{campaignMeta.objectiveSummary}</p>
                 )}
                 <p class="briefing-command-note">{briefing.commandNote}</p>
                 {briefing.tacticalTips[0] && (
                   <p class="briefing-tip-line" data-testid="briefing-tip-line">
-                    <span class="briefing-tip-label">战术要点：</span>
+                    <span class="briefing-tip-label">{isEn ? 'Tactical Tip: ' : '战术要点：'}</span>
                     {briefing.tacticalTips[0]}
                   </p>
                 )}
@@ -480,17 +511,17 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                 <div class="briefing-metrics-row">
                   {campaignMeta?.parDays && (
                     <span class="briefing-metric-chip is-par">
-                      S 级目标 ≤ {campaignMeta.parDays} 天
+                      {isEn ? `S-Rank ≤ ${campaignMeta.parDays}D` : `S 级目标 ≤ ${campaignMeta.parDays} 天`}
                     </span>
                   )}
                   {campaignMeta?.turnLimitDays && (
                     <span class="briefing-metric-chip is-limit">
-                      限时 {campaignMeta.turnLimitDays} 天
+                      {isEn ? `Limit ${campaignMeta.turnLimitDays}D` : `限时 ${campaignMeta.turnLimitDays} 天`}
                     </span>
                   )}
                   {campaignMeta?.surviveDays && (
                     <span class="briefing-metric-chip is-survive">
-                      坚守 {campaignMeta.surviveDays} 天
+                      {isEn ? `Hold ${campaignMeta.surviveDays}D` : `坚守 ${campaignMeta.surviveDays} 天`}
                     </span>
                   )}
                 </div>
@@ -513,32 +544,37 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               <div class="briefing-force-grid">
                 <div class={`briefing-force-card faction-border-${forceSummary.ally.faction}`}>
                   <div class="briefing-force-head">
-                    <span class={`badge faction-bg-${forceSummary.ally.faction}`}>我方部署</span>
-                    <span class="briefing-force-units">{forceSummary.ally.unitCount} 支编队</span>
+                    <span class={`badge faction-bg-${forceSummary.ally.faction}`}>
+                      {isEn ? 'Allied Force' : '我方部署'}
+                    </span>
+                    <span class="briefing-force-units">
+                      {isEn ? `${forceSummary.ally.unitCount} units` : `${forceSummary.ally.unitCount} 支编队`}
+                    </span>
                   </div>
-                  <div class="briefing-force-cos">{formatCoList(forceSummary.ally.cos)}</div>
+                  <div class="briefing-force-cos">{formatCoList(forceSummary.ally.cos, locale)}</div>
                   <div class="briefing-force-meta">
-                    军费 {forceSummary.ally.funds}G · 工厂 {forceSummary.ally.propertyCounts.factory}
-                    {forceSummary.ally.propertyCounts.airport > 0
-                      ? ` · 空港 ${forceSummary.ally.propertyCounts.airport}`
-                      : ''}
+                    {isEn
+                      ? `Funds ${forceSummary.ally.funds}G · Fact ${forceSummary.ally.propertyCounts.factory}${forceSummary.ally.propertyCounts.airport > 0 ? ` · Air ${forceSummary.ally.propertyCounts.airport}` : ''}`
+                      : `军费 ${forceSummary.ally.funds}G · 工厂 ${forceSummary.ally.propertyCounts.factory}${forceSummary.ally.propertyCounts.airport > 0 ? ` · 空港 ${forceSummary.ally.propertyCounts.airport}` : ''}`}
                   </div>
                 </div>
 
                 <div class={`briefing-force-card faction-border-${forceSummary.enemy.faction}`}>
                   <div class="briefing-force-head">
-                    <span class={`badge faction-bg-${forceSummary.enemy.faction}`}>敌方情报</span>
+                    <span class={`badge faction-bg-${forceSummary.enemy.faction}`}>
+                      {isEn ? 'Enemy Intel' : '敌方情报'}
+                    </span>
                     <span class="briefing-force-units">
-                      {forceSummary.enemy.unitCount} 支编队
-                      {props.mapSpec.boss ? ' + 巨炮' : ''}
+                      {isEn
+                        ? `${forceSummary.enemy.unitCount} units${props.mapSpec.boss ? ' + Boss' : ''}`
+                        : `${forceSummary.enemy.unitCount} 支编队${props.mapSpec.boss ? ' + 巨炮' : ''}`}
                     </span>
                   </div>
-                  <div class="briefing-force-cos">{formatCoList(forceSummary.enemy.cos)}</div>
+                  <div class="briefing-force-cos">{formatCoList(forceSummary.enemy.cos, locale)}</div>
                   <div class="briefing-force-meta">
-                    军费 {forceSummary.enemy.funds}G · 工厂 {forceSummary.enemy.propertyCounts.factory}
-                    {forceSummary.enemy.propertyCounts.airport > 0
-                      ? ` · 空港 ${forceSummary.enemy.propertyCounts.airport}`
-                      : ''}
+                    {isEn
+                      ? `Funds ${forceSummary.enemy.funds}G · Fact ${forceSummary.enemy.propertyCounts.factory}${forceSummary.enemy.propertyCounts.airport > 0 ? ` · Air ${forceSummary.enemy.propertyCounts.airport}` : ''}`
+                      : `军费 ${forceSummary.enemy.funds}G · 工厂 ${forceSummary.enemy.propertyCounts.factory}${forceSummary.enemy.propertyCounts.airport > 0 ? ` · 空港 ${forceSummary.enemy.propertyCounts.airport}` : ''}`}
                   </div>
                 </div>
               </div>
@@ -548,7 +584,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
           <div class={`story-theater-footer ${props.replayMode ? 'is-replay' : ''}`}>
             {props.replayMode && (
               <span class="story-replay-badge" data-testid="story-replay-badge">
-                战地档案重温
+                {isEn ? 'Archive Replay' : '战地档案重温'}
               </span>
             )}
             <button
@@ -557,7 +593,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               data-testid="briefing-direct-deploy-btn"
               onClick={props.onSkip}
             >
-              直接出击
+              {isEn ? 'Deploy Now' : '直接出击'}
             </button>
             <button
               type="button"
@@ -565,7 +601,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               data-testid="briefing-enter-dialogue-btn"
               onClick={() => setPhase('dialogue')}
             >
-              听取战前简报 ▶
+              {isEn ? 'Hear Briefing ▶' : '听取战前简报 ▶'}
             </button>
           </div>
         </div>
@@ -578,17 +614,28 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
   }
 
   const speaker = CO_DEFS[current.speakerCo];
+  const speakerLoc = localizeCoInfo(speaker.id, locale);
   const activeSide = getActivePortraitSide(current);
   const isLast = props.lineIndex >= props.lines.length - 1;
   const nextLabel = !isLast
-    ? '继续'
+    ? isEn
+      ? 'Next'
+      : '继续'
     : props.replayMode
       ? props.hasNextStage
-        ? '继续'
-        : '结束重温'
+        ? isEn
+          ? 'Next'
+          : '继续'
+        : isEn
+          ? 'End Replay'
+          : '结束重温'
       : props.stage === 'intro'
-        ? '开始作战'
-        : '查看战绩';
+        ? isEn
+          ? 'Start Battle'
+          : '开始作战'
+        : isEn
+          ? 'View Results'
+          : '查看战绩';
   const visibleText = isRevealed ? fullText : fullText.slice(0, revealedChars);
   const backlogLines = backlogOpen ? getSpokenBacklogLines(props.lines, props.lineIndex) : [];
 
@@ -619,21 +666,21 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
           </div>
         </div>
 
-        {showActPill && (
+        {showActPill && displayActLabel && (
           <div class="story-act-pill" data-testid="story-act-pill">
             <span class="story-act-seal" aria-hidden="true">
               ❖
             </span>
-            <span>{props.actLabel}</span>
+            <span>{displayActLabel}</span>
           </div>
         )}
 
         <div class="story-theater-head">
           <div class="story-theater-title-wrap">
             <span class={`badge faction-bg-${speaker.faction}`}>
-              {props.missionCode} · {props.stage === 'intro' ? '战前简报' : '战后纪要'}
+              {props.missionCode} · {props.stage === 'intro' ? (isEn ? 'Briefing' : '战前简报') : isEn ? 'Debrief' : '战后纪要'}
             </span>
-            <strong class="story-mission-name">{props.missionName}</strong>
+            <strong class="story-mission-name">{displayMissionName}</strong>
             <span class="story-step-count">
               {props.lineIndex + 1}/{props.lines.length}
             </span>
@@ -649,7 +696,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                   setPhase('dossier');
                 }}
               >
-                📋 军情卷宗
+                {isEn ? '📋 Dossier' : '📋 军情卷宗'}
               </button>
             )}
             <button
@@ -659,7 +706,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               aria-expanded={backlogOpen}
               onClick={() => setBacklogOpen((prev) => !prev)}
             >
-              📜 记录
+              {isEn ? '📜 Log' : '📜 记录'}
             </button>
             <button
               type="button"
@@ -667,7 +714,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
               data-testid="story-skip-btn"
               onClick={props.onSkip}
             >
-              跳过
+              {isEn ? 'Skip' : '跳过'}
             </button>
           </div>
         </div>
@@ -675,12 +722,13 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
         {backlogOpen && (
           <div class="story-backlog-drawer" data-testid="story-backlog-drawer">
             <div class="story-backlog-header">
-              <strong>电台通联记录</strong>
-              <span>已播 {backlogLines.length} 条</span>
+              <strong>{isEn ? 'Radio Transcript' : '电台通联记录'}</strong>
+              <span>{isEn ? `${backlogLines.length} lines` : `已播 ${backlogLines.length} 条`}</span>
             </div>
             <div class="story-backlog-list">
               {backlogLines.map((entry, idx) => {
                 const entryCo = CO_DEFS[entry.speakerCo];
+                const entryCoLoc = localizeCoInfo(entryCo.id, locale);
                 return (
                   <div
                     key={`${idx}-${entry.speakerCo}`}
@@ -689,7 +737,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
                     <div class="story-backlog-meta">
                       <span class="story-backlog-step">#{idx + 1}</span>
                       <span class={`story-backlog-speaker faction-ink-${entryCo.faction}`}>
-                        {entryCo.name}
+                        {entryCoLoc.name}
                       </span>
                     </div>
                     <p class="story-backlog-text">{entry.text}</p>
@@ -702,8 +750,8 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
 
         <div class="story-dialogue-box" onClick={handleAdvance}>
           <div class="story-speaker-line">
-            <span class={`story-speaker-name faction-ink-${speaker.faction}`}>{speaker.name}</span>
-            <span class="story-speaker-role">· {speaker.title}</span>
+            <span class={`story-speaker-name faction-ink-${speaker.faction}`}>{speakerLoc.name}</span>
+            <span class="story-speaker-role">· {speakerLoc.title}</span>
           </div>
           <p class="story-dialogue-text" data-testid="story-dialogue-text">
             {visibleText}
@@ -713,7 +761,7 @@ export function StoryTheaterModal(props: StoryTheaterModalProps) {
         <div class={`story-theater-footer ${props.replayMode ? 'is-replay' : ''}`}>
           {props.replayMode && (
             <span class="story-replay-badge" data-testid="story-replay-badge">
-              战地档案重温
+              {isEn ? 'Archive Replay' : '战地档案重温'}
             </span>
           )}
           <button

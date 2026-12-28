@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { CoDef, CoId, CoPortraitVariant, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
 import { AVAILABLE_CO_PORTRAIT_VARIANTS } from '../generated/paperManifest';
+import { localizeCoInfo, useLocale, type LocaleId } from '../i18n';
 import { hexToRgba, PAPER_PALETTE } from '../render/palette';
 import { resolveCoPortraitUrl } from './portraitResolver';
 
@@ -23,14 +24,34 @@ export interface PowerCutInBannerProps {
   readonly onDismiss: () => void;
 }
 
+const EN_POWER_CRIES: Readonly<Record<CoId, { readonly cop: string; readonly scop: string }>> = {
+  blaze: { cop: 'Full throttle—punch right through!', scop: 'Steel hearts never yield—charge!' },
+  dolly: { cop: 'Brace the line—let the earth heave!', scop: 'Spin the drills—pierce the heavens!' },
+  celine: { cop: 'Dive low and strike before they blink!', scop: 'Blue comet descending—clear the skies!' },
+  noah: { cop: 'Winds obey—call the squall!', scop: 'Let the tempest sweep the board!' },
+  claudia: { cop: 'Rush order approved—roll them out!', scop: 'Open the vault—outspend the storm!' },
+  seven: { cop: 'Eyes on the dice—lucky break coming!', scop: 'Spin the wheel—jackpot or bust!' },
+  hilda: { cop: 'Range locked—salvo out.', scop: 'Every barrel in chorus—fire.' },
+  robin: { cop: 'Into the pines—strike unseen.', scop: 'Night of a hundred foxes begins.' },
+  ariel: { cop: 'Coordinates verified—advance on cue.', scop: 'White feathers aloft—execute the plan!' },
+  cinder: { cop: 'Cue the soot—curtain up!', scop: 'Behold my ashen grand finale!' },
+  cog: { cop: 'Wrenches ready—patch them up!', scop: 'Overdrive engaged—full workshop pressure!' },
+  zero: { cop: 'Target frequency locked.', scop: 'Absolute formula—zero variance.' }
+};
+
 /**
  * 解析必杀横幅的角色专属喊话：COP 取 `powerCry.cop`，SCOP/Tag/接力取 `powerCry.scop`，缺失时回退至日常 `tagline`。
  */
 export function resolveCutInShout(
   coId: CoId,
   kind: CutInBannerPayload['kind'],
-  defs: Readonly<Record<CoId, CoDef>> = CO_DEFS
+  defs: Readonly<Record<CoId, CoDef>> = CO_DEFS,
+  locale: LocaleId = 'zh-CN'
 ): string {
+  if (locale === 'en-US') {
+    const en = EN_POWER_CRIES[coId];
+    return kind === 'cop' ? en.cop : en.scop;
+  }
   const def = defs[coId];
   if (kind === 'cop') {
     return def.powerCry?.cop ?? def.tagline;
@@ -116,8 +137,20 @@ function CutInVisualPortrait({
 
 export function formatSevenPowerOutcome(
   kind: CutInBannerPayload['kind'],
-  roll: number
+  roll: number,
+  locale: LocaleId = 'zh-CN'
 ): string {
+  if (locale === 'en-US') {
+    if (kind === 'scop' || kind === 'tag' || kind === 'tag_relay') {
+      if (roll === 1) return 'Wheel: Golden Rain (+6,000G & +2 HP)';
+      if (roll === 2) return 'Wheel: All-In Charge (+2 Move & +30% ATK)';
+      return 'Wheel: 777 Jackpot (Max Luck & +45% ATK)';
+    }
+    if (roll === 1) return 'Die [1] · Burn the Boats (+20% ATK)';
+    if (roll === 2 || roll === 3) return `Die [${roll}] · Swift Stride (+1 Move)`;
+    if (roll === 4 || roll === 5) return `Die [${roll}] · Jackpot (+3,000G & +15% ATK)`;
+    return 'Die [6] · Lucky Break (+1 HP, +1 Move, +25% ATK)';
+  }
   if (kind === 'scop' || kind === 'tag' || kind === 'tag_relay') {
     if (roll === 1) return '轮盘：黄金雨 (+6,000G & +2 HP)';
     if (roll === 2) return '轮盘：全押冲锋 (+2 移 & +30% 攻)';
@@ -133,8 +166,11 @@ export function formatSevenPowerOutcome(
  * 全屏大魄力纸艺斜切必杀 Cut-in 舞台（支持单人 COP/SCOP 破框抠像演出与 Tag 双将左右对撞）。
  */
 export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
+  const locale = useLocale();
   const priDef = CO_DEFS[banner.primaryCo];
   const secDef = banner.secondaryCo ? CO_DEFS[banner.secondaryCo] : null;
+  const priLoc = localizeCoInfo(priDef.id, locale);
+  const secLoc = secDef ? localizeCoInfo(secDef.id, locale) : null;
   const isTag = banner.kind === 'tag' || banner.kind === 'tag_relay';
   const hasDual = Boolean(isTag && secDef);
   const priHasPower = hasPowerPortraitCutout(priDef.id);
@@ -156,15 +192,29 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
   } as JSX.CSSProperties;
 
   const kindLabel =
-    banner.kind === 'tag'
-      ? 'DUAL STRIKE · 双重轰鸣'
-      : banner.kind === 'tag_relay'
-        ? 'TAG RELAY · 二段接力'
-        : banner.kind === 'scop'
-          ? 'SCOP · 超必杀'
-          : 'COP · 指挥官必杀';
+    locale === 'en-US'
+      ? banner.kind === 'tag'
+        ? 'DUAL STRIKE'
+        : banner.kind === 'tag_relay'
+          ? 'TAG RELAY'
+          : banner.kind === 'scop'
+            ? 'SUPER CO POWER'
+            : 'CO POWER'
+      : banner.kind === 'tag'
+        ? 'DUAL STRIKE · 双重轰鸣'
+        : banner.kind === 'tag_relay'
+          ? 'TAG RELAY · 二段接力'
+          : banner.kind === 'scop'
+            ? 'SCOP · 超必杀'
+            : 'COP · 指挥官必杀';
 
-  const shout = resolveCutInShout(priDef.id, banner.kind);
+  const shout = resolveCutInShout(priDef.id, banner.kind, CO_DEFS, locale);
+  const displayPowerName =
+    locale === 'en-US'
+      ? banner.kind === 'cop'
+        ? priLoc.copName
+        : priLoc.scopName
+      : banner.powerName;
 
   const renderCopyBlock = (extraClass: string) => (
     <div class={`cutin-copy ${extraClass}`}>
@@ -177,18 +227,20 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
         )}
       </div>
       <div class="cutin-co-line">
-        <span class={`faction-ink-${priDef.faction}`}>{priDef.name}</span>
-        {hasDual && secDef ? (
+        <span class={`faction-ink-${priDef.faction}`}>{priLoc.name}</span>
+        {hasDual && secDef && secLoc ? (
           <>
             <span class="cutin-cross" aria-hidden="true">×</span>
-            <span class={`faction-ink-${secDef.faction}`}>{secDef.name}</span>
+            <span class={`faction-ink-${secDef.faction}`}>{secLoc.name}</span>
           </>
         ) : (
-          <span class="cutin-co-sub">{priDef.title} · {priDef.vehicleName}</span>
+          <span class="cutin-co-sub">
+            {locale === 'en-US' ? priLoc.title : `${priDef.title} · ${priDef.vehicleName}`}
+          </span>
         )}
       </div>
-      <div class="cutin-power-name">{banner.powerName}</div>
-      <div class="cutin-tagline">「{shout}」</div>
+      <div class="cutin-power-name">{displayPowerName}</div>
+      <div class="cutin-tagline">{locale === 'en-US' ? `"${shout}"` : `「${shout}」`}</div>
       {banner.sevenRoll !== undefined && (
         <div class="cutin-seven-chip" data-testid="cutin-seven-roll">
           <svg class="inline-stamp" viewBox="0 0 16 16" aria-hidden="true">
@@ -206,7 +258,7 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
             <circle cx="10.5" cy="10.5" r="1.2" fill={PAPER_PALETTE.stampRed} />
             <circle cx="8" cy="8" r="1.2" fill={PAPER_PALETTE.stampRed} />
           </svg>
-          <span>{formatSevenPowerOutcome(banner.kind, banner.sevenRoll)}</span>
+          <span>{formatSevenPowerOutcome(banner.kind, banner.sevenRoll, locale)}</span>
         </div>
       )}
     </div>
@@ -219,7 +271,7 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
       data-testid="power-cutin-banner"
       role="button"
       tabIndex={0}
-      aria-label="关闭必杀演出横幅"
+      aria-label={locale === 'en-US' ? 'Dismiss CO Power banner' : '关闭必杀演出横幅'}
       onClick={onDismiss}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
@@ -235,8 +287,10 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
         <div class="cutin-paper-ribbon-bottom" />
       </div>
 
-      {/* 中央横贯斜切色带 + 破框半身像舞台 */}
+      {/* 中央横贯斜切色带 + 和纸贴片 + 破框半身像舞台 */}
       <div class={`cutin-strip faction-border-${priDef.faction} ${hasDual ? 'is-dual' : ''} ${hasAnyPowerCutout ? 'has-power-cutout' : ''}`}>
+        <span class="cutin-washi-tape is-left" aria-hidden="true" />
+        <span class="cutin-washi-tape is-right" aria-hidden="true" />
         <div class="cutin-band-backdrop" aria-hidden="true" />
         {hasDual && secDef ? (
           <div class="cutin-dual-layout">

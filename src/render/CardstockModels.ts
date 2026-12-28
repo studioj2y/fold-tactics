@@ -9,6 +9,7 @@ import {
 import { mergeStaticMeshesInGroup } from './geometryBatch';
 import type { PaperPrintMotif } from './PaperPrintAtlas';
 import { HEX_DIR_ANGLES_RAD, HEX_PROP_MAX_RADIUS } from './hexGeometry';
+import { isHeroUnitKind, sharedHeroModelLibrary } from './HeroModelLoader';
 import type { BossPartId, CoId, FactionId, UnitTypeId } from '../core/types';
 import { PAPER_ACTED_TINT_HEX, PAPER_PALETTE } from './palette';
 
@@ -34,6 +35,7 @@ export type StageAUnitModelKind = CardstockUnitModelKind;
 export interface CardstockUnitBuildOptions {
   readonly countOverride?: 1 | 2 | 3;
   readonly acted?: boolean;
+  readonly damaged?: boolean;
   readonly coId?: CoId;
   readonly isPrimaryCo?: boolean;
 }
@@ -49,6 +51,9 @@ export interface CardstockTerrainBuildOptions {
   readonly occupied?: boolean;
   readonly sameTerrainDirs?: readonly number[];
   readonly skipContactDecal?: boolean;
+  readonly captureProgress?: number;
+  readonly capturingFaction?: FactionId;
+  readonly animateCaptureFlag?: boolean;
 }
 
 export interface CardstockUnitMountOffset {
@@ -63,6 +68,7 @@ export interface BuiltCardstockTerrain {
   readonly contactDecal: THREE.Mesh;
   readonly animatedParts: readonly THREE.Group[];
   readonly unitMountOffset: CardstockUnitMountOffset;
+  readonly captureFlag?: THREE.Group | null;
 }
 
 export interface BuiltCardstockUnit {
@@ -186,10 +192,15 @@ export function buildCardstockTerrainProp(
 ): BuiltCardstockTerrain {
   const occupied = Boolean(opts.occupied);
   const sameTerrainDirs = opts.sameTerrainDirs ?? [];
+  const captureProgress = Math.max(0, Math.min(20, opts.captureProgress ?? 0));
+  const capturingFaction = opts.capturingFaction;
   const root = new THREE.Group();
   const animatedParts: THREE.Group[] = [];
+  let captureFlagGroup: THREE.Group | null = null;
   const isNatural =
     kind === 'mountain_a' || kind === 'mountain_b' || kind === 'forest_a' || kind === 'forest_b';
+  const isCapturableBuilding =
+    kind === 'city' || kind === 'factory' || kind === 'hq' || kind === 'airport' || kind === 'com_tower';
   const safeDecalR = isNatural ? 0.45 : Math.min(0.41, HEX_PROP_MAX_RADIUS * 1.02);
   const contactDecal = mats.createContactAoDecal(
     safeDecalR,
@@ -202,8 +213,140 @@ export function buildCardstockTerrainProp(
     root.add(contactDecal);
   }
 
+  const attachCaptureVisuals = (): void => {
+    if (!isCapturableBuilding) {
+      return;
+    }
+    // 已占领建筑顶部增加阵营立体纸旗：稳态合入建筑静态批零额外 Draw Call，占领瞬间启用独立铰链弹簧弹起
+    if (faction !== 'neutral' && !captureFlagGroup) {
+      const fRamp = PAPER_PALETTE.factions[faction];
+      const flagY =
+        kind === 'hq'
+          ? 0.58
+          : kind === 'factory'
+            ? 0.50
+            : kind === 'airport'
+              ? 0.44
+              : kind === 'com_tower'
+                ? 0.72
+                : 0.46;
+      const flagPivot = new THREE.Group();
+      flagPivot.position.set(-0.14, flagY, -0.10);
+      flagPivot.userData.captureFlag = true;
+      root.add(flagPivot);
+      if (opts.animateCaptureFlag) {
+        flagPivot.userData.animKind = 'pennant_flutter';
+        flagPivot.userData.mergeChildren = true;
+        animatedParts.push(flagPivot);
+        captureFlagGroup = flagPivot;
+      }
+
+      let poleMat: THREE.Material | null = null;
+      let pennantMat: THREE.Material | null = null;
+      if (!opts.animateCaptureFlag) {
+        // 稳态直接复用建筑已有材质与 castShadow=true，合并后零额外 Draw Call
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || m === contactDecal || !m.castShadow || Array.isArray(m.material)) return;
+          if (!poleMat) poleMat = m.material;
+          else if (!pennantMat && m.material !== poleMat) pennantMat = m.material;
+        });
+      }
+      const resolvedPoleMat =
+        poleMat ??
+        mats.paper(PAPER_PALETTE.kraftDeep, {
+          roughness: 0.92,
+          edgeStrength: 0.16
+        });
+      const resolvedPennantMat =
+        pennantMat ??
+        mats.paper(fRamp[1], {
+          roughness: 0.9,
+          edgeStrength: 0.18
+        });
+      const pole = addPart(
+        flagPivot,
+        new THREE.CylinderGeometry(0.009, 0.011, 0.22, 6),
+        resolvedPoleMat,
+        bucket,
+        { minAo: 0.84, cast: true }
+      );
+      pole.position.set(0, 0.11, 0);
+
+      const pennantShape = new THREE.Shape();
+      pennantShape.moveTo(0, 0.044);
+      pennantShape.lineTo(0.14, 0.014);
+      pennantShape.lineTo(0.11, -0.01);
+      pennantShape.lineTo(0.14, -0.036);
+      pennantShape.lineTo(0, -0.044);
+      pennantShape.closePath();
+      const pennantGeo = new THREE.ExtrudeGeometry(pennantShape, { depth: 0.008, bevelEnabled: false });
+      pennantGeo.translate(0, 0, -0.004);
+      const pennant = addPart(
+        flagPivot,
+        pennantGeo,
+        resolvedPennantMat,
+        bucket,
+        { minAo: 0.92, cast: true }
+      );
+      pennant.position.set(0.008, 0.18, 0);
+    }
+
+    // 占领进行中（captureProgress > 0）：在建筑顶部斜贴和纸争夺签，按进度拉伸阵营色条
+    if (captureProgress > 0) {
+      const tagY =
+        kind === 'hq'
+          ? 0.66
+          : kind === 'com_tower'
+            ? 0.82
+            : kind === 'factory'
+              ? 0.56
+              : 0.50;
+      const tagGroup = new THREE.Group();
+      tagGroup.position.set(0.13, tagY, 0.08);
+      tagGroup.rotation.set(0.12, -0.28, -0.22);
+      tagGroup.userData.captureTag = true;
+      tagGroup.userData.skipGtao = true;
+      root.add(tagGroup);
+
+      const washiMat = mats.paper(PAPER_PALETTE.washiPath, {
+        roughness: 0.92,
+        edgeStrength: 0.18,
+        translucency: 0.34
+      });
+      const strip = addPart(
+        tagGroup,
+        new THREE.BoxGeometry(0.22, 0.11, 0.012),
+        washiMat,
+        bucket,
+        { minAo: 0.94, cast: false, receive: false }
+      );
+      strip.userData.skipGtao = true;
+
+      const capHex = capturingFaction
+        ? PAPER_PALETTE.factions[capturingFaction][1]
+        : PAPER_PALETTE.stampRed;
+      const fillRatio = Math.max(0.15, Math.min(1, captureProgress / 20));
+      const fillW = 0.18 * fillRatio;
+      const fillBar = addPart(
+        tagGroup,
+        new THREE.BoxGeometry(fillW, 0.044, 0.016),
+        mats.paper(capHex, { roughness: 0.9, edgeStrength: 0.16 }),
+        bucket,
+        { minAo: 0.96, cast: false, receive: false }
+      );
+      fillBar.position.set(-0.09 + fillW * 0.5, -0.014, 0.004);
+      fillBar.userData.skipGtao = true;
+    }
+  };
+
   const finalizeTerrain = (unitMountOffset: CardstockUnitMountOffset): BuiltCardstockTerrain => {
-    mergeStaticMeshesInGroup(root, bucket, new Set<THREE.Object3D>([contactDecal, ...animatedParts]));
+    attachCaptureVisuals();
+    const excludeSet = new Set<THREE.Object3D>([contactDecal, ...animatedParts]);
+    if (captureFlagGroup) {
+      excludeSet.add(captureFlagGroup);
+    }
+    mergeStaticMeshesInGroup(root, bucket, excludeSet);
     for (const part of animatedParts) {
       if (part.userData.mergeChildren === true) {
         mergeStaticMeshesInGroup(part, bucket);
@@ -213,7 +356,8 @@ export function buildCardstockTerrainProp(
       root,
       contactDecal,
       animatedParts,
-      unitMountOffset
+      unitMountOffset,
+      captureFlag: captureFlagGroup
     };
   };
 
@@ -1303,8 +1447,10 @@ export function buildCardstockTerrainProp(
     const pennantGroup = new THREE.Group();
     pennantGroup.position.set(0.024, 0.96, 0);
     pennantGroup.userData.animKind = 'pennant_flutter';
+    pennantGroup.userData.captureFlag = true;
     bldgBody.add(pennantGroup);
     animatedParts.push(pennantGroup);
+    captureFlagGroup = pennantGroup;
     const flagShape = new THREE.Shape();
     flagShape.moveTo(0, 0.048);
     flagShape.lineTo(0.16, 0.012);
@@ -1748,6 +1894,57 @@ function attachCoVehicleSignatureKit(
     }
   }
 }
+function attachDamagedPaperState(
+  built: BuiltCardstockUnit,
+  kind: CardstockUnitModelKind,
+  mats: CardstockMaterialLibrary,
+  bucket: CardstockDisposableBucket
+): void {
+  const isAir = kind === 'GUN';
+  const smokeBaseY = isAir ? 0.58 : kind === 'WLK' || kind === 'LEV' ? 0.36 : 0.25;
+
+  // 1) 卡纸折角焦痕贴片：体现半血单位纸边微卷受创质感（共享缓存材质，零额外材质膨胀）
+  const creasePatch = addPart(
+    built.hullPivot,
+    new THREE.BoxGeometry(0.11, 0.014, 0.085),
+    mats.paper(PAPER_PALETTE.kraftCrease, { roughness: 0.95, edgeStrength: 0.2 }),
+    bucket,
+    { minAo: 0.78, cast: false, receive: false }
+  );
+  creasePatch.position.set(0.06, smokeBaseY - 0.07, -0.04);
+  creasePatch.rotation.set(0.28, 0.35, -0.32);
+  creasePatch.userData.damagePatch = true;
+  creasePatch.userData.skipGtao = true;
+
+  // 2) 微缩棉纸慢飘烟团（放入 animatedParts，自动绕过静态合批并在 30Hz 节奏中缓升）
+  const smokeGroup = new THREE.Group();
+  smokeGroup.position.set(-0.03, smokeBaseY, -0.05);
+  smokeGroup.userData.animKind = 'smoke_drift';
+  smokeGroup.userData.damageSmoke = true;
+  built.hullPivot.add(smokeGroup);
+  (built.animatedParts as THREE.Group[]).push(smokeGroup);
+
+  const puffDark = addPart(
+    smokeGroup,
+    new THREE.OctahedronGeometry(0.042, 0),
+    mats.paper(PAPER_PALETTE.slateFoot, { roughness: 0.96, edgeStrength: 0.14 }),
+    bucket,
+    { minAo: 0.92, cast: false, receive: false }
+  );
+  puffDark.position.set(0, 0.04, 0);
+  puffDark.userData.skipGtao = true;
+
+  const puffLight = addPart(
+    smokeGroup,
+    new THREE.OctahedronGeometry(0.031, 0),
+    mats.paper(PAPER_PALETTE.ivory, { roughness: 0.95, edgeStrength: 0.12 }),
+    bucket,
+    { minAo: 0.95, cast: false, receive: false }
+  );
+  puffLight.position.set(0.036, 0.105, -0.02);
+  puffLight.userData.skipGtao = true;
+}
+
 export function buildCardstockUnitModel(
   kind: CardstockUnitModelKind,
   faction: FactionId,
@@ -1755,21 +1952,36 @@ export function buildCardstockUnitModel(
   bucket: CardstockDisposableBucket,
   countOrOpts: 1 | 2 | 3 | CardstockUnitBuildOptions = 3
 ): BuiltCardstockUnit {
-  const built = buildBaseCardstockUnitModel(kind, faction, mats, bucket, countOrOpts);
+  const countOverride: 1 | 2 | 3 =
+    typeof countOrOpts === 'number' ? countOrOpts : countOrOpts.countOverride ?? 3;
+  const acted = Boolean(typeof countOrOpts === 'object' ? countOrOpts.acted : false);
   const coId = typeof countOrOpts === 'object' ? countOrOpts.coId : undefined;
+  const heroBuilt = isHeroUnitKind(kind)
+    ? sharedHeroModelLibrary.instantiateHeroUnit(kind, faction, mats, bucket, {
+        countOverride,
+        acted,
+        coId
+      })
+    : null;
+  const built = heroBuilt ?? buildBaseCardstockUnitModel(kind, faction, mats, bucket, countOrOpts);
   if (coId) {
-    const acted = Boolean(typeof countOrOpts === 'object' ? countOrOpts.acted : false);
     const isPrimaryCo = typeof countOrOpts === 'object' ? countOrOpts.isPrimaryCo !== false : true;
     attachCoVehicleSignatureKit(built, coId, isPrimaryCo, acted, faction, mats, bucket);
   }
-  const { hullPivot, turretPivot, contactDecal, animatedParts } = built;
-  mergeStaticMeshesInGroup(
-    hullPivot,
-    bucket,
-    new Set<THREE.Object3D>([contactDecal, ...animatedParts, ...(turretPivot ? [turretPivot] : [])])
-  );
-  if (turretPivot !== null) {
-    mergeStaticMeshesInGroup(turretPivot, bucket, new Set<THREE.Object3D>(animatedParts));
+  const damaged = Boolean(typeof countOrOpts === 'object' ? countOrOpts.damaged : false);
+  if (damaged) {
+    attachDamagedPaperState(built, kind, mats, bucket);
+  }
+  if (!heroBuilt) {
+    const { hullPivot, turretPivot, contactDecal, animatedParts } = built;
+    mergeStaticMeshesInGroup(
+      hullPivot,
+      bucket,
+      new Set<THREE.Object3D>([contactDecal, ...animatedParts, ...(turretPivot ? [turretPivot] : [])])
+    );
+    if (turretPivot !== null) {
+      mergeStaticMeshesInGroup(turretPivot, bucket, new Set<THREE.Object3D>(animatedParts));
+    }
   }
   return built;
 }
@@ -2719,6 +2931,12 @@ export function buildCardstockBossCarModel(
   mats: CardstockMaterialLibrary,
   bucket: CardstockDisposableBucket
 ): BuiltCardstockBossCar {
+  if (!destroyed) {
+    const heroBoss = sharedHeroModelLibrary.instantiateHeroBossCar(partId, false, mats, bucket);
+    if (heroBoss) {
+      return heroBoss;
+    }
+  }
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);

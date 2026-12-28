@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { EN_US_MESSAGES } from './en-US';
+import { preloadNarrativePack } from './narrative';
 import type { LocaleId, MessageParams } from './types';
 import { ZH_CN_MESSAGES, type UiMessageKey, type UiMessageMap } from './zh-CN';
 
 export * from './types';
 export * from './dataLocale';
+export * from './narrative';
 export type { UiMessageKey, UiMessageMap } from './zh-CN';
 
 export const LOCALE_STORAGE_KEY = 'fold-tactics.locale.v1';
@@ -61,6 +63,9 @@ export function resolveInitialLocale(opts?: {
 }
 
 let activeLocale: LocaleId = resolveInitialLocale();
+if (activeLocale !== 'zh-CN') {
+  void preloadNarrativePack(activeLocale);
+}
 const listeners = new Set<(next: LocaleId) => void>();
 
 export function getLocale(): LocaleId {
@@ -68,6 +73,9 @@ export function getLocale(): LocaleId {
 }
 
 export function setLocale(next: LocaleId, storage: Storage | null = defaultStorage()): LocaleId {
+  if (next !== 'zh-CN') {
+    void preloadNarrativePack(next);
+  }
   if (activeLocale !== next) {
     activeLocale = next;
     for (const fn of listeners) {

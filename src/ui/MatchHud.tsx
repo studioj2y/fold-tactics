@@ -61,15 +61,19 @@ import {
   type SceneViewMode
 } from '../render/SceneRenderer';
 import {
+  localizeCampaignSpec,
   localizeCoInfo,
   localizeFactionName,
   localizeMapName,
+  localizeMissionBriefing,
+  localizePuzzleMeta,
   localizeTerrainName,
   localizeUnitName,
   localizeWeatherName,
   setLocale,
   t,
-  useLocale
+  useLocale,
+  useNarrativePack
 } from '../i18n';
 import type { QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
@@ -365,6 +369,8 @@ const CHECKLIST_STATUS_GLYPH: Readonly<Record<ChecklistItemStatus, string>> = {
 
 export function MatchHud(props: MatchHudProps) {
   const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
+  const isEn = locale === 'en-US';
   const { state, uiState, scheme, viewportSize, projectGridToScreen, subscribeCameraView } = props;
   const [localChecklistOpen, setLocalChecklistOpen] = useState(false);
   const [, setAnchoredPopoverTick] = useState(0);
@@ -986,17 +992,27 @@ export function MatchHud(props: MatchHudProps) {
               resolvedMapSpec?.campaign?.parDays ??
               (state.width >= 14 ? 12 : 9);
             const overPar = state.day > parDays;
+            const locCampaign = localizeCampaignSpec(state.mapId, state.campaign, locale, narrativePack);
+            const locBriefing = localizeMissionBriefing(missionBriefing ?? undefined, locale, narrativePack);
+            const locHint =
+              hint && locCampaign?.hints
+                ? locCampaign.hints.find((h) => h.id === hint.id) ?? hint
+                : hint;
+            const locPuzzle = state.puzzle
+              ? localizePuzzleMeta(state.mapId, resolvedMapSpec?.name ?? state.mapId, state.puzzle, locale, narrativePack)
+              : null;
+            const speakerLoc = speaker ? localizeCoInfo(speaker, locale) : null;
             return (
               <aside
                 class={`tutorial-sticky ${hasPortrait ? 'has-avatar' : ''}${state.boss ? ' has-boss-bar' : ''}`}
                 data-testid="tutorial-sticky"
               >
                 <div class="tutorial-sticky-layout">
-                  {hasPortrait && speaker && (
+                  {hasPortrait && speaker && speakerLoc && (
                     <div class="tutorial-sticky-avatar-frame">
                       <img
                         src={`/assets/portraits/${speaker}.webp`}
-                        alt={CO_DEFS[speaker].name}
+                        alt={speakerLoc.name}
                         class="tutorial-sticky-avatar"
                         loading="eager"
                         decoding="sync"
@@ -1009,41 +1025,53 @@ export function MatchHud(props: MatchHudProps) {
                       <span
                         class={`badge faction-bg-${speaker ? CO_DEFS[speaker].faction : state.players[0]?.faction ?? 'crimson'}`}
                       >
-                        {speaker
-                          ? CO_DEFS[speaker].name
+                        {speakerLoc
+                          ? speakerLoc.name
                           : missionCode
-                            ? `${missionCode} · 战地要务`
-                            : '战术简报'}
+                            ? isEn
+                              ? `${missionCode} · Orders`
+                              : `${missionCode} · 战地要务`
+                            : isEn
+                              ? 'Briefing'
+                              : '战术简报'}
                       </span>
                       <strong>
-                        {hint
-                          ? hint.title
-                          : missionBriefing?.subtitle ??
-                            resolvedMapSpec?.name ??
-                            '当前任务清单'}
+                        {locHint
+                          ? locHint.title
+                          : locBriefing?.subtitle ??
+                            (locPuzzle
+                              ? locPuzzle.name
+                              : resolvedMapSpec
+                                ? localizeMapName(resolvedMapSpec.id, resolvedMapSpec.name, locale)
+                                : isEn
+                                  ? 'Current Objectives'
+                                  : '当前任务清单')}
                       </strong>
                     </div>
-                    {hint ? (
-                      <p class="tutorial-sticky-body">{hint.body}</p>
-                    ) : state.campaign?.objectiveSummary ? (
-                      <p class="tutorial-sticky-body">{state.campaign.objectiveSummary}</p>
-                    ) : state.puzzle ? (
+                    {locHint ? (
+                      <p class="tutorial-sticky-body">{locHint.body}</p>
+                    ) : locCampaign?.objectiveSummary ? (
+                      <p class="tutorial-sticky-body">{locCampaign.objectiveSummary}</p>
+                    ) : locPuzzle ? (
                       <div class="puzzle-hud-objective" data-testid="puzzle-hud-objective">
                         <p class="tutorial-sticky-body">
                           <strong>
-                            {state.puzzle.code} · {state.puzzle.mechanicTag}（限 {state.puzzle.turnLimit} 回合）
+                            {isEn
+                              ? `${locPuzzle.meta.code} · ${locPuzzle.meta.mechanicTag} (${locPuzzle.meta.turnLimit}T limit)`
+                              : `${locPuzzle.meta.code} · ${locPuzzle.meta.mechanicTag}（限 ${locPuzzle.meta.turnLimit} 回合）`}
                           </strong>
-                          ：{state.puzzle.objectiveSummary}
+                          {isEn ? `: ${locPuzzle.meta.objectiveSummary}` : `：${locPuzzle.meta.objectiveSummary}`}
                         </p>
                         <details class="puzzle-hint-details">
-                          <summary>展开参谋战术提示</summary>
-                          <p>{state.puzzle.hintText}</p>
+                          <summary>{isEn ? 'Show Tactical Hint' : '展开参谋战术提示'}</summary>
+                          <p>{locPuzzle.meta.hintText}</p>
                         </details>
                       </div>
                     ) : null}
                     {(() => {
                       const bs = evaluateBonusStamp(state, 0);
                       if (!bs) return null;
+                      const bsSpec = locCampaign?.bonusStamp ?? bs.spec;
                       return (
                         <div
                           class={`bonus-stamp-inline ${bs.achieved ? 'is-earned' : ''}`}
@@ -1051,7 +1079,9 @@ export function MatchHud(props: MatchHudProps) {
                         >
                           <StampIcon kind="star" className="inline-stamp" />
                           <span>
-                            荣誉章「{bs.spec.title}」：{bs.spec.desc}（{bs.statusText}）
+                            {isEn
+                              ? `Bonus "${bsSpec.title}": ${bsSpec.desc}`
+                              : `荣誉章「${bsSpec.title}」：${bsSpec.desc}（${bs.statusText}）`}
                           </span>
                         </div>
                       );
@@ -2020,6 +2050,8 @@ export function MatchHud(props: MatchHudProps) {
                         orderedCampaignIds,
                         props.forceUnlockAllCos
                       );
+                      const locCamp = localizeCampaignSpec(m.id, m.campaign, locale, narrativePack);
+                      const mapTitle = localizeMapName(m.id, m.name, locale);
                       return (
                         <button
                           key={m.id}
@@ -2027,18 +2059,24 @@ export function MatchHud(props: MatchHudProps) {
                           disabled={!unlocked}
                           class={`touch-btn launcher-map-btn is-campaign ${unlocked ? '' : 'is-locked'}`}
                           data-testid={`start-${m.id}`}
-                          title={unlocked ? m.name : `通关前置关卡后解锁 ${m.name}`}
+                          title={
+                            unlocked
+                              ? mapTitle
+                              : isEn
+                                ? `Clear previous mission to unlock ${mapTitle}`
+                                : `通关前置关卡后解锁 ${m.name}`
+                          }
                           onClick={() => props.onStartMatch(m.id)}
                         >
                           <span class="campaign-map-left">
                             <span class="badge faction-bg-crimson">{m.campaign?.code}</span>
                             {!unlocked && <StampIcon kind="lock" className="co-lock-icon" />}
                             <span class="campaign-map-copy">
-                              <strong>{m.name}</strong>
+                              <strong>{mapTitle}</strong>
                               <small class="launcher-tag">
-                                {m.campaign?.objectiveSummary} · {m.campaign?.parDays}D
-                                {m.campaign?.bonusStamp
-                                  ? ` · ★${m.campaign.bonusStamp.title}`
+                                {locCamp?.objectiveSummary} · {m.campaign?.parDays}D
+                                {locCamp?.bonusStamp
+                                  ? ` · ★${locCamp.bonusStamp.title}`
                                   : ''}
                               </small>
                             </span>
@@ -2048,10 +2086,16 @@ export function MatchHud(props: MatchHudProps) {
                             data-testid={`campaign-rank-${m.id}`}
                           >
                             {!unlocked
-                              ? '未解锁'
+                              ? isEn
+                                ? 'Locked'
+                                : '未解锁'
                               : rec
-                                ? `${rec.bestRank} 级 · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
-                                : '待出击'}
+                                ? isEn
+                                  ? `Rank ${rec.bestRank} · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
+                                  : `${rec.bestRank} 级 · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
+                                : isEn
+                                  ? 'Ready'
+                                  : '待出击'}
                           </span>
                         </button>
                       );
@@ -2174,23 +2218,35 @@ export function MatchHud(props: MatchHudProps) {
                   <span>技术 · 交战 {p0Stats.attacksMade} 次</span>
                   <strong>{score.techniqueScore} / 100</strong>
                 </div>
-                {score.bonusStamp && (
-                  <div
-                    class={`receipt-bonus-stamp ${score.bonusStamp.achieved ? 'is-achieved' : 'is-missed'}`}
-                    data-testid="victory-bonus-stamp"
-                  >
-                    <span class="receipt-bonus-badge">
-                      <StampIcon kind="star" className="inline-stamp" />
-                      {score.bonusStamp.achieved ? '荣誉章达成' : '荣誉章未达成'}
-                    </span>
-                    <div class="receipt-bonus-copy">
-                      <strong>{score.bonusStamp.spec.title}</strong>
-                      <small>
-                        {score.bonusStamp.spec.desc}（{score.bonusStamp.statusText}）
-                      </small>
+                {score.bonusStamp && (() => {
+                  const receiptLocCamp = localizeCampaignSpec(state.mapId, state.campaign, locale, narrativePack);
+                  const bsSpec = receiptLocCamp?.bonusStamp ?? score.bonusStamp.spec;
+                  return (
+                    <div
+                      class={`receipt-bonus-stamp ${score.bonusStamp.achieved ? 'is-achieved' : 'is-missed'}`}
+                      data-testid="victory-bonus-stamp"
+                    >
+                      <span class="receipt-bonus-badge">
+                        <StampIcon kind="star" className="inline-stamp" />
+                        {score.bonusStamp.achieved
+                          ? isEn
+                            ? 'Bonus Earned'
+                            : '荣誉章达成'
+                          : isEn
+                            ? 'Bonus Missed'
+                            : '荣誉章未达成'}
+                      </span>
+                      <div class="receipt-bonus-copy">
+                        <strong>{bsSpec.title}</strong>
+                        <small>
+                          {isEn
+                            ? bsSpec.desc
+                            : `${bsSpec.desc}（${score.bonusStamp.statusText}）`}
+                        </small>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
               <div class="launcher-footer">
                 {nextMapId && (

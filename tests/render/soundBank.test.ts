@@ -3,6 +3,11 @@ import {
   SoundBank,
   mapAttackToCue,
   mapMoveTypeToCue,
+  synthCardstockPopSnap,
+  synthClockworkTreadClick,
+  synthPaperConfettiBurst,
+  synthWashiTapeTear,
+  synthWoodenStampThump,
   type AudioContextLike,
   type SoundCueId
 } from '../../src/audio';
@@ -165,5 +170,49 @@ describe('SoundBank procedural Web Audio engine', () => {
     expect(mapAttackToCue('LT', 0)).toBe('fire_mg');
     expect(mapAttackToCue('LT', 9)).toBe('fire_cannon');
     expect(mapAttackToCue('WLK', 5)).toBe('fire_cannon');
+  });
+
+  it('synthesizes deterministic R2 papercraft foley presets with ±6% pitch jitter and sample overrides', () => {
+    const presets = [
+      synthWashiTapeTear(48000, 101),
+      synthWoodenStampThump(48000, 202),
+      synthCardstockPopSnap(48000, 303),
+      synthClockworkTreadClick(48000, 404),
+      synthPaperConfettiBurst(48000, 505)
+    ];
+    for (const buf of presets) {
+      expect(buf.length).toBeGreaterThan(2000);
+      let peak = 0;
+      for (let i = 0; i < buf.length; i++) {
+        peak = Math.max(peak, Math.abs(buf[i]!));
+      }
+      expect(peak).toBeGreaterThan(0.5);
+      expect(peak).toBeLessThanOrEqual(0.95);
+    }
+    expect(synthWashiTapeTear(48000, 101)).toEqual(presets[0]);
+
+    const { ctx, counts } = createMockAudioContext();
+    const bank = new SoundBank(() => ctx);
+    const jitters = new Set<number>();
+    for (let i = 0; i < 12; i++) {
+      const j = bank.nextPitchJitter(0.06);
+      expect(j).toBeGreaterThanOrEqual(0.94);
+      expect(j).toBeLessThanOrEqual(1.06);
+      jitters.add(Number(j.toFixed(4)));
+    }
+    expect(jitters.size).toBeGreaterThan(6);
+
+    bank.play('washi_tear');
+    bank.play('capture_tick');
+    bank.play('confetti_burst');
+    bank.play('damage_creak');
+    expect(counts.buffers).toBe(1);
+
+    const customBuf = ctx.createBuffer(1, 2048, 44100);
+    bank.registerSampleBuffer('ui_stamp', customBuf);
+    const sourcesBeforeOverride = counts.sources;
+    bank.play('ui_stamp');
+    expect(counts.sources).toBe(sourcesBeforeOverride + 1);
+    bank.dispose();
   });
 });

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CoId, FactionId, StoryDialogueLine } from '../core/types';
 import { CO_DEFS } from '../data/cos';
+import {
+  localizeCoInfo,
+  localizeInterludeSpec,
+  useLocale,
+  useNarrativePack,
+  type LocaleId
+} from '../i18n';
 import type { InterludeBackdropId, InterludeBeat, InterludePropId, InterludeSpec } from '../data/interludes';
 import { resolveInterludeBackdropUrl } from './interludeProgress';
 import { resolveCoPortraitUrl } from './portraitResolver';
@@ -306,13 +313,25 @@ export function collectInterludeBacklog(
   return out;
 }
 
-const PROP_TITLES: Readonly<Record<InterludePropId, string>> = {
+const PROP_TITLES_ZH: Readonly<Record<InterludePropId, string>> = {
   old_silicon_strip: '旧硅加密晶条',
   cinder_letter: '黑金火漆战书',
   seven_ious: '一打红印白条',
   purple_scarf: '紫毛线手织围巾',
   old_hangar_key: '褪色布条黄铜钥匙'
 };
+
+const PROP_TITLES_EN: Readonly<Record<InterludePropId, string>> = {
+  old_silicon_strip: 'Old-Silicon Cipher Strip',
+  cinder_letter: 'Black-Gold Wax-Sealed Challenge',
+  seven_ious: 'Stack of Red-Stamped IOUs',
+  purple_scarf: 'Hand-Knit Violet Wool Scarf',
+  old_hangar_key: 'Faded-Ribbon Brass Hangar Key'
+};
+
+function getPropTitle(propId: InterludePropId, locale: LocaleId): string {
+  return locale === 'en-US' ? PROP_TITLES_EN[propId] : PROP_TITLES_ZH[propId];
+}
 
 function InterludeBackdropLayer({ backdrop }: { readonly backdrop: InterludeBackdropId }) {
   const [imgState, setImgState] = useState<'loading' | 'loaded' | 'error'>('loading');
@@ -489,7 +508,10 @@ function InterludePropArtwork({ propId }: { readonly propId: InterludePropId }) 
 }
 
 export function InterludeModal(props: InterludeModalProps) {
-  const { spec } = props;
+  const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
+  const isEn = locale === 'en-US';
+  const spec = localizeInterludeSpec(props.spec, locale, narrativePack) ?? props.spec;
   const [cursor, setCursor] = useState<InterludeCursor>(() => createInitialInterludeCursor());
   const [backlogOpen, setBacklogOpen] = useState(false);
 
@@ -625,22 +647,31 @@ export function InterludeModal(props: InterludeModalProps) {
   }
 
   const lineSpeaker = content.kind === 'line' ? CO_DEFS[content.line.speakerCo as CoId] : null;
+  const lineSpeakerLoc = lineSpeaker ? localizeCoInfo(lineSpeaker.id, locale) : null;
   const activeSide = content.kind === 'line' ? content.line.side : null;
   const cardFaction: FactionId = lineSpeaker?.faction ?? 'crimson';
   const visibleText = isRevealed ? fullText : fullText.slice(0, revealedChars);
   const backlogItems = backlogOpen ? collectInterludeBacklog(spec, cursor) : [];
   const nextLabel = content.isLastStep
     ? spec.id === 'interlude_epilogue'
-      ? '合上手记'
-      : '前往战区'
-    : '继续';
+      ? isEn
+        ? 'Close Journal'
+        : '合上手记'
+      : isEn
+        ? 'To Theater'
+        : '前往战区'
+    : isEn
+      ? 'Next'
+      : '继续';
 
   return (
     <div class="interlude-backdrop" data-testid="interlude-modal">
       <div class={`interlude-stage-card journal-casefile faction-border-${cardFaction}`}>
         <header class="interlude-head">
           <div class="interlude-head-left">
-            <span class="badge interlude-badge">幕间手记 · {spec.title}</span>
+            <span class="badge interlude-badge">
+              {isEn ? `Interlude · ${spec.title}` : `幕间手记 · ${spec.title}`}
+            </span>
             <span class="interlude-meta-chip">{spec.locationLabel}</span>
             <span class="interlude-meta-chip is-time">{spec.timeLabel}</span>
             <span class="story-step-count" data-testid="interlude-step-count">
@@ -655,7 +686,7 @@ export function InterludeModal(props: InterludeModalProps) {
               aria-expanded={backlogOpen}
               onClick={() => setBacklogOpen((prev) => !prev)}
             >
-              📜 记录
+              {isEn ? '📜 Log' : '📜 记录'}
             </button>
             <button
               type="button"
@@ -663,7 +694,7 @@ export function InterludeModal(props: InterludeModalProps) {
               data-testid="interlude-skip-btn"
               onClick={props.onSkip}
             >
-              跳过
+              {isEn ? 'Skip' : '跳过'}
             </button>
           </div>
         </header>
@@ -702,7 +733,7 @@ export function InterludeModal(props: InterludeModalProps) {
               <div class="interlude-narration-wrap">
                 <div class="interlude-narration-card" onClick={handleAdvance}>
                   <span class="interlude-card-tape" aria-hidden="true" />
-                  <span class="interlude-narration-tag">折页随笔</span>
+                  <span class="interlude-narration-tag">{isEn ? 'Field Note' : '折页随笔'}</span>
                   <p class="interlude-narration-text" data-testid="interlude-text">
                     {visibleText}
                   </p>
@@ -719,7 +750,9 @@ export function InterludeModal(props: InterludeModalProps) {
                 >
                   <span class="interlude-card-tape" aria-hidden="true" />
                   <strong class="interlude-prop-title">
-                    物证特写 · {PROP_TITLES[content.propId]}
+                    {isEn
+                      ? `Exhibit · ${getPropTitle(content.propId, locale)}`
+                      : `物证特写 · ${getPropTitle(content.propId, locale)}`}
                   </strong>
                   <div class="interlude-prop-art">
                     <InterludePropArtwork propId={content.propId} />
@@ -734,7 +767,9 @@ export function InterludeModal(props: InterludeModalProps) {
             {content.kind === 'choice' && (
               <div class="interlude-choice-wrap">
                 <div class="interlude-choice-card">
-                  <span class="interlude-narration-tag">参谋选择</span>
+                  <span class="interlude-narration-tag">
+                    {isEn ? 'Staff Choice' : '参谋选择'}
+                  </span>
                   <p class="interlude-choice-prompt" data-testid="interlude-text">
                     {visibleText}
                   </p>
@@ -760,8 +795,8 @@ export function InterludeModal(props: InterludeModalProps) {
         {backlogOpen && (
           <div class="story-backlog-drawer interlude-backlog-drawer" data-testid="interlude-backlog-drawer">
             <div class="story-backlog-header">
-              <strong>幕间手记回看</strong>
-              <span>已翻阅 {backlogItems.length} 条</span>
+              <strong>{isEn ? 'Interlude Log' : '幕间手记回看'}</strong>
+              <span>{isEn ? `${backlogItems.length} entries` : `已翻阅 ${backlogItems.length} 条`}</span>
             </div>
             <div class="story-backlog-list">
               {backlogItems.map((item) => (
@@ -781,13 +816,13 @@ export function InterludeModal(props: InterludeModalProps) {
           </div>
         )}
 
-        {content.kind === 'line' && lineSpeaker && (
+        {content.kind === 'line' && lineSpeaker && lineSpeakerLoc && (
           <div class="story-dialogue-box interlude-dialogue-box" onClick={handleAdvance}>
             <div class="story-speaker-line">
               <span class={`story-speaker-name faction-ink-${lineSpeaker.faction}`}>
-                {lineSpeaker.name}
+                {lineSpeakerLoc.name}
               </span>
-              <span class="story-speaker-role">· {lineSpeaker.title}</span>
+              <span class="story-speaker-role">· {lineSpeakerLoc.title}</span>
             </div>
             <p class="story-dialogue-text" data-testid="interlude-text">
               {visibleText}
@@ -798,8 +833,12 @@ export function InterludeModal(props: InterludeModalProps) {
         <footer class="interlude-footer">
           <span class="interlude-footer-tip">
             {content.isChoiceLocked
-              ? '请择一回应以继续'
-              : '点击对白框 / Enter / 空格继续'}
+              ? isEn
+                ? 'Choose a reply to continue'
+                : '请择一回应以继续'
+              : isEn
+                ? 'Click dialogue / Enter / Space to continue'
+                : '点击对白框 / Enter / 空格继续'}
           </span>
           <button
             type="button"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BGM_TRACK_PROFILES,
   BGM_TRACK_URLS,
   BgmController,
   DEFAULT_BGM_FADE_MS,
@@ -257,5 +258,60 @@ describe('BgmController & Scene Track Mapping', () => {
       nodeNoAudio.setMuted(false);
       nodeNoAudio.dispose();
     }).not.toThrow();
+  });
+
+  it('routes R2 11-track dynamic theater/interlude/crisis/victory themes and respects volumeScale on unlock', () => {
+    expect(Object.keys(BGM_TRACK_PROFILES)).toHaveLength(11);
+    expect(
+      resolveActiveBgmTrack({
+        viewMode: 'match',
+        titleOpen: false,
+        launcherOpen: false,
+        interludeOpen: true,
+        mapId: 'campaign_1_1',
+        hasBoss: false
+      })
+    ).toBe('bgm_interlude');
+    expect(
+      resolveActiveBgmTrack({
+        viewMode: 'match',
+        titleOpen: false,
+        launcherOpen: false,
+        mapId: 'campaign_1_1',
+        hasBoss: false,
+        theaterFaction: 'verdant'
+      })
+    ).toBe('bgm_verdant');
+    expect(
+      resolveActiveBgmTrack({
+        viewMode: 'match',
+        titleOpen: false,
+        launcherOpen: false,
+        mapId: 'campaign_1_4',
+        hasBoss: false,
+        theaterFaction: 'amber',
+        isCrisis: true
+      })
+    ).toBe('bgm_crisis');
+    expect(
+      resolveActiveBgmTrack({
+        viewMode: 'match',
+        titleOpen: false,
+        launcherOpen: false,
+        mapId: 'campaign_2_4',
+        hasBoss: true,
+        isVictory: true
+      })
+    ).toBe('bgm_victory');
+
+    const { created, factory } = createMockFactory();
+    const bgm = new BgmController({ autoTick: false, createAudio: factory });
+    bgm.setVolumeScale(0.5);
+    bgm.setTrack('bgm_frontline');
+    bgm.unlock();
+    bgm.step(500);
+    const frontline = created.get(BGM_TRACK_URLS.bgm_frontline)!;
+    expect(frontline.el.volume).toBeCloseTo(0.14, 3);
+    bgm.dispose();
   });
 });

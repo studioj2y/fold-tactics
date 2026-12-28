@@ -14,10 +14,14 @@ export type SoundCueId =
   | 'fire_mg'
   | 'explode'
   | 'capture'
+  | 'capture_tick'
   | 'build'
   | 'victory'
   | 'paper_flap'
   | 'fog_peel'
+  | 'washi_tear'
+  | 'confetti_burst'
+  | 'damage_creak'
   | 'power_cop'
   | 'power_scop'
   | 'power_tag'
@@ -53,13 +57,15 @@ export interface BiquadFilterNodeLike {
 
 export interface BufferSourceNodeLike {
   buffer: AudioBuffer | null;
+  readonly playbackRate?: AudioParamLike;
   connect(dest: unknown): void;
-  start(when?: number): void;
+  start(when?: number, offset?: number, duration?: number): void;
   stop(when?: number): void;
 }
 
 export interface AudioBufferLike {
   getChannelData(channel: number): Float32Array;
+  readonly duration?: number;
 }
 
 export interface AudioContextLike {
@@ -69,6 +75,7 @@ export interface AudioContextLike {
   readonly destination: unknown;
   resume(): Promise<void>;
   close?(): Promise<void>;
+  decodeAudioData?(audioData: ArrayBuffer): Promise<AudioBufferLike>;
   createGain(): GainNodeLike;
   createOscillator(): OscillatorNodeLike;
   createBiquadFilter(): BiquadFilterNodeLike;
@@ -262,6 +269,175 @@ export function synthWarmPaperFlap(
   return buf;
 }
 
+function makeSeededRand(seed: number): () => number {
+  let a = (seed >>> 0) || 1;
+  return (): number => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function normalizePeak(buf: Float32Array, targetPeak = 0.84): Float32Array {
+  let peak = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const v = Math.abs(buf[i]!);
+    if (v > peak) peak = v;
+  }
+  if (peak > 1e-6) {
+    const scale = targetPeak / peak;
+    for (let i = 0; i < buf.length; i++) {
+      buf[i] = buf[i]! * scale;
+    }
+  }
+  return buf;
+}
+
+/**
+ * 确定性合成和纸胶带撕贴拟音（R2 SoundBank v2）：
+ * 干爽中高频纤维微裂簇 + 温和纸面摩擦体，杜绝刺耳高频毛刺。
+ */
+export function synthWashiTapeTear(sampleRate = 48000, seed = 0x71e3a109): Float32Array {
+  const sr = Math.max(8000, sampleRate);
+  const dur = 0.14;
+  const len = Math.max(256, Math.floor(sr * dur));
+  const buf = new Float32Array(len);
+  const rand = makeSeededRand(seed);
+  const bpMid = makeBiquad('bandpass', 1850, 1.35, sr);
+  const bpBody = makeBiquad('bandpass', 920, 1.1, sr);
+  const lp = makeBiquad('lowpass', 3600, 0.7, sr);
+  let crack = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const u = i / len;
+    const n = rand() * 2 - 1;
+    if (rand() < (u < 0.7 ? 0.065 : 0.02)) {
+      crack = Math.min(1, crack + 0.55 + rand() * 0.45);
+    } else {
+      crack *= Math.exp(-1 / (sr * 0.00042));
+    }
+    const env = smoothstep01(0, 0.012, t) * (1 - smoothstep01(0.72, 1.0, u));
+    const raw = stepBiquad(bpMid, n * crack * 1.4) + stepBiquad(bpBody, n * 0.42);
+    buf[i] = stepBiquad(lp, raw) * env;
+  }
+  return normalizePeak(buf, 0.80);
+}
+
+/**
+ * 确定性合成木柄橡胶印章砸落桌面拟音（R2 SoundBank v2）：
+ * 桌面低频空腔共振 + 干脆卡纸受压闷响。
+ */
+export function synthWoodenStampThump(sampleRate = 48000, seed = 0x57a90b11): Float32Array {
+  const sr = Math.max(8000, sampleRate);
+  const dur = 0.16;
+  const len = Math.max(256, Math.floor(sr * dur));
+  const buf = new Float32Array(len);
+  const rand = makeSeededRand(seed);
+  const woodBp = makeBiquad('bandpass', 240, 2.6, sr);
+  const paperBp = makeBiquad('bandpass', 880, 1.2, sr);
+  let phase = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const freq = 148 * Math.exp(-t * 12) + 64;
+    phase += (2 * Math.PI * freq) / sr;
+    const body = Math.sin(phase) * Math.exp(-t / 0.042);
+    const n = rand() * 2 - 1;
+    const impact = stepBiquad(woodBp, n * Math.exp(-t / 0.018)) * 1.6;
+    const slap = stepBiquad(paperBp, n * Math.exp(-t / 0.011)) * 0.72;
+    const attack = smoothstep01(0, 0.0025, t);
+    const tail = 1 - smoothstep01(0.84, 1.0, i / len);
+    buf[i] = (body * 0.72 + impact + slap) * attack * tail;
+  }
+  return normalizePeak(buf, 0.88);
+}
+
+/**
+ * 确定性合成厚卡纸折页弹立清脆声（R2 SoundBank v2）：
+ * 折痕弹性瞬态 + 弹簧余震纸面扑动。
+ */
+export function synthCardstockPopSnap(sampleRate = 48000, seed = 0x6a9e22f3): Float32Array {
+  const sr = Math.max(8000, sampleRate);
+  const dur = 0.13;
+  const len = Math.max(256, Math.floor(sr * dur));
+  const buf = new Float32Array(len);
+  const rand = makeSeededRand(seed);
+  const snapBp = makeBiquad('bandpass', 1320, 1.5, sr);
+  const thumpLp = makeBiquad('lowpass', 520, 0.9, sr);
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const n = rand() * 2 - 1;
+    const p1 = Math.exp(-t / 0.011);
+    const p2 = t > 0.032 ? Math.exp(-(t - 0.032) / 0.018) * 0.55 : 0;
+    const snap = stepBiquad(snapBp, n * (p1 + p2) * 1.3);
+    const thump = stepBiquad(thumpLp, n * Math.exp(-t / 0.022)) * 0.9;
+    const attack = smoothstep01(0, 0.002, t);
+    const tail = 1 - smoothstep01(0.8, 1.0, i / len);
+    buf[i] = (snap + thump) * attack * tail;
+  }
+  return normalizePeak(buf, 0.84);
+}
+
+/**
+ * 确定性合成微缩发条履带/齿轮咔嗒行进拟音（R2 SoundBank v2）。
+ */
+export function synthClockworkTreadClick(sampleRate = 48000, seed = 0xc10c4077): Float32Array {
+  const sr = Math.max(8000, sampleRate);
+  const dur = 0.18;
+  const len = Math.max(256, Math.floor(sr * dur));
+  const buf = new Float32Array(len);
+  const rand = makeSeededRand(seed);
+  const tickBp = makeBiquad('bandpass', 1520, 2.4, sr);
+  const rollLp = makeBiquad('lowpass', 420, 1.0, sr);
+  const clickTimes = [0.006, 0.044, 0.084, 0.126];
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const n = rand() * 2 - 1;
+    let pulse = 0;
+    for (const ct of clickTimes) {
+      if (t >= ct) {
+        pulse += Math.exp(-(t - ct) / 0.0045);
+      }
+    }
+    const tick = stepBiquad(tickBp, n * pulse * 1.45);
+    const roll = stepBiquad(rollLp, n * 0.32 * smoothstep01(0, 0.015, t));
+    const tail = 1 - smoothstep01(0.84, 1.0, i / len);
+    buf[i] = (tick + roll) * tail;
+  }
+  return normalizePeak(buf, 0.80);
+}
+
+/**
+ * 确定性合成剪纸碎屑爆散拟音（R2 SoundBank v2）：
+ * 多粒子纸片扑散，叠加在击毁/炮击/胜利印章上。
+ */
+export function synthPaperConfettiBurst(sampleRate = 48000, seed = 0xc0ffee55): Float32Array {
+  const sr = Math.max(8000, sampleRate);
+  const dur = 0.24;
+  const len = Math.max(256, Math.floor(sr * dur));
+  const buf = new Float32Array(len);
+  const rand = makeSeededRand(seed);
+  const flutterBp = makeBiquad('bandpass', 1420, 0.9, sr);
+  const popLp = makeBiquad('lowpass', 680, 0.8, sr);
+  let flakeEnv = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const u = i / len;
+    const n = rand() * 2 - 1;
+    if (rand() < (u < 0.35 ? 0.095 : 0.032)) {
+      flakeEnv = Math.min(1, flakeEnv + 0.5 + rand() * 0.5);
+    } else {
+      flakeEnv *= Math.exp(-1 / (sr * 0.0008));
+    }
+    const pop = stepBiquad(popLp, n * Math.exp(-t / 0.016)) * 1.15;
+    const flakes = stepBiquad(flutterBp, n * flakeEnv) * (1 - u * 0.65);
+    const attack = smoothstep01(0, 0.0025, t);
+    const tail = 1 - smoothstep01(0.82, 1.0, u);
+    buf[i] = (pop + flakes) * attack * tail;
+  }
+  return normalizePeak(buf, 0.84);
+}
+
 function defaultAudioContextFactory(): AudioContextLike | null {
   if (typeof window === 'undefined') {
     return null;
@@ -281,17 +457,32 @@ function defaultAudioContextFactory(): AudioContextLike | null {
   }
 }
 
+type FoleyAtlasSliceKey =
+  | 'noise'
+  | 'washi_tear'
+  | 'wood_stamp'
+  | 'cardstock_snap'
+  | 'clockwork_click'
+  | 'confetti_burst';
+
+interface FoleyAtlasLayout {
+  readonly buffer: AudioBufferLike;
+  readonly slices: Readonly<Record<FoleyAtlasSliceKey, { readonly offsetSec: number; readonly durationSec: number }>>;
+}
+
 /**
- * 零外部音频资源依赖的程序化柴油机械 × 手账纸艺音效器。
- * 全链路自带安全异常隔离，在无音频设备或未解锁阶段保持零控制台错误。
+ * SoundBank v2：物理建模纸艺拟音图集（Foley Atlas）+ ±6% 音高微随机 + 可选外部采样覆盖。
+ * 所有基础拟音共享 1 块缓存音频缓冲，全链路自带安全异常隔离与零爆音淡变。
  */
 export class SoundBank {
   private ctx: AudioContextLike | null = null;
   private masterGain: GainNodeLike | null = null;
-  private noiseBuffer: AudioBufferLike | null = null;
+  private foleyAtlas: FoleyAtlasLayout | null = null;
   private flapBuffers: AudioBufferLike[] = [];
+  private sampleOverrides = new Map<SoundCueId, AudioBufferLike>();
   private flapCounter = 0;
   private lastFlapTime = -1;
+  private pitchSeed = 0x13579bdf;
   private muted = false;
   private volume = 0.80;
   private disposed = false;
@@ -310,27 +501,75 @@ export class SoundBank {
     return this.muted ? 0 : Math.max(0, Math.min(1, this.volume)) * 0.35;
   }
 
+  /**
+   * 确定性 ±6% 音高微随机倍率，防止连续点击/行进/开火产生听觉疲劳。
+   */
+  public nextPitchJitter(spread = 0.06): number {
+    this.pitchSeed = (Math.imul(this.pitchSeed, 1664525) + 1013904223) >>> 0;
+    const u = (this.pitchSeed / 0xffffffff) * 2 - 1;
+    return 1 + u * Math.max(0, Math.min(0.15, spread));
+  }
+
+  /**
+   * 允许外部注入已解码的实体录音采样（.ogg/.webm），命中时优先播放真实采样。
+   */
+  public registerSampleBuffer(cue: SoundCueId, buffer: AudioBufferLike): void {
+    if (!this.disposed) {
+      this.sampleOverrides.set(cue, buffer);
+    }
+  }
+
+  public async preloadFoleySamples(
+    urls: Readonly<Partial<Record<SoundCueId, string>>>,
+    fetcher: typeof fetch | undefined = typeof fetch === 'function' ? fetch : undefined
+  ): Promise<number> {
+    if (this.disposed || !fetcher) {
+      return 0;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx || typeof ctx.decodeAudioData !== 'function') {
+      return 0;
+    }
+    let loaded = 0;
+    for (const [cue, url] of Object.entries(urls) as [SoundCueId, string | undefined][]) {
+      if (!url || this.disposed) continue;
+      try {
+        const res = await fetcher(url);
+        if (!res.ok) continue;
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr);
+        this.sampleOverrides.set(cue, decoded);
+        loaded += 1;
+      } catch {
+        // 静默降级至内置物理建模纸艺拟音
+      }
+    }
+    return loaded;
+  }
+
+  private applyMasterGainSmooth(): void {
+    if (!this.ctx || !this.masterGain) {
+      return;
+    }
+    try {
+      const now = this.ctx.currentTime;
+      const target = this.getMasterGainValue();
+      this.masterGain.gain.setValueAtTime(target, now);
+      this.masterGain.gain.linearRampToValueAtTime(target, now + 0.012);
+    } catch {
+      // 忽略无音频后端时的参数写入异常
+    }
+  }
+
   public setVolume(volume: number): void {
     const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.8));
     this.volume = clamped;
-    if (this.ctx && this.masterGain) {
-      try {
-        this.masterGain.gain.setValueAtTime(this.getMasterGainValue(), this.ctx.currentTime);
-      } catch {
-        // 忽略无音频后端时的参数写入异常
-      }
-    }
+    this.applyMasterGainSmooth();
   }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.ctx && this.masterGain) {
-      try {
-        this.masterGain.gain.setValueAtTime(this.getMasterGainValue(), this.ctx.currentTime);
-      } catch {
-        // 忽略无音频后端时的参数写入异常
-      }
-    }
+    this.applyMasterGainSmooth();
   }
 
   public unlock(): void {
@@ -377,8 +616,9 @@ export class SoundBank {
     const ctx = this.ctx;
     this.ctx = null;
     this.masterGain = null;
-    this.noiseBuffer = null;
+    this.foleyAtlas = null;
     this.flapBuffers = [];
+    this.sampleOverrides.clear();
     if (ctx && typeof ctx.close === 'function') {
       try {
         void ctx.close().catch(() => {});
@@ -408,21 +648,110 @@ export class SoundBank {
     }
   }
 
-  private getNoiseBuffer(ctx: AudioContextLike): AudioBufferLike {
-    if (this.noiseBuffer) {
-      return this.noiseBuffer;
+  private getFoleyAtlas(ctx: AudioContextLike): FoleyAtlasLayout {
+    if (this.foleyAtlas) {
+      return this.foleyAtlas;
     }
-    const length = Math.max(1024, Math.floor(ctx.sampleRate * 0.6));
-    const buf = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    // 确定性 LCG 伪随机生成暖噪样本
+    const sr = Math.max(8000, ctx.sampleRate);
+    const noiseLen = Math.max(1024, Math.floor(sr * 0.6));
+    const noiseSeg = new Float32Array(noiseLen);
     let seed = 0x51a7b3cd;
-    for (let i = 0; i < length; i++) {
+    for (let i = 0; i < noiseLen; i++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      data[i] = (seed / 0xffffffff) * 2 - 1;
+      noiseSeg[i] = (seed / 0xffffffff) * 2 - 1;
     }
-    this.noiseBuffer = buf;
-    return buf;
+    const washiSeg = synthWashiTapeTear(sr, 0x71e3a109);
+    const stampSeg = synthWoodenStampThump(sr, 0x57a90b11);
+    const snapSeg = synthCardstockPopSnap(sr, 0x6a9e22f3);
+    const clickSeg = synthClockworkTreadClick(sr, 0xc10c4077);
+    const confettiSeg = synthPaperConfettiBurst(sr, 0xc0ffee55);
+
+    const pad = Math.max(32, Math.floor(sr * 0.005));
+    const ordered: [FoleyAtlasSliceKey, Float32Array][] = [
+      ['noise', noiseSeg],
+      ['washi_tear', washiSeg],
+      ['wood_stamp', stampSeg],
+      ['cardstock_snap', snapSeg],
+      ['clockwork_click', clickSeg],
+      ['confetti_burst', confettiSeg]
+    ];
+    let totalSamples = 0;
+    for (const [, arr] of ordered) {
+      totalSamples += arr.length + pad;
+    }
+
+    const buf = ctx.createBuffer(1, totalSamples, sr);
+    const dest = buf.getChannelData(0);
+    const slices = {} as Record<FoleyAtlasSliceKey, { readonly offsetSec: number; readonly durationSec: number }>;
+    let cursor = 0;
+    for (const [key, arr] of ordered) {
+      dest.set(arr, cursor);
+      slices[key] = {
+        offsetSec: cursor / sr,
+        durationSec: arr.length / sr
+      };
+      cursor += arr.length + pad;
+    }
+
+    this.foleyAtlas = { buffer: buf, slices };
+    return this.foleyAtlas;
+  }
+
+  private playFoleySlice(
+    ctx: AudioContextLike,
+    sliceKey: FoleyAtlasSliceKey,
+    startTime: number,
+    gainPeak: number,
+    pitchScale = 1,
+    filterHz?: number
+  ): void {
+    if (!this.masterGain) return;
+    const atlas = this.getFoleyAtlas(ctx);
+    const meta = atlas.slices[sliceKey];
+    const src = ctx.createBufferSource();
+    src.buffer = atlas.buffer as unknown as AudioBuffer;
+    const rate = Math.max(0.65, Math.min(1.45, pitchScale * this.nextPitchJitter(0.06)));
+    if (src.playbackRate) {
+      src.playbackRate.setValueAtTime(rate, startTime);
+    }
+    const g = ctx.createGain();
+    const dur = meta.durationSec / rate;
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.linearRampToValueAtTime(gainPeak, startTime + Math.min(0.006, dur * 0.15));
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur + 0.01);
+    if (filterHz) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(filterHz, startTime);
+      filter.Q.setValueAtTime(0.9, startTime);
+      src.connect(filter);
+      filter.connect(g);
+    } else {
+      src.connect(g);
+    }
+    g.connect(this.masterGain);
+    src.start(startTime, meta.offsetSec, meta.durationSec);
+    src.stop(startTime + dur + 0.015);
+  }
+
+  private playOverrideSample(ctx: AudioContextLike, cue: SoundCueId, now: number): boolean {
+    if (!this.masterGain) return false;
+    const sample = this.sampleOverrides.get(cue);
+    if (!sample) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = sample as unknown as AudioBuffer;
+    const rate = this.nextPitchJitter(0.06);
+    if (src.playbackRate) {
+      src.playbackRate.setValueAtTime(rate, now);
+    }
+    const g = ctx.createGain();
+    const dur = Math.max(0.05, (sample.duration ?? 0.35) / rate);
+    g.gain.setValueAtTime(0.42, now);
+    src.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+    return true;
   }
 
   private getWarmFlapBuffer(ctx: AudioContextLike, idx: number): AudioBufferLike {
@@ -449,6 +778,9 @@ export class SoundBank {
     const buf = this.getWarmFlapBuffer(ctx, idx);
     const src = ctx.createBufferSource();
     src.buffer = buf as unknown as AudioBuffer;
+    if (src.playbackRate) {
+      src.playbackRate.setValueAtTime(this.nextPitchJitter(0.05), now);
+    }
     const g = ctx.createGain();
     g.gain.setValueAtTime(gainLevel, now);
     src.connect(g);
@@ -506,7 +838,8 @@ export class SoundBank {
   ): void {
     if (!this.masterGain) return;
     const src = ctx.createBufferSource();
-    src.buffer = this.getNoiseBuffer(ctx) as unknown as AudioBuffer;
+    const atlas = this.getFoleyAtlas(ctx);
+    src.buffer = atlas.buffer as unknown as AudioBuffer;
     const filter = ctx.createBiquadFilter();
     filter.type = filterType;
     filter.frequency.setValueAtTime(filterHz, startTime);
@@ -520,22 +853,27 @@ export class SoundBank {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.masterGain);
-    src.start(startTime);
+    src.start(startTime, atlas.slices.noise.offsetSec, Math.min(duration + 0.01, atlas.slices.noise.durationSec));
     src.stop(startTime + duration + 0.01);
   }
 
   private triggerCue(ctx: AudioContextLike, cue: SoundCueId, now: number): void {
+    if (this.playOverrideSample(ctx, cue, now)) {
+      return;
+    }
+    const jitter = this.nextPitchJitter(0.05);
     switch (cue) {
       case 'ui_tap':
-        this.scheduleTone(ctx, now, 0.055, 'triangle', 520, 310, 0.24, 1500);
-        this.scheduleNoise(ctx, now, 0.025, 'lowpass', 1450, 0.8, 0.08);
+        this.scheduleTone(ctx, now, 0.05, 'triangle', 520 * jitter, 310 * jitter, 0.20, 1500);
+        this.playFoleySlice(ctx, 'cardstock_snap', now, 0.16, 1.15);
         break;
       case 'ui_cancel':
-        this.scheduleTone(ctx, now, 0.075, 'triangle', 340, 210, 0.20, 1200);
+        this.scheduleTone(ctx, now, 0.07, 'triangle', 340 * jitter, 210 * jitter, 0.18, 1200);
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.13, 0.92, 1900);
         break;
       case 'ui_stamp':
-        this.scheduleTone(ctx, now, 0.11, 'sine', 165, 58, 0.42);
-        this.scheduleNoise(ctx, now, 0.045, 'lowpass', 950, 1.0, 0.22);
+        this.playFoleySlice(ctx, 'wood_stamp', now, 0.44, 1.0);
+        this.scheduleTone(ctx, now, 0.10, 'sine', 160 * jitter, 58 * jitter, 0.26);
         break;
       case 'paper_flap':
         this.playWarmFlap(ctx, now, 0.24, true);
@@ -543,52 +881,73 @@ export class SoundBank {
       case 'fog_peel':
         this.playWarmFlap(ctx, now, 0.18, false);
         break;
+      case 'washi_tear':
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.30, 1.02);
+        break;
+      case 'capture_tick':
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.22, 1.08);
+        this.playFoleySlice(ctx, 'wood_stamp', now + 0.045, 0.28, 1.14);
+        this.scheduleTone(ctx, now + 0.05, 0.09, 'triangle', 466 * jitter, 523 * jitter, 0.16);
+        break;
+      case 'confetti_burst':
+        this.playFoleySlice(ctx, 'confetti_burst', now, 0.36, 1.04);
+        break;
+      case 'damage_creak':
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.24, 0.78, 1500);
+        this.scheduleTone(ctx, now + 0.02, 0.12, 'sawtooth', 175 * jitter, 118 * jitter, 0.12, 680);
+        break;
       case 'turn_start':
-        this.scheduleTone(ctx, now, 0.12, 'triangle', 440, 440, 0.22);
-        this.scheduleTone(ctx, now + 0.09, 0.19, 'triangle', 587, 587, 0.26);
+        this.playFoleySlice(ctx, 'wood_stamp', now, 0.28, 1.05);
+        this.scheduleTone(ctx, now + 0.02, 0.12, 'triangle', 440, 440, 0.20);
+        this.scheduleTone(ctx, now + 0.10, 0.19, 'triangle', 587, 587, 0.24);
         break;
       case 'move_inf':
-        this.scheduleNoise(ctx, now, 0.045, 'bandpass', 720, 1.6, 0.18);
-        this.scheduleNoise(ctx, now + 0.08, 0.045, 'bandpass', 660, 1.6, 0.16);
+        this.playFoleySlice(ctx, 'cardstock_snap', now, 0.16, 1.18, 1650);
+        this.scheduleNoise(ctx, now + 0.075, 0.045, 'bandpass', 690 * jitter, 1.6, 0.14);
         break;
       case 'move_tread':
-        this.scheduleTone(ctx, now, 0.24, 'sawtooth', 92, 68, 0.22, 340);
-        this.scheduleNoise(ctx, now, 0.22, 'lowpass', 480, 1.2, 0.14);
+        this.playFoleySlice(ctx, 'clockwork_click', now, 0.28, 0.96);
+        this.scheduleTone(ctx, now, 0.22, 'sawtooth', 92 * jitter, 68 * jitter, 0.18, 340);
         break;
       case 'move_hover':
-        this.scheduleNoise(ctx, now, 0.22, 'bandpass', 960, 2.8, 0.22);
-        this.scheduleTone(ctx, now, 0.22, 'sine', 210, 290, 0.12);
+        this.scheduleNoise(ctx, now, 0.22, 'bandpass', 960 * jitter, 2.8, 0.20);
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.14, 0.85, 1600);
+        this.scheduleTone(ctx, now, 0.22, 'sine', 210 * jitter, 290 * jitter, 0.12);
         break;
       case 'move_air':
+        this.playFoleySlice(ctx, 'cardstock_snap', now, 0.18, 1.22);
         for (let i = 0; i < 3; i++) {
-          this.scheduleNoise(ctx, now + i * 0.065, 0.05, 'bandpass', 1100, 2.2, 0.18);
+          this.scheduleNoise(ctx, now + i * 0.065, 0.05, 'bandpass', 1100 * jitter, 2.2, 0.16);
         }
         break;
       case 'fire_cannon':
-        this.scheduleTone(ctx, now, 0.22, 'sawtooth', 190, 42, 0.44, 720);
-        this.scheduleNoise(ctx, now, 0.18, 'bandpass', 620, 1.0, 0.34);
+        this.playFoleySlice(ctx, 'wood_stamp', now, 0.36, 0.82);
+        this.scheduleTone(ctx, now, 0.22, 'sawtooth', 190 * jitter, 42 * jitter, 0.40, 720);
+        this.scheduleNoise(ctx, now, 0.18, 'bandpass', 620 * jitter, 1.0, 0.30);
         break;
       case 'fire_rocket':
-        this.scheduleTone(ctx, now, 0.26, 'sawtooth', 260, 740, 0.22, 1600);
-        this.scheduleNoise(ctx, now, 0.26, 'bandpass', 1300, 1.6, 0.28);
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.22, 1.18);
+        this.scheduleTone(ctx, now, 0.26, 'sawtooth', 260 * jitter, 740 * jitter, 0.22, 1600);
+        this.scheduleNoise(ctx, now, 0.26, 'bandpass', 1300 * jitter, 1.6, 0.26);
         break;
       case 'fire_mg':
         for (let i = 0; i < 3; i++) {
-          this.scheduleNoise(ctx, now + i * 0.048, 0.036, 'bandpass', 1500, 1.8, 0.24);
-          this.scheduleTone(ctx, now + i * 0.048, 0.032, 'square', 280, 130, 0.12, 950);
+          this.scheduleNoise(ctx, now + i * 0.048, 0.036, 'bandpass', 1500 * jitter, 1.8, 0.22);
+          this.scheduleTone(ctx, now + i * 0.048, 0.032, 'square', 280 * jitter, 130 * jitter, 0.12, 950);
         }
         break;
       case 'explode':
-        this.scheduleTone(ctx, now, 0.34, 'sine', 135, 34, 0.48);
-        this.scheduleNoise(ctx, now + 0.02, 0.32, 'bandpass', 920, 0.9, 0.36);
+        this.scheduleTone(ctx, now, 0.34, 'sine', 135 * jitter, 34 * jitter, 0.44);
+        this.playFoleySlice(ctx, 'confetti_burst', now + 0.015, 0.40, 0.96);
         break;
       case 'capture':
+        this.playFoleySlice(ctx, 'cardstock_snap', now, 0.30, 1.06);
         this.scheduleTone(ctx, now, 0.10, 'triangle', 523, 523, 0.24);
         this.scheduleTone(ctx, now + 0.085, 0.16, 'triangle', 659, 659, 0.28);
         break;
       case 'build':
-        this.scheduleTone(ctx, now, 0.07, 'square', 210, 140, 0.18, 820);
-        this.scheduleNoise(ctx, now + 0.04, 0.08, 'bandpass', 1200, 2.4, 0.16);
+        this.playFoleySlice(ctx, 'cardstock_snap', now, 0.26, 0.98);
+        this.playFoleySlice(ctx, 'clockwork_click', now + 0.04, 0.20, 1.12);
         this.scheduleTone(ctx, now + 0.10, 0.11, 'triangle', 392, 523, 0.22);
         break;
       case 'power_cop':
@@ -626,6 +985,8 @@ export class SoundBank {
         this.scheduleNoise(ctx, now, 0.07, 'bandpass', 1080, 1.3, 0.28);
         break;
       case 'victory':
+        this.playFoleySlice(ctx, 'wood_stamp', now, 0.30, 1.0);
+        this.playFoleySlice(ctx, 'confetti_burst', now + 0.12, 0.26, 1.08);
         this.scheduleTone(ctx, now, 0.14, 'triangle', 523, 523, 0.24);
         this.scheduleTone(ctx, now + 0.11, 0.14, 'triangle', 659, 659, 0.24);
         this.scheduleTone(ctx, now + 0.22, 0.28, 'triangle', 784, 784, 0.30);

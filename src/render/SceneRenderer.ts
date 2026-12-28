@@ -108,6 +108,7 @@ import {
   sampleMildBookArchY
 } from './hexGeometry';
 import { MacroPostPipeline, computeEffectivePixelRatio } from './MacroPostPipeline';
+import { sharedHeroModelLibrary } from './HeroModelLoader';
 import { FlapSpring, flapProgressToRad } from './flapSpring';
 import {
   BIOME_DESK_WASHES,
@@ -216,11 +217,13 @@ export class SceneRenderer {
   private recordedHopUnits = new Set<string>();
   private unitFlapSprings = new Map<string, FlapSpring>();
   private terrainFlapSprings = new Map<string, FlapSpring>();
+  private captureFlagSprings = new Map<string, { readonly spring: FlapSpring; readonly target: THREE.Object3D }>();
   private dyingUnitStandIns: DyingUnitStandIn[] = [];
   private readyBeaconMeshes: THREE.Mesh[] = [];
   private readyUnitRingMeshes: THREE.Mesh[] = [];
   private powerReadyRingMeshes: THREE.Mesh[] = [];
   private unitAnimBindings: UnitAnimBinding[] = [];
+  private unitAnimItems: CardstockAnimatedItem[] = [];
   private dioramaAnimItems: readonly CardstockAnimatedItem[] = [];
   private terrainAnimItems: CardstockAnimatedItem[] = [];
   private riverAnimItems: readonly RiverAnimatedItem[] = [];
@@ -308,6 +311,7 @@ export class SceneRenderer {
 
   private rafId: number | null = null;
   private lastTime = 0;
+  private unsubscribeHeroModels: (() => void) | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -387,6 +391,18 @@ export class SceneRenderer {
     );
     this.canvas.addEventListener('webglcontextlost', this.handleWebGlContextLost, false);
     this.canvas.addEventListener('webglcontextrestored', this.handleWebGlContextRestored, false);
+    sharedHeroModelLibrary.preloadInBrowser();
+    this.unsubscribeHeroModels = sharedHeroModelLibrary.onLoaded(() => {
+      if (this.viewMode === 'match' && this.matchState) {
+        this.lastBossPartStateKey = '';
+        this.populateMatchUnits(this.matchState, null);
+        this.populateMatchBoss(this.matchState);
+      } else if (this.viewMode !== 'match') {
+        this.rebuildShowcase();
+      }
+      this.markShadowDirty();
+      this.macroPost?.markGtaoDirty();
+    });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     enablePaperSoftShadows();
     this.renderer.shadowMap.enabled = true;
@@ -602,6 +618,7 @@ export class SceneRenderer {
     }
     for (const r of this.readyUnitRingMeshes) skipSet.add(r);
     for (const r of this.powerReadyRingMeshes) skipSet.add(r);
+    for (const a of this.unitAnimItems) skipSet.add(a.group);
     this.hiddenUnitSourceMeshes = buildNonDestructiveStaticBatches(
       this.unitsGroup,
       this.unitsBatchGroup,
@@ -667,6 +684,8 @@ export class SceneRenderer {
     this.terrainRootMap.clear();
     this.unitFlapSprings.clear();
     this.terrainFlapSprings.clear();
+    this.captureFlagSprings.clear();
+    this.unitAnimItems = [];
     this.readyBeaconMeshes = [];
     this.readyUnitRingMeshes = [];
     this.powerReadyRingMeshes = [];
@@ -847,7 +866,9 @@ export class SceneRenderer {
     actionableSet: ReadonlySet<string>,
     peekSet: ReadonlySet<string>,
     occupiedSet: ReadonlySet<string>,
-    fullRebuild = false
+    fullRebuild = false,
+    capturingFactionMap?: ReadonlyMap<string, FactionId>,
+    capturedKeys?: ReadonlySet<string>
   ): void {
     const mats = this.ensureCardstockLibrary();
     if (fullRebuild) {
@@ -921,12 +942,19 @@ export class SceneRenderer {
 
         const isPeeked = peekSet.has(key);
         const isActionableReady = this.viewMode === 'match' && actionableSet.has(key);
-        const sig = `${kind}|${ownerFaction}|${isActionableReady ? 1 : 0}|${isPeeked ? 1 : 0}|${isOccupied ? 1 : 0}|${sameTerrainDirs.join(',')}`;
+        const capProg = tile.captureProgress ?? 0;
+        const capFaction = capProg > 0 ? capturingFactionMap?.get(key) : undefined;
+        const sig = `${kind}|${ownerFaction}|${isActionableReady ? 1 : 0}|${isPeeked ? 1 : 0}|${isOccupied ? 1 : 0}|${capProg}|${capFaction ?? ''}|${sameTerrainDirs.join(',')}`;
 
         const cached = this.tileTerrainRecords.get(key);
         if (!fullRebuild && cached && cached.sig === sig) {
           continue;
         }
+
+        const justCaptured = Boolean(
+          capturedKeys?.has(key) ||
+            (!fullRebuild && cached && cached.ownerFaction && cached.ownerFaction !== ownerFaction && ownerFaction !== 'neutral')
+        );
 
         if (cached) {
           for (const o of cached.objects) {
@@ -949,7 +977,10 @@ export class SceneRenderer {
           built = buildCardstockTerrainProp(kind, ownerFaction, mats, tileBucket, {
             occupied: isOccupied,
             sameTerrainDirs,
-            skipContactDecal: isPeeked
+            skipContactDecal: isPeeked,
+            captureProgress: capProg,
+            capturingFaction: capFaction,
+            animateCaptureFlag: justCaptured
           });
         } finally {
           mats.setDefaultReadyPulse(false);
@@ -997,6 +1028,12 @@ export class SceneRenderer {
           this.terrainGroup.add(built.root);
           tileObjects.push(built.root);
           this.terrainRootMap.set(key, built.root);
+          if (justCaptured && built.captureFlag) {
+            const flagSpring = new FlapSpring({ p: 0, size: 0.40, delaySec: 0.03 });
+            flagSpring.set(1);
+            built.captureFlag.rotation.x = flapProgressToRad(0);
+            this.captureFlagSprings.set(key, { spring: flagSpring, target: built.captureFlag });
+          }
           const shouldAnimateReady = actionableSet.has(key) || tile.terrain === 'pipe_seam';
           built.animatedParts.forEach((part, idx) => {
             const animKind = resolveTerrainPartAnimKind(part);
@@ -1017,7 +1054,9 @@ export class SceneRenderer {
           objects: tileObjects,
           anims: tileAnims,
           beacons: tileBeacons,
-          bucket: tileBucket
+          bucket: tileBucket,
+          ownerFaction,
+          captureFlag: built.captureFlag ?? null
         });
       }
     }
@@ -1072,6 +1111,7 @@ export class SceneRenderer {
     const vhp = visualHp(unit.hp);
     const squadCount: 1 | 2 | 3 = vhp >= 7 ? 3 : vhp >= 4 ? 2 : 1;
     const isActedVisual = unit.acted && !opts?.isPreview;
+    const isDamagedVisual = unit.hp <= 50 && !opts?.isPreview;
 
     const isPulseReady = this.viewMode === 'match' && animateReady && !opts?.isPreview;
     const mats = this.ensureCardstockLibrary();
@@ -1082,6 +1122,7 @@ export class SceneRenderer {
       built = buildCardstockUnitModel(unit.type, faction, mats, this.unitDisposables, {
         countOverride: squadCount,
         acted: isActedVisual,
+        damaged: isDamagedVisual,
         coId: unit.isCoVehicle,
         isPrimaryCo: opts?.isPrimaryCo
       });
@@ -1196,6 +1237,20 @@ export class SceneRenderer {
     };
     this.pickTargets3D.push(pickTarget);
 
+    built.animatedParts.forEach((part, idx) => {
+      this.unitAnimItems.push({
+        group: part,
+        kind: resolveTerrainPartAnimKind(part),
+        phase: pos.x * 0.7 + pos.y * 1.1 + idx * 1.3,
+        basePos: part.position.clone(),
+        baseRotY: part.rotation.y
+      });
+    });
+
+    const damageRollZ = isDamagedVisual
+      ? (unit.id.charCodeAt(unit.id.length - 1) % 2 === 0 ? 0.085 : -0.085)
+      : 0;
+
     const animBinding: UnitAnimBinding = {
       unitId: unit.id,
       root: built.root,
@@ -1209,7 +1264,8 @@ export class SceneRenderer {
       hasYawOverride:
         opts?.hullYawOverride !== undefined || opts?.turretYawOverride !== undefined,
       mode: isAir ? 'hover' : animateReady ? 'idle_rock' : 'static',
-      phase: pos.x * 0.45 + pos.y * 0.73
+      phase: pos.x * 0.45 + pos.y * 0.73,
+      damageRollZ
     };
     this.unitAnimBindings.push(animBinding);
     if ('owner' in unit && 'type' in unit) {
@@ -1235,6 +1291,7 @@ export class SceneRenderer {
     disposeBucket(this.unitDisposables);
     this.pickTargets3D = [];
     this.unitAnimBindings = [];
+    this.unitAnimItems = [];
     this.readyUnitRingMeshes = [];
     this.powerReadyRingMeshes = [];
     this.builtUnitRecords.clear();
@@ -1737,6 +1794,18 @@ export class SceneRenderer {
     const sizeChanged =
       !prevState || prevState.width !== state.width || prevState.height !== state.height;
 
+    const capturingFactionMap = new Map<string, FactionId>();
+    for (const u of state.units) {
+      if (u.loadedInId) continue;
+      const tile = state.tiles[u.pos.y]?.[u.pos.x];
+      if (tile && tile.captureProgress > 0) {
+        const uf = state.players[u.owner]?.faction;
+        if (uf) {
+          capturingFactionMap.set(`${u.pos.x},${u.pos.y}`, uf);
+        }
+      }
+    }
+
     if (this.viewMode !== 'match' || sizeChanged) {
       this.viewMode = 'match';
       this.panOffsetX = 0;
@@ -1750,7 +1819,15 @@ export class SceneRenderer {
       this.matchState = state;
       this.buildHexStage(state.tiles, state.players, true);
       this.lastBossStageKey = bossStageKey;
-      this.populateMatchTerrains(state.tiles, state.players, actionableSet, peekSet, occupiedSet, true);
+      this.populateMatchTerrains(
+        state.tiles,
+        state.players,
+        actionableSet,
+        peekSet,
+        occupiedSet,
+        true,
+        capturingFactionMap
+      );
       this.populateMatchUnits(state, pending);
       this.populateMatchBoss(state);
       this.rebuildMatchOverlays(state, overlay);
@@ -1768,17 +1845,23 @@ export class SceneRenderer {
     }
 
     const tilesChanged = this.lastMatchTiles !== state.tiles;
+    const capturedKeys = new Set<string>();
     if (tilesChanged && prevState) {
       let raisedIdx = 0;
       for (let gy = 0; gy < state.height; gy++) {
         for (let gx = 0; gx < state.width; gx++) {
-          const prevT = prevState.tiles[gy]?.[gx]?.terrain;
-          const nextT = state.tiles[gy]?.[gx]?.terrain;
+          const prevTile = prevState.tiles[gy]?.[gx];
+          const nextTile = state.tiles[gy]?.[gx];
+          const prevT = prevTile?.terrain;
+          const nextT = nextTile?.terrain;
           if (prevT !== 'mountain' && nextT === 'mountain') {
             const spring = new FlapSpring({ p: 0, size: 0.54, jitter: (raisedIdx % 3) - 1, delaySec: raisedIdx * 0.05 });
             spring.set(1);
             this.terrainFlapSprings.set(`${gx},${gy}`, spring);
             raisedIdx += 1;
+          }
+          if (prevTile && nextTile && prevTile.owner !== nextTile.owner && nextTile.owner !== null) {
+            capturedKeys.add(`${gx},${gy}`);
           }
         }
       }
@@ -1787,7 +1870,16 @@ export class SceneRenderer {
     if (tilesChanged || bossStageKey !== this.lastBossStageKey || stageBiomeKey !== this.lastStageBiomeKey) {
       this.buildHexStage(state.tiles, state.players, true);
       this.lastBossStageKey = bossStageKey;
-      this.populateMatchTerrains(state.tiles, state.players, actionableSet, peekSet, occupiedSet, true);
+      this.populateMatchTerrains(
+        state.tiles,
+        state.players,
+        actionableSet,
+        peekSet,
+        occupiedSet,
+        true,
+        capturingFactionMap,
+        capturedKeys
+      );
       this.lastMatchTiles = state.tiles;
       this.lastActionableKey = actionableKey;
       this.lastPeekKey = peekKey;
@@ -1798,7 +1890,15 @@ export class SceneRenderer {
       this.lastPeekKey !== peekKey ||
       this.lastOccupiedKey !== occupiedKey
     ) {
-      this.populateMatchTerrains(state.tiles, state.players, actionableSet, peekSet, occupiedSet, false);
+      this.populateMatchTerrains(
+        state.tiles,
+        state.players,
+        actionableSet,
+        peekSet,
+        occupiedSet,
+        false,
+        capturingFactionMap
+      );
       this.lastActionableKey = actionableKey;
       this.lastPeekKey = peekKey;
       this.lastOccupiedKey = occupiedKey;
@@ -2917,7 +3017,17 @@ export class SceneRenderer {
         this.markShadowDirty();
       }
 
-      let hasActiveShadowAnim = this.unitFlapSprings.size > 0 || this.terrainFlapSprings.size > 0;
+      for (const [key, entry] of this.captureFlagSprings.entries()) {
+        entry.spring.step(dt);
+        entry.target.rotation.x = entry.spring.atRest ? 0 : flapProgressToRad(entry.spring.p);
+        if (entry.spring.atRest) {
+          this.captureFlagSprings.delete(key);
+        }
+      }
+      let hasActiveShadowAnim =
+        this.unitFlapSprings.size > 0 ||
+        this.terrainFlapSprings.size > 0 ||
+        this.captureFlagSprings.size > 0;
 
       // 3D 对战单位跳格、折痕弹起、开火后坐、受击震颤与轻呼吸动画
       for (const b of this.unitAnimBindings) {
@@ -2961,10 +3071,12 @@ export class SceneRenderer {
         b.root.position.set(b.baseX, b.baseY, b.baseZ);
         b.contactDecal.scale.set(1, 1, 1);
         const unitMotionPaused = this.turnPaused || ambientFrozen;
+        const dmgRoll = b.damageRollZ ?? 0;
         if (b.mode === 'hover') {
           const bob = unitMotionPaused ? 0 : Math.sin(now * 0.0032 + b.phase) * 0.028;
           b.hullPivot.position.y = bob;
-          b.hullPivot.rotation.z = unitMotionPaused ? 0 : Math.cos(now * 0.0024 + b.phase) * 0.024;
+          b.hullPivot.rotation.z =
+            dmgRoll + (unitMotionPaused ? 0 : Math.cos(now * 0.0024 + b.phase) * 0.024);
           b.hullPivot.rotation.x =
             flapRad +
             (unitMotionPaused ? 0 : Math.sin(now * 0.0021 + b.phase * 1.4) * 0.014 * Math.min(1.5, windMult));
@@ -2972,10 +3084,10 @@ export class SceneRenderer {
           b.hullPivot.position.y = unitMotionPaused
             ? 0
             : Math.max(0, Math.sin(now * 0.0036 + b.phase)) * 0.012;
-          b.hullPivot.rotation.z = 0;
+          b.hullPivot.rotation.z = dmgRoll;
         } else {
           b.hullPivot.position.y = 0;
-          b.hullPivot.rotation.z = 0;
+          b.hullPivot.rotation.z = dmgRoll;
         }
       }
 
@@ -3062,6 +3174,9 @@ export class SceneRenderer {
         }
         for (let i = 0; i < this.terrainAnimItems.length; i++) {
           stepPaperLifeItem(this.terrainAnimItems[i]!, timeSec, windMult, ambientFrozen);
+        }
+        for (let i = 0; i < this.unitAnimItems.length; i++) {
+          stepPaperLifeItem(this.unitAnimItems[i]!, timeSec, windMult, ambientFrozen);
         }
 
         // 水彩河道双 V 波纹顺流漂移 & 扇贝白沫微幅呼吸
@@ -3181,6 +3296,8 @@ export class SceneRenderer {
   }
 
   public dispose(): void {
+    this.unsubscribeHeroModels?.();
+    this.unsubscribeHeroModels = null;
     this.canvas.removeEventListener('webglcontextlost', this.handleWebGlContextLost, false);
     this.canvas.removeEventListener('webglcontextrestored', this.handleWebGlContextRestored, false);
     if (typeof window !== 'undefined' && window.__FOLD_TURNTABLE__) {

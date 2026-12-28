@@ -7,6 +7,7 @@ export type PaperLifeAnimKind =
   | 'air_hover'
   | 'bough_sway'
   | 'radar_sweep'
+  | 'rotor_spin'
   | 'pennant_flutter';
 
 export interface PaperLifeAnimatedItem {
@@ -77,6 +78,7 @@ export function resolveTerrainPartAnimKind(part: THREE.Object3D): PaperLifeAnimK
   if (
     raw === 'bough_sway' ||
     raw === 'radar_sweep' ||
+    raw === 'rotor_spin' ||
     raw === 'pennant_flutter' ||
     raw === 'smoke_drift' ||
     raw === 'air_hover' ||
@@ -91,7 +93,12 @@ export function resolveTerrainPartAnimKind(part: THREE.Object3D): PaperLifeAnimK
  * 树冠微摆、雷达慢扫、旗帜轻飘属于全天候环境生命力；工厂烟云维持仅在可行动/蒸汽阀开启。
  */
 export function isAlwaysActiveAmbientKind(kind: PaperLifeAnimKind): boolean {
-  return kind === 'bough_sway' || kind === 'radar_sweep' || kind === 'pennant_flutter';
+  return (
+    kind === 'bough_sway' ||
+    kind === 'radar_sweep' ||
+    kind === 'rotor_spin' ||
+    kind === 'pennant_flutter'
+  );
 }
 
 /**
@@ -119,6 +126,10 @@ export function stepPaperLifeItem(
     }
     case 'radar_sweep': {
       item.group.rotation.y = (baseRotY + timeSec * 0.22 + item.phase) % (Math.PI * 2);
+      break;
+    }
+    case 'rotor_spin': {
+      item.group.rotation.y = (baseRotY + timeSec * 12.5 + item.phase) % (Math.PI * 2);
       break;
     }
     case 'pennant_flutter': {

@@ -16,6 +16,7 @@ import {
   WORLD_ATLAS_VIEWBOX,
   type WorldRegionId
 } from '../data/worldAtlas';
+import { localizePrologueSlides, useLocale, useNarrativePack, type LocaleId } from '../i18n';
 import { PAPER_PALETTE } from '../render/palette';
 import { resolveCoPortraitUrl } from './portraitResolver';
 import { WelcomeEmblem } from './WelcomeEmblem';
@@ -35,24 +36,27 @@ export interface PrologueBookModalProps {
 
 interface PrologueEraTab {
   readonly eraGroup: PrologueEraGroup;
-  readonly label: string;
+  readonly labelZh: string;
+  readonly labelEn: string;
   readonly startIndex: number;
 }
 
 const PROLOGUE_ERA_TABS: readonly PrologueEraTab[] = [
-  { eraGroup: 'era_world', label: '序 · 浩劫与新历', startIndex: 0 },
-  { eraGroup: 'era_factions', label: '邦 · 四邦与辛迪加', startIndex: 3 },
-  { eraGroup: 'era_finale', label: '卷 · 战前总览', startIndex: 8 }
+  { eraGroup: 'era_world', labelZh: '序 · 浩劫与新历', labelEn: 'I · Calamity & New Era', startIndex: 0 },
+  { eraGroup: 'era_factions', labelZh: '邦 · 四邦与辛迪加', labelEn: 'II · The Five Powers', startIndex: 3 },
+  { eraGroup: 'era_finale', labelZh: '卷 · 战前总览', labelEn: 'III · Call to Arms', startIndex: 8 }
 ];
 
-function renderSlideBadge(slide: PrologueSlideSpec): string {
+function renderSlideBadge(slide: PrologueSlideSpec, locale: LocaleId): string {
   switch (slide.kind) {
     case 'world':
       return slide.eraLabel;
     case 'faction':
-      return `势力档案 · 0${slide.factionIndex}/05`;
+      return locale === 'en-US'
+        ? `FACTION · 0${slide.factionIndex}/05`
+        : `势力档案 · 0${slide.factionIndex}/05`;
     case 'finale':
-      return '卷首序引';
+      return locale === 'en-US' ? 'VOLUME I PRELUDE' : '卷首序引';
   }
 }
 
@@ -146,7 +150,7 @@ function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
           src={slide.imageUrl}
           alt={slide.title}
           class={`prologue-plate-img is-${slide.panPreset}`}
-          decoding="async"
+          decoding="sync"
           draggable={false}
         />
         <div class="prologue-book-spine" aria-hidden="true" />
@@ -183,7 +187,13 @@ function WorldPlateBody({ slide }: { readonly slide: PrologueWorldSlide }) {
   );
 }
 
-function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) {
+function FactionSpreadBody({
+  slide,
+  locale
+}: {
+  readonly slide: PrologueFactionSlide;
+  readonly locale: LocaleId;
+}) {
   const factionColors = PAPER_PALETTE.factions[slide.faction];
   const safeWatermarkCo =
     slide.watermarkCo !== 'zero' && slide.watermarkCo !== 'ariel'
@@ -204,7 +214,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
             src={slide.panoramaAsset}
             alt={`${slide.name}疆域全景`}
             class="prologue-panorama-img"
-            decoding="async"
+            decoding="sync"
             draggable={false}
           />
           <div class="prologue-book-spine is-subtle" aria-hidden="true" />
@@ -345,7 +355,7 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
                         class="prologue-classified-stamp"
                         data-testid="prologue-classified-stamp"
                       >
-                        绝密
+                        {locale === 'en-US' ? 'CLASSIFIED' : '绝密'}
                       </span>
                     )}
                   </div>
@@ -365,15 +375,18 @@ function FactionSpreadBody({ slide }: { readonly slide: PrologueFactionSlide }) 
 
 function FinaleBody({
   slide,
+  locale,
   onDeployMission,
   onOpenArchive,
   onFinish
 }: {
   readonly slide: PrologueFinaleSlide;
+  readonly locale: LocaleId;
   readonly onDeployMission?: (mapId: string) => void;
   readonly onOpenArchive?: () => void;
   readonly onFinish: () => void;
 }) {
+  const isEn = locale === 'en-US';
   return (
     <div class="prologue-finale-page" data-testid={`prologue-slide-${slide.id}`}>
       <div class="prologue-finale-visual">
@@ -382,7 +395,7 @@ function FinaleBody({
             src={slide.finaleAsset}
             alt={slide.eyebrow}
             class="prologue-finale-plate-img"
-            decoding="async"
+            decoding="sync"
             draggable={false}
           />
           <div class="prologue-book-spine is-subtle" aria-hidden="true" />
@@ -390,7 +403,9 @@ function FinaleBody({
           <span class="prologue-corner-tape is-right" aria-hidden="true" />
         </div>
         <p class="prologue-finale-recap">
-          浩劫余烬未熄，四邦立约守望；东境铁道黑烟渐起，前线战情简报与五邦名录已整备就绪。
+          {isEn
+            ? 'The embers of the Static Calamity still smolder. As black smoke rises along the eastern rails, the field dossier and rosters of all five powers stand ready.'
+            : '浩劫余烬未熄，四邦立约守望；东境铁道黑烟渐起，前线战情简报与五邦名录已整备就绪。'}
         </p>
       </div>
 
@@ -408,7 +423,7 @@ function FinaleBody({
             data-testid="prologue-deploy-btn"
             onClick={() => onDeployMission?.(slide.deployMapId)}
           >
-            立即出击 0-1 ▶
+            {isEn ? 'Deploy 0-1 ▶' : '立即出击 0-1 ▶'}
           </button>
           <button
             type="button"
@@ -416,7 +431,7 @@ function FinaleBody({
             data-testid="prologue-archive-btn"
             onClick={() => onOpenArchive?.()}
           >
-            翻阅战情档案馆
+            {isEn ? 'Open War Archive' : '翻阅战情档案馆'}
           </button>
           <button
             type="button"
@@ -424,7 +439,7 @@ function FinaleBody({
             data-testid="prologue-finish-btn"
             onClick={onFinish}
           >
-            翻开战记
+            {isEn ? 'Open Chronicle' : '翻开战记'}
           </button>
         </div>
       </div>
@@ -433,6 +448,10 @@ function FinaleBody({
 }
 
 export function PrologueBookModal(props: PrologueBookModalProps) {
+  const locale = useLocale();
+  const narrativePack = useNarrativePack(locale);
+  const isEn = locale === 'en-US';
+  const slides = localizePrologueSlides(PROLOGUE_SLIDES, locale, narrativePack);
   const [slideIndex, setSlideIndex] = useState<number>(0);
   const [paused, setPaused] = useState<boolean>(false);
 
@@ -456,9 +475,9 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
     }
   }, [props.open]);
 
-  const totalSlides = PROLOGUE_SLIDES.length;
+  const totalSlides = slides.length;
   const clampedIndex = Math.min(Math.max(0, slideIndex), totalSlides - 1);
-  const currentSlide = PROLOGUE_SLIDES[clampedIndex]!;
+  const currentSlide = slides[clampedIndex]!;
 
   useEffect(() => {
     if (!props.open || typeof Image === 'undefined') {
@@ -604,14 +623,14 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
       data-testid="prologue-modal"
       role="dialog"
       aria-modal="true"
-      aria-label="折页战记前情提要"
+      aria-label={isEn ? 'Foldout Tactics Prologue Chronicle' : '折页战记前情提要'}
       onClick={(ev) => ev.stopPropagation()}
     >
       <div class="prologue-book prologue-book-frame">
         <nav
           class="prologue-era-timeline"
           data-testid="prologue-era-timeline"
-          aria-label="折页时代时间轴"
+          aria-label={isEn ? 'Prologue Era Timeline' : '折页时代时间轴'}
         >
           {PROLOGUE_ERA_TABS.map((tab, idx) => {
             const active = currentSlide.eraGroup === tab.eraGroup;
@@ -625,7 +644,7 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
                 onClick={() => handleEraJump(tab)}
               >
                 <span class="prologue-era-tab-num">0{idx + 1}</span>
-                <span class="prologue-era-tab-label">{tab.label}</span>
+                <span class="prologue-era-tab-label">{isEn ? tab.labelEn : tab.labelZh}</span>
               </button>
             );
           })}
@@ -633,8 +652,10 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
 
         <header class="prologue-header">
           <div class="prologue-header-left">
-            <span class="badge prologue-badge">{renderSlideBadge(currentSlide)}</span>
-            <span class="prologue-series-label">前情提要 · FOLDOUT CHRONICLE</span>
+            <span class="badge prologue-badge">{renderSlideBadge(currentSlide, locale)}</span>
+            <span class="prologue-series-label">
+              {isEn ? 'FOLDOUT CHRONICLE' : '前情提要 · FOLDOUT CHRONICLE'}
+            </span>
           </div>
 
           <div class="prologue-header-right">
@@ -645,7 +666,7 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
                 data-testid="prologue-unlock-audio-btn"
                 onClick={() => props.onUnlockAudio()}
               >
-                开启声音
+                {isEn ? 'Enable Audio' : '开启声音'}
               </button>
             )}
             <span class="prologue-page-counter" data-testid="prologue-page-counter">
@@ -657,17 +678,18 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
               data-testid="prologue-skip-btn"
               onClick={handleSkip}
             >
-              跳过
+              {isEn ? 'Skip' : '跳过'}
             </button>
           </div>
         </header>
 
         <div class="prologue-body" key={currentSlide.id}>
           {currentSlide.kind === 'world' && <WorldPlateBody slide={currentSlide} />}
-          {currentSlide.kind === 'faction' && <FactionSpreadBody slide={currentSlide} />}
+          {currentSlide.kind === 'faction' && <FactionSpreadBody slide={currentSlide} locale={locale} />}
           {currentSlide.kind === 'finale' && (
             <FinaleBody
               slide={currentSlide}
+              locale={locale}
               onDeployMission={(mapId) => {
                 onPlayCueRef.current?.('ui_stamp');
                 onDeployMissionRef.current?.(mapId);
@@ -689,11 +711,11 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
             disabled={clampedIndex === 0}
             onClick={handlePrev}
           >
-            上一页
+            {isEn ? 'Prev' : '上一页'}
           </button>
 
-          <div class="prologue-dots" role="tablist" aria-label="前情提要章节进度">
-            {PROLOGUE_SLIDES.map((slide, idx) => {
+          <div class="prologue-dots" role="tablist" aria-label={isEn ? 'Prologue chapters' : '前情提要章节进度'}>
+            {slides.map((slide, idx) => {
               const active = idx === clampedIndex;
               return (
                 <button
@@ -701,7 +723,7 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  aria-label={`第 ${idx + 1} 页`}
+                  aria-label={isEn ? `Page ${idx + 1}` : `第 ${idx + 1} 页`}
                   class={`prologue-dot ${active ? 'is-active' : ''} ${
                     paused ? 'is-paused' : ''
                   }`}
@@ -727,7 +749,7 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
               data-testid="prologue-pause-btn"
               onClick={() => setPaused((p) => !p)}
             >
-              {paused ? '继续' : '暂停'}
+              {paused ? (isEn ? 'Resume' : '继续') : isEn ? 'Pause' : '暂停'}
             </button>
             <button
               type="button"
@@ -735,7 +757,13 @@ export function PrologueBookModal(props: PrologueBookModalProps) {
               data-testid="prologue-next-btn"
               onClick={handleNext}
             >
-              {clampedIndex === totalSlides - 1 ? '结束' : '下一页'}
+              {clampedIndex === totalSlides - 1
+                ? isEn
+                  ? 'Finish'
+                  : '结束'
+                : isEn
+                  ? 'Next'
+                  : '下一页'}
             </button>
           </div>
         </footer>
