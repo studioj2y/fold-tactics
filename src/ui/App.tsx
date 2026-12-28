@@ -19,7 +19,7 @@ import {
   readSkipWelcome,
   shouldStartOnTitle
 } from './matchHelpers';
-import { pickNextAiCommand } from '../ai';
+import { AiWorkerClient, pickNextAiCommand } from '../ai';
 import {
   BgmController,
   SoundBank,
@@ -63,9 +63,11 @@ import type {
   CoId,
   Command,
   Coord,
+  DifficultyId,
   DomainEvent,
   GameState,
   MapSpec,
+  MatchRulesConfig,
   UnitTypeId
 } from '../core/types';
 import { CO_DEFS, PLAYABLE_CO_IDS } from '../data/cos';
@@ -76,6 +78,7 @@ import {
   type InterludeSpec
 } from '../data/interludes';
 import { BUILTIN_MAPS, CAMPAIGN_MAPS, getBuiltinMap } from '../data/maps';
+import { PUZZLE_MAPS } from '../data/puzzles';
 import {
   hasSkipInterludeParam,
   loadInterludeChoices,
@@ -86,6 +89,20 @@ import {
 } from './interludeProgress';
 import { buildCombatCutawayEvent, type CombatCutawayEvent } from './combatCutaway';
 import { CombatCutawayOverlay } from './CombatCutawayOverlay';
+import {
+  loadPuzzleProgress,
+  recordPuzzleSolved,
+  type PuzzleProgressMap
+} from './puzzleProgress';
+import {
+  buildReplayTimeline,
+  deleteReplayRecord,
+  loadSavedReplays,
+  saveReplayRecord,
+  type ReplayTimeline,
+  type SavedReplayRecord
+} from './replayStorage';
+import { downloadPolaroidCard } from './polaroidExport';
 import {
   hasForceUnlockParam,
   isCampaignMapUnlocked,
@@ -198,9 +215,28 @@ export function App() {
   const [instantStoryText] = useState<boolean>(readInstantStoryText);
   const [justUnlockedAriel, setJustUnlockedAriel] = useState<boolean>(false);
   const [justUnlockedVillains, setJustUnlockedVillains] = useState<boolean>(false);
-  const [launcherTab, setLauncherTab] = useState<'skirmish' | 'campaign'>(() =>
+  const [launcherTab, setLauncherTab] = useState<'skirmish' | 'campaign' | 'puzzles' | 'replays'>(() =>
     getBuiltinMap(readInitialMapId()).mode === 'campaign' ? 'campaign' : 'skirmish'
   );
+  const [skirmishRules, setSkirmishRules] = useState<MatchRulesConfig>({});
+  const [puzzleProgress, setPuzzleProgress] = useState<PuzzleProgressMap>(() => loadPuzzleProgress());
+  const [savedReplays, setSavedReplays] = useState<readonly SavedReplayRecord[]>(() =>
+    loadSavedReplays()
+  );
+  const [activeReplay, setActiveReplay] = useState<{
+    readonly record: SavedReplayRecord;
+    readonly timeline: ReplayTimeline;
+    readonly stepIndex: number;
+    readonly playing: boolean;
+    readonly speed: 0.5 | 1 | 2 | 4;
+    readonly godView: boolean;
+  } | null>(null);
+  const matchCommandsRef = useRef<Command[]>([]);
+  const matchLaunchMetaRef = useRef<{
+    seed: number;
+    rules?: MatchRulesConfig;
+    savedReplayDone: boolean;
+  }>({ seed: 20261124, savedReplayDone: false });
   const [campaignViewMode, setCampaignViewMode] = useState<'map' | 'list'>('map');
   const [archiveOpen, setArchiveOpen] = useState<boolean>(false);
   const [archiveFocusCoId, setArchiveFocusCoId] = useState<CoId | null>(null);
@@ -248,6 +284,7 @@ export function App() {
   const [bgmVolume, setBgmVolume] = useState(initialPrefs.bgmVolume);
   const [sfxVolume, setSfxVolume] = useState(initialPrefs.sfxVolume);
   const [qualityPreset, setQualityPreset] = useState<QualityPreset>(initialPrefs.qualityPreset);
+  const [difficulty, setDifficulty] = useState<DifficultyId>(initialPrefs.difficulty ?? 'standard');
   const [combatCutawayEnabled, setCombatCutawayEnabled] = useState<boolean>(
     initialPrefs.combatCutaway
   );
@@ -290,6 +327,13 @@ export function App() {
   const pendingPopupTimersRef = useRef<Set<number>>(new Set());
   const readyCycleIndexRef = useRef(0);
   const aiStepCountRef = useRef(0);
+  const aiWorkerRef = useRef<AiWorkerClient | null>(null);
+  const getAiWorker = (): AiWorkerClient => {
+    if (!aiWorkerRef.current) {
+      aiWorkerRef.current = new AiWorkerClient();
+    }
+    return aiWorkerRef.current;
+  };
   const nextAiStepDelayRef = useRef(260);
   const cutInSeqRef = useRef(1);
   const cutInTimerRef = useRef<number | null>(null);
@@ -401,6 +445,7 @@ export function App() {
   const storyModalOpen = storyStage !== null || activeInterlude !== null;
 
   const isAiTurn =
+    activeReplay === null &&
     viewMode === 'match' &&
     !titleOpen &&
     !launcherOpen &&
@@ -408,6 +453,7 @@ export function App() {
     isAiActiveTurn(matchState, opponentMode);
 
   const isTurnBannerPaused =
+    activeReplay === null &&
     turnBanner !== null &&
     cutInBanner === null &&
     viewMode === 'match' &&
@@ -418,16 +464,22 @@ export function App() {
     matchState.winner === null;
 
   const viewerOwner = opponentMode === 'hotseat' ? matchState.activePlayer : 0;
+  const replayGodView = Boolean(activeReplay?.godView);
   const vision = useMemo(
-    () => computeVisionState(matchState, viewerOwner),
-    [matchState, viewerOwner]
+    () =>
+      replayGodView
+        ? { fogActive: false, visibleTileKeys: new Set<string>() }
+        : computeVisionState(matchState, viewerOwner),
+    [matchState, viewerOwner, replayGodView]
   );
   const viewState = useMemo(
     () =>
-      hotseatHandoffOpen
-        ? { ...matchState, units: [] }
-        : maskStateForViewer(matchState, viewerOwner),
-    [matchState, viewerOwner, hotseatHandoffOpen]
+      replayGodView
+        ? matchState
+        : hotseatHandoffOpen
+          ? { ...matchState, units: [] }
+          : maskStateForViewer(matchState, viewerOwner),
+    [matchState, viewerOwner, hotseatHandoffOpen, replayGodView]
   );
   const actionableTargets = useMemo(
     () => (isAiTurn || hotseatHandoffOpen ? [] : listActionableTargets(matchState, matchState.activePlayer)),
@@ -498,6 +550,7 @@ export function App() {
     autoFocusLatched,
     isAiTurn,
     aiSpeed,
+    difficulty,
     audioMuted,
     turnBanner,
     cutInBanner,
@@ -530,6 +583,7 @@ export function App() {
     autoFocusLatched,
     isAiTurn,
     aiSpeed,
+    difficulty,
     audioMuted,
     turnBanner,
     cutInBanner,
@@ -808,6 +862,17 @@ export function App() {
           null,
           { defenderUnitId: ev.unitId, damage: ev.damage }
         );
+      } else if (ev.type === 'PipeSeamDestroyed') {
+        bank?.play('explode');
+        const quip = pickBattleRadioQuip(battleQuips, 'seam_breached');
+        if (quip) {
+          showRadioToast(quip, `seam_breached:${quip.id}`);
+        }
+      } else if (ev.type === 'TurnStarted' && ev.playerIndex === 0) {
+        const quip = pickBattleRadioQuip(battleQuips, 'turn_start', undefined, undefined, ev.day);
+        if (quip) {
+          showRadioToast(quip, `turn_start:${ev.day}:${quip.id}`);
+        }
       } else if (ev.type === 'BossPartDestroyed') {
         bank?.play('explode');
         for (const bc of ev.coords) {
@@ -1049,6 +1114,9 @@ export function App() {
     setEndTurnConfirm(false);
 
     const applied = commandToDispatch ? applyCommand(cur.matchState, commandToDispatch) : null;
+    if (commandToDispatch && applied) {
+      matchCommandsRef.current.push(commandToDispatch);
+    }
     const nextState = applied ? applied.state : cur.matchState;
     const nextEvents = applied ? applied.events : [];
     const logicalFocus = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
@@ -1317,6 +1385,7 @@ export function App() {
         if (!popped.entry) return;
         setUndoStack(popped.rest);
         setMatchState(popped.entry.state);
+    matchCommandsRef.current.pop();
         setUiState(initialUiSelectionState());
         setEndTurnConfirm(false);
         setHoveredCoord(null);
@@ -1571,9 +1640,10 @@ export function App() {
       sfxVolume,
       audioMuted,
       qualityPreset,
-      combatCutaway: combatCutawayEnabled
+      combatCutaway: combatCutawayEnabled,
+      difficulty
     });
-  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset, combatCutawayEnabled]);
+  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset, combatCutawayEnabled, difficulty]);
 
   useEffect(() => {
     if (titleOpen) {
@@ -1715,6 +1785,13 @@ export function App() {
   ]);
 
   useEffect(() => {
+    return () => {
+      aiWorkerRef.current?.dispose();
+      aiWorkerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isAiTurn) {
       aiStepCountRef.current = 0;
       nextAiStepDelayRef.current = aiSpeed > 1 ? 260 : 900;
@@ -1724,10 +1801,11 @@ export function App() {
       return;
     }
 
+    let cancelled = false;
     const delay = nextAiStepDelayRef.current;
     const timer = window.setTimeout(() => {
       const cur = latestRef.current;
-      if (!cur.isAiTurn || cur.matchState.winner !== null) {
+      if (cancelled || !cur.isAiTurn || cur.matchState.winner !== null) {
         return;
       }
       if (aiStepCountRef.current >= 128) {
@@ -1736,102 +1814,125 @@ export function App() {
       }
       aiStepCountRef.current += 1;
 
-      let cmd: Command;
-      let nextState: GameState;
-      let nextEvents: readonly DomainEvent[];
-      try {
-        cmd = pickNextAiCommand(cur.matchState, cur.matchState.activePlayer);
-        const applied = applyCommand(cur.matchState, cmd);
-        nextState = applied.state;
-        nextEvents = applied.events;
-      } catch {
-        setMatchState(applyCommand(cur.matchState, { type: 'EndTurn' }).state);
-        return;
-      }
+      const snapshotState = cur.matchState;
+      const snapshotPlayer = snapshotState.activePlayer;
+      const snapshotDifficulty = cur.difficulty;
 
-      const isFast = cur.aiSpeed > 1;
-      const aiMoveMs =
-        'path' in cmd && cmd.path.length >= 2
-          ? Math.round(computeMoveHopDurationSec(cmd.path.length) * 1000)
-          : 0;
-      nextAiStepDelayRef.current =
-        cmd.type === 'ActivatePower'
-          ? isFast
-            ? 650
-            : 1750
-          : cmd.type === 'Attack'
-            ? aiMoveMs + (isFast ? 420 : 1150)
-            : Math.max(isFast ? 240 : 820, aiMoveMs + (isFast ? 140 : 480));
+      void getAiWorker()
+        .computeNextCommand(snapshotState, snapshotPlayer, snapshotDifficulty)
+        .then(({ command: cmd }) => {
+          const live = latestRef.current;
+          if (
+            cancelled ||
+            !live.isAiTurn ||
+            live.matchState !== snapshotState ||
+            live.matchState.winner !== null
+          ) {
+            return;
+          }
+          let nextState: GameState;
+          let nextEvents: readonly DomainEvent[];
+          try {
+            const applied = applyCommand(snapshotState, cmd);
+            matchCommandsRef.current.push(cmd);
+            nextState = applied.state;
+            nextEvents = applied.events;
+          } catch {
+            matchCommandsRef.current.push({ type: 'EndTurn' });
+            setMatchState(applyCommand(snapshotState, { type: 'EndTurn' }).state);
+            return;
+          }
 
-      const focusCoord =
-        cmd.type === 'Build'
-          ? cmd.pos
-          : cmd.type === 'DeployCo'
-            ? nextState.units.find((u) => u.isCoVehicle === cmd.coId && u.owner === cur.matchState.activePlayer)?.pos ?? null
-            : 'target' in cmd
-              ? cmd.target
-              : 'dropPos' in cmd
-                ? cmd.dropPos
-                : 'path' in cmd && cmd.path.length > 0
-                  ? cmd.path[cmd.path.length - 1]!
-                  : null;
-      const trappedPlayer = nextEvents.some((e) => e.type === 'UnitTrapped' && e.owner === 0);
-      const isVisibleToViewer =
-        !cur.vision.fogActive ||
-        trappedPlayer ||
-        (focusCoord !== null && cur.vision.visibleTileKeys.has(coordKey(focusCoord)));
+          const isFast = live.aiSpeed > 1;
+          const aiMoveMs =
+            'path' in cmd && cmd.path.length >= 2
+              ? Math.round(computeMoveHopDurationSec(cmd.path.length) * 1000)
+              : 0;
+          nextAiStepDelayRef.current =
+            cmd.type === 'ActivatePower'
+              ? isFast
+                ? 650
+                : 1750
+              : cmd.type === 'Attack'
+                ? aiMoveMs + (isFast ? 420 : 1150)
+                : Math.max(isFast ? 240 : 820, aiMoveMs + (isFast ? 140 : 480));
 
-      if (isVisibleToViewer) {
-        const logicalAiFocus = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
-        const focus = computeAiCommandFocus(
-          cur.matchState,
-          cmd,
-          logicalAiFocus.width,
-          logicalAiFocus.height
-        );
-        if (focus) {
-          rendererRef.current?.focusWorldPoint(focus.panX, focus.panZ, focus.zoomFactor);
-        }
-      }
-      const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
-      if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
-        if (isVisibleToViewer) {
-          rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
-        } else {
-          rendererRef.current?.updateUnitOrientationSilent(movedEv.unitId, movedEv.path);
-        }
-      }
-      setUiState(initialUiSelectionState());
-      setHoveredCoord(null);
-      setCursorCoord(isVisibleToViewer ? focusCoord : null);
-      setMatchState(nextState);
-      if (isVisibleToViewer) {
-        playCommandAudio(cur.matchState, nextState, cmd, nextEvents);
-      }
-      triggerPresentationEvents(nextEvents, isFast);
-      if (
-        isVisibleToViewer &&
-        cmd.type === 'Attack' &&
-        nextEvents.some(
-          (e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged' || e.type === 'PipeSeamDamaged'
-        )
-      ) {
-        triggerAttackPaperFx(
-          cur.matchState,
-          nextState,
-          cmd.unitId,
-          cmd.path,
-          cmd.target,
-          nextEvents,
-          cur.aiSpeed > 1
-        );
-      }
+          const focusCoord =
+            cmd.type === 'Build'
+              ? cmd.pos
+              : cmd.type === 'DeployCo'
+                ? nextState.units.find((u) => u.isCoVehicle === cmd.coId && u.owner === snapshotPlayer)?.pos ?? null
+                : 'target' in cmd
+                  ? cmd.target
+                  : 'dropPos' in cmd
+                    ? cmd.dropPos
+                    : 'path' in cmd && cmd.path.length > 0
+                      ? cmd.path[cmd.path.length - 1]!
+                      : null;
+          const trappedPlayer = nextEvents.some((e) => e.type === 'UnitTrapped' && e.owner === 0);
+          const isVisibleToViewer =
+            !live.vision.fogActive ||
+            trappedPlayer ||
+            (focusCoord !== null && live.vision.visibleTileKeys.has(coordKey(focusCoord)));
+
+          if (isVisibleToViewer) {
+            const logicalAiFocus = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
+            const focus = computeAiCommandFocus(
+              snapshotState,
+              cmd,
+              logicalAiFocus.width,
+              logicalAiFocus.height
+            );
+            if (focus) {
+              rendererRef.current?.focusWorldPoint(focus.panX, focus.panZ, focus.zoomFactor);
+            }
+          }
+          const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
+          if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
+            if (isVisibleToViewer) {
+              rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
+            } else {
+              rendererRef.current?.updateUnitOrientationSilent(movedEv.unitId, movedEv.path);
+            }
+          }
+          setUiState(initialUiSelectionState());
+          setHoveredCoord(null);
+          setCursorCoord(isVisibleToViewer ? focusCoord : null);
+          setMatchState(nextState);
+          if (isVisibleToViewer) {
+            playCommandAudio(snapshotState, nextState, cmd, nextEvents);
+          }
+          triggerPresentationEvents(nextEvents, isFast);
+          if (
+            isVisibleToViewer &&
+            cmd.type === 'Attack' &&
+            nextEvents.some(
+              (e) => e.type === 'UnitAttacked' || e.type === 'BossDamaged' || e.type === 'PipeSeamDamaged'
+            )
+          ) {
+            triggerAttackPaperFx(
+              snapshotState,
+              nextState,
+              cmd.unitId,
+              cmd.path,
+              cmd.target,
+              nextEvents,
+              live.aiSpeed > 1
+            );
+          }
+        })
+        .catch(() => {
+          if (!cancelled && latestRef.current.matchState === snapshotState && latestRef.current.matchState.winner === null) {
+            setMatchState(applyCommand(snapshotState, { type: 'EndTurn' }).state);
+          }
+        });
     }, delay);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isAiTurn, isTurnBannerPaused, matchState, aiSpeed]);
+  }, [isAiTurn, isTurnBannerPaused, matchState, aiSpeed, difficulty]);
 
   useEffect(() => {
     rendererRef.current?.setTurnPaused(isTurnBannerPaused);
@@ -1999,6 +2100,7 @@ export function App() {
       lastFocusKeyRef.current = '';
       setUiState(initialUiSelectionState());
       const res = applyCommand(cur.matchState, { type: 'EndTurn' });
+      matchCommandsRef.current.push({ type: 'EndTurn' });
       setMatchState(res.state);
       playCommandAudio(cur.matchState, res.state, { type: 'EndTurn' }, res.events);
       triggerPresentationEvents(res.events, false);
@@ -2100,11 +2202,39 @@ export function App() {
   ]);
 
   useEffect(() => {
+    if (matchState.winner === null || activeReplay !== null) {
+      return;
+    }
+    const summary = evaluateMatchScore(matchState, 0);
+    if (matchState.winner === 0 && matchState.mode === 'puzzle') {
+      setPuzzleProgress(recordPuzzleSolved(matchState.mapId, matchState.day));
+    }
+    if (!matchLaunchMetaRef.current.savedReplayDone && matchCommandsRef.current.length > 0) {
+      matchLaunchMetaRef.current.savedReplayDone = true;
+      const mapEntry =
+        BUILTIN_MAPS.find((m) => m.id === matchState.mapId) ??
+        PUZZLE_MAPS.find((m) => m.id === matchState.mapId);
+      setSavedReplays(
+        saveReplayRecord({
+          mapId: matchState.mapId,
+          mapName: mapEntry?.name ?? matchState.mapId,
+          mode: matchState.mode,
+          seed: matchLaunchMetaRef.current.seed,
+          rules: matchLaunchMetaRef.current.rules,
+          selectedCos,
+          winner: matchState.winner,
+          winReason: matchState.winReason,
+          days: matchState.day,
+          rank: summary.rank,
+          totalScore: summary.totalScore,
+          commands: [...matchCommandsRef.current]
+        })
+      );
+    }
     if (matchState.winner === 0 && matchState.mode === 'campaign') {
       const prevProgress = loadCampaignProgress();
       const wasArielUnlocked = isCoUnlocked('ariel', prevProgress, false);
       const wasCinderUnlocked = isCoUnlocked('cinder', prevProgress, false);
-      const summary = evaluateMatchScore(matchState, 0);
       const nextProgress = recordMissionVictory(matchState.mapId, summary);
       setCampaignProgress(nextProgress);
       if (!wasArielUnlocked && isCoUnlocked('ariel', nextProgress, false)) {
@@ -2124,7 +2254,33 @@ export function App() {
         }
       }
     }
-  }, [matchState]);
+  }, [matchState, activeReplay, selectedCos]);
+
+  useEffect(() => {
+    if (!activeReplay || !activeReplay.playing) {
+      return;
+    }
+    const maxIdx = activeReplay.timeline.states.length - 1;
+    if (activeReplay.stepIndex >= maxIdx) {
+      setActiveReplay((prev) => (prev ? { ...prev, playing: false } : null));
+      return;
+    }
+    const intervalMs = Math.max(110, Math.round(560 / activeReplay.speed));
+    const timer = window.setTimeout(() => {
+      setActiveReplay((prev) => {
+        if (!prev || !prev.playing) return prev;
+        const nextIdx = Math.min(prev.timeline.states.length - 1, prev.stepIndex + 1);
+        const nextState = prev.timeline.states[nextIdx]!;
+        setMatchState(nextState);
+        return {
+          ...prev,
+          stepIndex: nextIdx,
+          playing: nextIdx < prev.timeline.states.length - 1
+        };
+      });
+    }, intervalMs);
+    return () => window.clearTimeout(timer);
+  }, [activeReplay]);
 
   const enterMenuFromWelcome = (): void => {
     if (!latestRef.current.welcomeOpen) {
@@ -2475,21 +2631,43 @@ export function App() {
     }
     setCombatPopups([]);
     dismissCombatCutaway();
-    const isLockedCampaign = base.mode === 'campaign' && base.campaign?.lockLoadout !== false;
-    const effectiveOpponentMode: OpponentMode = base.mode === 'campaign' ? 'ai' : opponentMode;
+    const isLockedCampaign =
+      (base.mode === 'campaign' && base.campaign?.lockLoadout !== false) || base.mode === 'puzzle';
+    const effectiveOpponentMode: OpponentMode =
+      base.mode === 'campaign' || base.mode === 'puzzle' ? 'ai' : opponentMode;
     if (base.mode === 'campaign') {
       setOpponentMode('ai');
       setLauncherTab('campaign');
+    } else if (base.mode === 'puzzle') {
+      setOpponentMode('ai');
+      setLauncherTab('puzzles');
     } else {
       setLauncherTab('skirmish');
     }
-    const spec = buildMapSpecWithPlayerCos(
-      base,
-      isLockedCampaign ? null : customCos,
-      tagEnabled,
-      fogEnabled
-    );
-    const fresh = createInitialStateFromMap(spec, 20261124);
+    const spec =
+      base.mode === 'puzzle'
+        ? base
+        : buildMapSpecWithPlayerCos(
+            base,
+            isLockedCampaign ? null : customCos,
+            tagEnabled,
+            fogEnabled
+          );
+    aiWorkerRef.current?.cancelPending();
+    setActiveReplay(null);
+    const launchRules: MatchRulesConfig =
+      base.mode === 'skirmish'
+        ? { ...skirmishRules, difficulty }
+        : base.mode === 'puzzle'
+          ? { difficulty: 'standard', fixedZeroLuck: true }
+          : { difficulty };
+    matchCommandsRef.current = [];
+    matchLaunchMetaRef.current = {
+      seed: 20261124,
+      rules: launchRules,
+      savedReplayDone: false
+    };
+    const fresh = createInitialStateFromMap(spec, 20261124, launchRules);
     hotseatTurnSigRef.current = `${fresh.day}:${fresh.activePlayer}`;
     outroShownForMatchRef.current = false;
     setJustUnlockedAriel(false);
@@ -2632,6 +2810,7 @@ export function App() {
     if (!popped.entry) return;
     setUndoStack(popped.rest);
     setMatchState(popped.entry.state);
+    matchCommandsRef.current.pop();
     setUiState(initialUiSelectionState());
     setEndTurnConfirm(false);
     setHoveredCoord(null);
@@ -2656,6 +2835,7 @@ export function App() {
     setHoveredCoord(null);
     setUiState(initialUiSelectionState());
     const res = applyCommand(matchState, { type: 'EndTurn' });
+    matchCommandsRef.current.push({ type: 'EndTurn' });
     setMatchState(res.state);
     playCommandAudio(matchState, res.state, { type: 'EndTurn' }, res.events);
     triggerPresentationEvents(res.events, false);
@@ -2673,8 +2853,10 @@ export function App() {
       try {
         cmd = pickNextAiCommand(next, next.activePlayer);
         next = applyCommand(next, cmd).state;
+        matchCommandsRef.current.push(cmd);
       } catch {
         next = applyCommand(next, { type: 'EndTurn' }).state;
+        matchCommandsRef.current.push({ type: 'EndTurn' });
         break;
       }
       if ('path' in cmd) {
@@ -3068,6 +3250,11 @@ export function App() {
           autoEndingSoon={autoEndingSoon}
           autoFocusEnabled={autoFocusEnabled}
           opponentMode={opponentMode}
+          difficulty={difficulty}
+          onSetDifficulty={(next) => {
+            soundBankRef.current?.play('ui_tap');
+            setDifficulty(next);
+          }}
           isAiTurn={isAiTurn}
           aiSpeed={aiSpeed}
           audioMuted={audioMuted}
@@ -3171,6 +3358,117 @@ export function App() {
           onSelectLauncherCo={handleSelectLauncherCo}
           launcherTab={launcherTab}
           onSetLauncherTab={setLauncherTab}
+          skirmishRules={skirmishRules}
+          onChangeSkirmishRules={setSkirmishRules}
+          puzzleProgress={puzzleProgress}
+          savedReplays={savedReplays}
+          onPlayReplay={(record) => {
+            try {
+              const spec = getBuiltinMap(record.mapId);
+              const timeline = buildReplayTimeline(spec, record);
+              const firstState = timeline.states[0]!;
+              aiWorkerRef.current?.cancelPending();
+              setMapId(record.mapId);
+              setMatchState(firstState);
+              setActiveReplay({
+                record,
+                timeline,
+                stepIndex: 0,
+                playing: true,
+                speed: 1,
+                godView: true
+              });
+              setHasStartedMatch(true);
+              setTitleOpen(false);
+              setWelcomeOpen(false);
+              setLauncherOpen(false);
+              setViewMode('match');
+              rendererRef.current?.setViewMode('match');
+              rendererRef.current?.resetMatchOrientations();
+              rendererRef.current?.resetCamera();
+            } catch {
+              // 忽略未知旧地图录像
+            }
+          }}
+          onDeleteReplay={(id) => {
+            setSavedReplays(deleteReplayRecord(id));
+          }}
+          onExportPolaroid={(explicitRec) => {
+            const summary = evaluateMatchScore(matchState, 0);
+            const mapEntry =
+              BUILTIN_MAPS.find((m) => m.id === matchState.mapId) ??
+              PUZZLE_MAPS.find((m) => m.id === matchState.mapId);
+            const rec: SavedReplayRecord = explicitRec ?? {
+              id: 'current',
+              version: 1,
+              savedAt: Date.now(),
+              mapId: matchState.mapId,
+              mapName: mapEntry?.name ?? matchState.mapId,
+              mode: matchState.mode,
+              seed: matchLaunchMetaRef.current.seed,
+              rules: matchLaunchMetaRef.current.rules,
+              selectedCos,
+              winner: matchState.winner ?? 0,
+              winReason: matchState.winReason,
+              days: matchState.day,
+              rank: summary.rank,
+              totalScore: summary.totalScore,
+              commands: [...matchCommandsRef.current]
+            };
+            const canvas = canvasRef.current;
+            downloadPolaroidCard(rec, canvas);
+          }}
+          activeReplay={
+            activeReplay
+              ? {
+                  record: activeReplay.record,
+                  stepIndex: activeReplay.stepIndex,
+                  totalSteps: Math.max(0, activeReplay.timeline.states.length - 1),
+                  currentDay: activeReplay.timeline.states[activeReplay.stepIndex]?.day ?? 1,
+                  availableDays: [...activeReplay.timeline.turnStartIndices.keys()],
+                  playing: activeReplay.playing,
+                  speed: activeReplay.speed,
+                  godView: activeReplay.godView,
+                  onTogglePlay: () =>
+                    setActiveReplay((prev) => (prev ? { ...prev, playing: !prev.playing } : null)),
+                  onStepDelta: (delta) =>
+                    setActiveReplay((prev) => {
+                      if (!prev) return null;
+                      const nextIdx = Math.max(
+                        0,
+                        Math.min(prev.timeline.states.length - 1, prev.stepIndex + delta)
+                      );
+                      setMatchState(prev.timeline.states[nextIdx]!);
+                      return { ...prev, stepIndex: nextIdx, playing: false };
+                    }),
+                  onJumpDay: (day) =>
+                    setActiveReplay((prev) => {
+                      if (!prev) return null;
+                      const targetIdx = prev.timeline.turnStartIndices.get(day) ?? 0;
+                      setMatchState(prev.timeline.states[targetIdx]!);
+                      return { ...prev, stepIndex: targetIdx, playing: false };
+                    }),
+                  onCycleSpeed: () =>
+                    setActiveReplay((prev) => {
+                      if (!prev) return null;
+                      const order: readonly (0.5 | 1 | 2 | 4)[] = [0.5, 1, 2, 4];
+                      const next = order[(order.indexOf(prev.speed) + 1) % order.length] ?? 1;
+                      return { ...prev, speed: next };
+                    }),
+                  onToggleGodView: () =>
+                    setActiveReplay((prev) => (prev ? { ...prev, godView: !prev.godView } : null)),
+                  onExportPolaroid: () => {
+                    const canvas = canvasRef.current;
+                    downloadPolaroidCard(activeReplay.record, canvas);
+                  },
+                  onExitReplay: () => {
+                    setActiveReplay(null);
+                    setLauncherTab('replays');
+                    setLauncherOpen(true);
+                  }
+                }
+              : null
+          }
           campaignViewMode={campaignViewMode}
           onSetCampaignViewMode={setCampaignViewMode}
           onReplayStory={replayCampaignStory}
@@ -3182,7 +3480,11 @@ export function App() {
           justUnlockedAriel={justUnlockedAriel}
           justUnlockedVillains={justUnlockedVillains}
           storyModalOpen={storyModalOpen}
-          mapSpec={BUILTIN_MAPS.find((m) => m.id === viewState.mapId) ?? null}
+          mapSpec={
+            BUILTIN_MAPS.find((m) => m.id === viewState.mapId) ??
+            PUZZLE_MAPS.find((m) => m.id === viewState.mapId) ??
+            null
+          }
           activeHint={activeHint}
           hintDismissed={hintDismissed}
           onDismissHint={() => {

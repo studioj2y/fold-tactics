@@ -2,7 +2,10 @@
   "id": "campaign_1_2",
   "name": "空中旋翼",
   "mode": "campaign",
-  "size": [14, 10],
+  "size": [
+    14,
+    10
+  ],
   "weather": "acid_rain",
   "tagEnabled": true,
   "rows": [
@@ -18,21 +21,125 @@
     ". . ^ . T . ~ . . T ^ . . ."
   ],
   "players": [
-    { "faction": "azure", "cos": ["celine", "noah"], "funds": 7000, "ai": null },
-    { "faction": "soot", "cos": ["cog", "cinder"], "funds": 4000, "ai": "dionysus_v1" }
+    {
+      "faction": "azure",
+      "cos": [
+        "celine",
+        "noah"
+      ],
+      "funds": 7000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cog",
+        "cinder"
+      ],
+      "funds": 4000,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "GUN", "owner": 0, "pos": [2, 6], "hp": 100 },
-    { "type": "FLK", "owner": 0, "pos": [3, 7], "hp": 100 },
-    { "type": "HOV", "owner": 0, "pos": [4, 5], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [2, 3], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [3, 8], "hp": 100 },
-    { "type": "GUN", "owner": 1, "pos": [10, 3], "hp": 100 },
-    { "type": "GUN", "owner": 1, "pos": [9, 5], "hp": 100 },
-    { "type": "FLK", "owner": 1, "pos": [10, 2], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [8, 4], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [9, 7], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [10, 6], "hp": 100 }
+    {
+      "type": "GUN",
+      "owner": 0,
+      "pos": [
+        2,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "FLK",
+      "owner": 0,
+      "pos": [
+        3,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        4,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        2,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        3,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "GUN",
+      "owner": 1,
+      "pos": [
+        10,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "GUN",
+      "owner": 1,
+      "pos": [
+        9,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "FLK",
+      "owner": 1,
+      "pos": [
+        10,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        8,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        9,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        10,
+        6
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "1-2",
@@ -49,7 +156,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "可恶！黑烟铁疙瘩敢趁酸雨偷袭空港！正好低空限速牌全被吹飞了——老爷子，我驾苍隼先抢航线！",
-        "focusCoord": [3, 2]
+        "focusCoord": [
+          3,
+          2
+        ]
       },
       {
         "speakerCo": "noah",
@@ -57,7 +167,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "胡闹！这么厚的酸雨云，燃油漏得比茶水还快，你那丝巾飞不到三圈就得往下栽！",
-        "focusCoord": [2, 6]
+        "focusCoord": [
+          2,
+          6
+        ]
       },
       {
         "speakerCo": "celine",
@@ -65,7 +178,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "掉下来不还有您老撑着纸伞在云底兜着嘛！空港要是被堵死，咱们蔚蓝的翅膀可就全折了。",
-        "focusCoord": [2, 6]
+        "focusCoord": [
+          2,
+          6
+        ]
       },
       {
         "speakerCo": "noah",
@@ -73,7 +189,10 @@
         "expression": "happy",
         "mood": "calm",
         "text": "现在的年轻人，嘴上没个把门的！行，老夫端壶茶看着云压，顶不住了记得喊换班！",
-        "focusCoord": [4, 5]
+        "focusCoord": [
+          4,
+          5
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -81,7 +200,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "西侧桥头林适合伏击防空，先抢回空港再推进。顺带一提，赛琳小姐，柑橘苏打已替你冰在机库里了。",
-        "focusCoord": [3, 7]
+        "focusCoord": [
+          3,
+          7
+        ]
       },
       {
         "speakerCo": "celine",
@@ -89,7 +211,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "还是爱芮尔秘书贴心！走咯老爷子，比比看谁先穿过这片酸雨云！",
-        "focusCoord": [3, 2]
+        "focusCoord": [
+          3,
+          2
+        ]
       }
     ],
     "outroScript": [
@@ -143,6 +268,14 @@
         "speakerCo": "noah",
         "expression": "happy",
         "text": "小丫头飞累了吧？接下来这阵湿风，交给老头子慢慢收！"
+      },
+      {
+        "id": "q_1_2_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "celine",
+        "expression": "serious",
+        "text": "酸雨压低了火力，防空车紧跟旋翼推进，先把中线空港拿下来！"
       }
     ],
     "hints": [
@@ -152,7 +285,10 @@
         "speakerCo": "celine",
         "title": "简报 1-2 · 空中旋翼",
         "body": "酸雨带着迷雾压过来了！快抢空港 (3, 2) 造炮艇补给，再拿防空战车蹲进森林和桥头伏击敌旋翼机！",
-        "focusCoord": [3, 2]
+        "focusCoord": [
+          3,
+          2
+        ]
       },
       {
         "id": "1_2_noah",
@@ -160,8 +296,19 @@
         "speakerCo": "noah",
         "title": "酸雨油耗与换席时机",
         "body": "年轻人别贪飞！酸雨会让空军燃油双倍消耗，唯有老夫在阵上能免耗增机动，记得随时点「换席」接手！",
-        "focusCoord": [2, 6]
+        "focusCoord": [
+          2,
+          6
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_1_2",
+      "title": "制空枢纽",
+      "desc": "通关时持有至少 2 座空港",
+      "kind": "hold_buildings_kind",
+      "terrain": "airport",
+      "value": 2
+    }
   }
 }

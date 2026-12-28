@@ -210,7 +210,19 @@ describe('auditMap Pointy-Top Hex tactical & level-design rules', () => {
       'twin_crossings',
       'rivet_outpost',
       'skyline_airfield',
-      'brass_conduit'
+      'brass_conduit',
+      'amber_canal',
+      'emerald_canopy',
+      'foundry_ring',
+      'iron_causeway',
+      'mist_switchyard',
+      'soot_refinery',
+      'wind_plateau',
+      'cobalt_deltas',
+      'acid_basin',
+      'paper_citadel',
+      'clockwork_pass',
+      'thunder_mesa'
     ]);
     expect(CAMPAIGN_MAPS.map((m) => m.id)).toEqual([
       'prologue_0_1',

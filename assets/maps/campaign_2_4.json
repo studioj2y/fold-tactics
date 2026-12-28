@@ -2,7 +2,10 @@
   "id": "campaign_2_4",
   "name": "铁轨上的巨兽",
   "mode": "campaign",
-  "size": [24, 12],
+  "size": [
+    24,
+    12
+  ],
   "tagEnabled": true,
   "rows": [
     "^ T . . @ . . . ~ . . . @ . . T . . . . ^ T . .",
@@ -19,8 +22,24 @@
     "^ . T . . . . . ~ . . . . . . . . . ^ . . . T ^"
   ],
   "players": [
-    { "faction": "crimson", "cos": ["blaze", "ariel"], "funds": 10000, "ai": null },
-    { "faction": "soot", "cos": ["cinder", "cog"], "funds": 6000, "ai": "dionysus_v1" }
+    {
+      "faction": "crimson",
+      "cos": [
+        "blaze",
+        "ariel"
+      ],
+      "funds": 10000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "cog"
+      ],
+      "funds": 6000,
+      "ai": "dionysus_v1"
+    }
   ],
   "boss": {
     "id": "rail_cannon",
@@ -32,23 +51,159 @@
     "partMaxHp": 99
   },
   "units": [
-    { "type": "GUN", "owner": 0, "pos": [5, 3], "hp": 100 },
-    { "type": "HOV", "owner": 0, "pos": [5, 7], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [6, 4], "hp": 100 },
-    { "type": "WLK", "owner": 0, "pos": [6, 6], "hp": 100 },
-    { "type": "HOW", "owner": 0, "pos": [4, 4], "hp": 100 },
-    { "type": "KAT", "owner": 0, "pos": [4, 7], "hp": 100 },
-    { "type": "SUP", "owner": 0, "pos": [4, 5], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [4, 2], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [5, 8], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [16, 4], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [16, 7], "hp": 100 },
-    { "type": "FLK", "owner": 1, "pos": [17, 3], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [15, 5], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [15, 8], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [17, 6], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [14, 3], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [14, 8], "hp": 100 }
+    {
+      "type": "GUN",
+      "owner": 0,
+      "pos": [
+        5,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        5,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        6,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 0,
+      "pos": [
+        6,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 0,
+      "pos": [
+        4,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "KAT",
+      "owner": 0,
+      "pos": [
+        4,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SUP",
+      "owner": 0,
+      "pos": [
+        4,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        4,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        5,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        16,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        16,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "FLK",
+      "owner": 1,
+      "pos": [
+        17,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        15,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        15,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        17,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        14,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        14,
+        8
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "2-4",
@@ -63,7 +218,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "容我整冠致意——迎着追光灯压轴登场的，正是三节联动铁道巨炮「雷鸣号」。请诸位落座赏戏！",
-        "focusCoord": [18, 5]
+        "focusCoord": [
+          18,
+          5
+        ]
       },
       {
         "speakerCo": "cog",
@@ -71,7 +229,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "哎呀，锅炉炉膛烧得旺极了！大伙儿稳住脚，等后头那门巨炮热好身，咱们一路轰隆隆开进车站去！",
-        "focusCoord": [20, 5]
+        "focusCoord": [
+          20,
+          5
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -79,7 +240,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "好家伙，三节铁兽顺着轨直往咱灶台撞！多莉正拿扳手在西头盯着呢，绝不能让它闯进终点站！",
-        "focusCoord": [2, 5]
+        "focusCoord": [
+          2,
+          5
+        ]
       },
       {
         "speakerCo": "hilda",
@@ -87,7 +251,10 @@
         "expression": "serious",
         "mood": "calm",
         "text": "……炮阵已在山坡落定。罗宾正蹲在树梢替我数铁轨铆钉，只要报出车厢号，炮声不会偏半寸。",
-        "focusCoord": [4, 4]
+        "focusCoord": [
+          4,
+          4
+        ]
       },
       {
         "speakerCo": "celine",
@@ -95,7 +262,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "北方空港归我接手！诺亚老爷子的雨云刚好替航线遮风，苍隼中队贴着铁皮顶棚俯冲拆车头！",
-        "focusCoord": [5, 3]
+        "focusCoord": [
+          5,
+          3
+        ]
       },
       {
         "speakerCo": "claudia",
@@ -103,7 +273,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "赛文签的十张白条先压在热可可杯底下吧！今日弹药费我全额兜底，请诸位放心往满槽砸！",
-        "focusCoord": [4, 7]
+        "focusCoord": [
+          4,
+          7
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -111,7 +284,10 @@
         "expression": "serious",
         "mood": "excited",
         "text": "四邦九座机库的频道已经并作同一条战线。诸位，「雷鸣号」就在前方铁轨上——不要保留，随我全线压上！",
-        "focusCoord": [1, 6]
+        "focusCoord": [
+          1,
+          6
+        ]
       }
     ],
     "outroScript": [
@@ -121,7 +297,10 @@
         "expression": "shocked",
         "mood": "shocked",
         "text": "哎呀呀，炮塔和锅炉真叫这群小家伙拆成散件啦！男爵快收好围巾，咱俩乘备用机车往东退吧。",
-        "focusCoord": [22, 5]
+        "focusCoord": [
+          22,
+          5
+        ]
       },
       {
         "speakerCo": "cinder",
@@ -189,6 +368,14 @@
         "speakerCo": "cog",
         "expression": "shocked",
         "text": "哎哟喂，我的大蒸汽锅炉漏气噗噗响啦！这下主炮装填也得慢半拍咯！"
+      },
+      {
+        "id": "q_2_4_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "blaze",
+        "expression": "serious",
+        "text": "雷鸣号正在逼近西侧终点站！躲开红圈炮击落点，集中火力砸车头和炮塔！"
       }
     ],
     "hints": [
@@ -198,7 +385,10 @@
         "speakerCo": "ariel",
         "title": "战情简报 2-4 · 铁轨上的巨兽",
         "body": "「雷鸣号」第 2 天起每回合西进 2 格（撞退或碾碎挡路单位），车头进终点站 (2,5) 即败。先抢空港 (6,2) 增援炮艇。",
-        "focusCoord": [18, 5]
+        "focusCoord": [
+          18,
+          5
+        ]
       },
       {
         "id": "2_4_boss",
@@ -206,8 +396,17 @@
         "speakerCo": "blaze",
         "title": "三条砸停火车的路",
         "body": "1) 砸毁「装甲车头」让列车彻底停驶；2) 敲碎「蒸汽锅炉」断掉邻格回血并把炮击从 2 天拖成 3 天；3) 轰掉「巨炮炮塔车」直接赢！",
-        "focusCoord": [22, 5]
+        "focusCoord": [
+          22,
+          5
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_2_4",
+      "title": "全列解体",
+      "desc": "击毁雷鸣号全部三节车厢",
+      "kind": "boss_parts_all_down"
+    }
   }
 }

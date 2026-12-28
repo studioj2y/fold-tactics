@@ -1,0 +1,44 @@
+{
+  "id": "thunder_mesa",
+  "name": "雷暴台地",
+  "mode": "skirmish",
+  "size": [
+    16,
+    10
+  ],
+  "weather": "thunderstorm",
+  "tagEnabled": true,
+  "rows": [
+    "^ . T . @ . . . . . @ . A . T .",
+    ". H F = = = . ^ . . = = = . . .",
+    ". C . = . T . . . ^ = . @ . T .",
+    ". . . = . . @ . T . = . & . . R",
+    "R . T = . ^ . . . . = T . . . .",
+    ". . . . T = . . . . ^ . = T . R",
+    "R . . & . = . T . @ . . = . . .",
+    ". T . @ . = ^ . . . T . = . c .",
+    ". . . = = = . . ^ . = = = f h .",
+    ". T . A . @ . . . . . @ . T . ^"
+  ],
+  "players": [
+    {
+      "faction": "azure",
+      "cos": [
+        "noah",
+        "ariel"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "verdant",
+      "cos": [
+        "hilda",
+        "robin"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

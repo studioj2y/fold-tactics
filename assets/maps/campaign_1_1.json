@@ -2,7 +2,10 @@
   "id": "campaign_1_1",
   "name": "迷雾哨站",
   "mode": "campaign",
-  "size": [12, 10],
+  "size": [
+    12,
+    10
+  ],
   "fogEnabled": true,
   "tagEnabled": true,
   "rows": [
@@ -18,20 +21,116 @@
     ". . ^ . T . ~ . . T ^ ."
   ],
   "players": [
-    { "faction": "verdant", "cos": ["robin", "hilda"], "funds": 3000, "ai": null },
-    { "faction": "soot", "cos": ["cinder", "cog"], "funds": 2000, "ai": "dionysus_v1" }
+    {
+      "faction": "verdant",
+      "cos": [
+        "robin",
+        "hilda"
+      ],
+      "funds": 3000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "cog"
+      ],
+      "funds": 2000,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "SCT", "owner": 0, "pos": [3, 4], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [2, 5], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [4, 7], "hp": 100 },
-    { "type": "HOW", "owner": 0, "pos": [3, 7], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [1, 8], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [7, 2], "hp": 100 },
-    { "type": "EXO", "owner": 1, "pos": [7, 6], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [9, 3], "hp": 100 },
-    { "type": "SCT", "owner": 1, "pos": [8, 4], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [9, 1], "hp": 100 }
+    {
+      "type": "SCT",
+      "owner": 0,
+      "pos": [
+        3,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        2,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        4,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 0,
+      "pos": [
+        3,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        1,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        7,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "EXO",
+      "owner": 1,
+      "pos": [
+        7,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        9,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SCT",
+      "owner": 1,
+      "pos": [
+        8,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        9,
+        1
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "1-1",
@@ -49,7 +148,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "各位贵客，欢迎赴约苍翠雾林的茶会。谨以这片浓雾与黑灰作幕间小礼，请留神脚下的伏笔。",
-        "focusCoord": [10, 2]
+        "focusCoord": [
+          10,
+          2
+        ]
       },
       {
         "speakerCo": "robin",
@@ -57,7 +159,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "呸，把咱家林子熏得乌烟瘴气还好意思叫茶会！希尔达姐，对岸的炮位全缩进雾里了啰。",
-        "focusCoord": [3, 4]
+        "focusCoord": [
+          3,
+          4
+        ]
       },
       {
         "speakerCo": "hilda",
@@ -65,7 +170,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "……别急，罗宾。雾遮得住眼睛，遮不住松枝折断的脆响，和履带碾过湿泥的回声。",
-        "focusCoord": [3, 7]
+        "focusCoord": [
+          3,
+          7
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -73,7 +181,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "北侧与南岸各有一座信号电塔。先占下电塔再往里推，比闷头撞雾省下一半伤亡——顺带一提，雾里茶凉得真快。",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       },
       {
         "speakerCo": "cinder",
@@ -81,7 +192,10 @@
         "expression": "happy",
         "mood": "calm",
         "text": "听风辨位的「静默」小姐也在阵中么？那今日这幕戏可真是蓬荜生辉了。",
-        "focusCoord": [7, 2]
+        "focusCoord": [
+          7,
+          2
+        ]
       },
       {
         "speakerCo": "hilda",
@@ -89,7 +203,10 @@
         "expression": "happy",
         "mood": "calm",
         "text": "……风速微弱，回声很干净。罗宾去替我借一双林梢的眼睛，剩下的，交给天穹之耳就好。",
-        "focusCoord": [3, 7]
+        "focusCoord": [
+          3,
+          7
+        ]
       }
     ],
     "outroScript": [
@@ -143,6 +260,14 @@
         "speakerCo": "hilda",
         "expression": "serious",
         "text": "……罗宾替我点亮了坐标。接下来，请保持安静。"
+      },
+      {
+        "id": "q_1_1_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "hilda",
+        "expression": "serious",
+        "text": "侦察车先踩亮林缘再开炮，别把主力盲撞进伏击圈。"
       }
     ],
     "hints": [
@@ -152,7 +277,10 @@
         "speakerCo": "robin",
         "title": "简报 1-1 · 迷雾哨站",
         "body": "雾林开启战争迷雾啰！派侦察车（视野 5）、步兵爬高地 (3, 5)（视野 +2）或去抢电塔 (1, 1) 点亮对岸！",
-        "focusCoord": [3, 5]
+        "focusCoord": [
+          3,
+          5
+        ]
       },
       {
         "id": "1_1_ambush",
@@ -160,8 +288,18 @@
         "speakerCo": "hilda",
         "title": "森林隐蔽与遭遇伏击",
         "body": "……林中地面敌军仅在紧邻 1 格时现形；半路撞上暗处伏兵会触发「遭遇伏击」急停。先探路，再用榴弹炮远程清场。",
-        "focusCoord": [7, 2]
+        "focusCoord": [
+          7,
+          2
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_1_1",
+      "title": "林海清剿",
+      "desc": "迷雾战中击毁至少 4 支敌军",
+      "kind": "min_kills",
+      "value": 4
+    }
   }
 }

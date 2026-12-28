@@ -1,0 +1,44 @@
+{
+  "id": "emerald_canopy",
+  "name": "翡翠林冠",
+  "mode": "skirmish",
+  "size": [
+    14,
+    10
+  ],
+  "fogEnabled": true,
+  "tagEnabled": true,
+  "rows": [
+    "^ T . . @ . T . T @ . . T .",
+    ". H F = = T . . . . . T . .",
+    ". C . = T . T . @ . = . T @",
+    ". T . = . ^ . T . . = & . .",
+    "R . T = . . T . T . = . T .",
+    ". T . = . T . T . . = T . R",
+    ". . & = . . T . ^ . = . T .",
+    "@ T . = . @ . T . T = . c .",
+    ". . T . . . . . T = = f h .",
+    ". T . . @ T . T . @ . . T ^"
+  ],
+  "players": [
+    {
+      "faction": "verdant",
+      "cos": [
+        "robin",
+        "hilda"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "cog"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

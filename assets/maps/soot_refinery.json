@@ -1,0 +1,44 @@
+{
+  "id": "soot_refinery",
+  "name": "煤烟炼油厂",
+  "mode": "skirmish",
+  "size": [
+    14,
+    10
+  ],
+  "weather": "smog",
+  "tagEnabled": true,
+  "rows": [
+    ". T @ . . W . . . @ . T . .",
+    ". H F = = S = = . . . @ T .",
+    ". C . = . W . . T % . = . .",
+    ". . ^ = . . T . . % . = & .",
+    "R . & = T . . W S . . = . .",
+    ". . = . . S W . . T = & . R",
+    ". & = . % . . T . . = ^ . .",
+    ". . = . % T . . W . = . c .",
+    ". T @ . . . = = S = = f h .",
+    ". . T . @ . . . W . . @ T ."
+  ],
+  "players": [
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "cog"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "amber",
+      "cos": [
+        "claudia",
+        "seven"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

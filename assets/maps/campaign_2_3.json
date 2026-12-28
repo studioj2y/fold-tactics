@@ -2,7 +2,10 @@
   "id": "campaign_2_3",
   "name": "白羽出击",
   "mode": "campaign",
-  "size": [18, 12],
+  "size": [
+    18,
+    12
+  ],
   "tagEnabled": true,
   "rows": [
     "^ T . . @ . . ~ . . . @ . . . T ^ .",
@@ -19,27 +22,179 @@
     "^ . . . . . . ~ . . . . . . T ^ . ."
   ],
   "players": [
-    { "faction": "azure", "cos": ["ariel", "blaze"], "funds": 9000, "ai": null },
-    { "faction": "soot", "cos": ["zero", "cog"], "funds": 6000, "ai": "dionysus_v1" }
+    {
+      "faction": "azure",
+      "cos": [
+        "ariel",
+        "blaze"
+      ],
+      "funds": 9000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "zero",
+        "cog"
+      ],
+      "funds": 6000,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "GUN", "owner": 0, "pos": [4, 3], "hp": 100 },
-    { "type": "KAT", "owner": 0, "pos": [3, 5], "hp": 100 },
-    { "type": "WLK", "owner": 0, "pos": [5, 5], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [5, 2], "hp": 100 },
-    { "type": "HOV", "owner": 0, "pos": [4, 7], "hp": 100 },
-    { "type": "SUP", "owner": 0, "pos": [4, 5], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [3, 2], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [4, 8], "hp": 100 },
-    { "type": "LEV", "owner": 1, "pos": [12, 5], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [11, 3], "hp": 100 },
-    { "type": "FLK", "owner": 1, "pos": [13, 6], "hp": 100 },
-    { "type": "KAT", "owner": 1, "pos": [14, 4], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [13, 8], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [11, 7], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [11, 9], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [14, 2], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [14, 9], "hp": 100 }
+    {
+      "type": "GUN",
+      "owner": 0,
+      "pos": [
+        4,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "KAT",
+      "owner": 0,
+      "pos": [
+        3,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 0,
+      "pos": [
+        5,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        5,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        4,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SUP",
+      "owner": 0,
+      "pos": [
+        4,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        3,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        4,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LEV",
+      "owner": 1,
+      "pos": [
+        12,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        11,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "FLK",
+      "owner": 1,
+      "pos": [
+        13,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "KAT",
+      "owner": 1,
+      "pos": [
+        14,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        13,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        11,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        11,
+        9
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        14,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        14,
+        9
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "2-3",
@@ -56,7 +211,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "联合大道已纳入「末日巨像」射界。主帅未归、补给见底，你们的胜率不足百分之一，停止无谓消耗。",
-        "focusCoord": [12, 5]
+        "focusCoord": [
+          12,
+          5
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -64,7 +222,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "啧！这铁块头比十辆重坦加一块还沉！大伙全在东边回援路上……爱芮尔，后勤表上真没半张底牌了？",
-        "focusCoord": [5, 5]
+        "focusCoord": [
+          5,
+          5
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -72,7 +233,10 @@
         "expression": "serious",
         "mood": "calm",
         "text": "……不用等旁人了，布雷兹队长。算盘算不平的缺口，有时得由站在沙盘前的人亲手去填。",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -80,7 +244,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "啪——朱砂活页夹先合上。机库深处蒙尘三年的「白羽传令号」，防尘布可以掀开了。",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -88,7 +255,10 @@
         "expression": "shocked",
         "mood": "shocked",
         "text": "啥？！你居然藏着座驾？！难怪诺亚老爷子总拿老眼光瞄你——你就是当年那位「折页参谋 · 白羽」？！",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       },
       {
         "speakerCo": "zero",
@@ -96,7 +266,10 @@
         "expression": "shocked",
         "mood": "shocked",
         "text": "……白羽。三年前你亲手锁死舱门退入文职，如今竟又要靠那些不可控的误差与我为敌吗。",
-        "focusCoord": [12, 5]
+        "focusCoord": [
+          12,
+          5
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -104,7 +277,10 @@
         "expression": "serious",
         "mood": "excited",
         "text": "别把他们的勇气算进平均偏差里，零号。前线火箭炮与炮艇听令——今天由我亲自领航破阵！",
-        "focusCoord": [4, 3]
+        "focusCoord": [
+          4,
+          3
+        ]
       }
     ],
     "outroScript": [
@@ -165,6 +341,14 @@
         "speakerCo": "blaze",
         "expression": "happy",
         "text": "白羽指哪我砸哪！这波「白羽炽拳」交棒接得比铆钉还牢！"
+      },
+      {
+        "id": "q_2_3_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "ariel",
+        "expression": "serious",
+        "text": "别拿轻装甲硬顶巨像正炮，用远程炮火与炮艇先剥掉它的护航。"
       }
     ],
     "hints": [
@@ -174,7 +358,10 @@
         "speakerCo": "ariel",
         "title": "战情简报 2-3 · 白羽出击",
         "body": "零号亲率 25,000G「末日巨像」(12,5) 压境。先抢空港 (4,2) 增援炮艇，再以火箭车与空军远距磨血。",
-        "focusCoord": [12, 5]
+        "focusCoord": [
+          12,
+          5
+        ]
       },
       {
         "id": "2_3_ariel",
@@ -182,8 +369,17 @@
         "speakerCo": "ariel",
         "title": "「白羽传令号」参战",
         "body": "我的座驾每回合可为相邻友军免费补满油弹并保底 +5 幸运。零号会压制常态幸运，但我的 COP/SCOP 可正面破除！",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_2_3",
+      "title": "不落白羽",
+      "desc": "通关时己方 CO 座驾零击沉",
+      "kind": "no_co_lost"
+    }
   }
 }

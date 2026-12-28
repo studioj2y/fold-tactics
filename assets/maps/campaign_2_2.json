@@ -2,7 +2,10 @@
   "id": "campaign_2_2",
   "name": "双重轰鸣",
   "mode": "campaign",
-  "size": [16, 12],
+  "size": [
+    16,
+    12
+  ],
   "tagEnabled": true,
   "rows": [
     "^ T . . @ . . W . . @ . . T ^ .",
@@ -19,27 +22,179 @@
     "^ . . . . . T W . . . @ . T ^ ."
   ],
   "players": [
-    { "faction": "crimson", "cos": ["blaze", "dolly"], "funds": 8000, "ai": null },
-    { "faction": "soot", "cos": ["cinder", "zero"], "funds": 6000, "ai": "dionysus_v1" }
+    {
+      "faction": "crimson",
+      "cos": [
+        "blaze",
+        "dolly"
+      ],
+      "funds": 8000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "zero"
+      ],
+      "funds": 6000,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "WLK", "owner": 0, "pos": [5, 5], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [5, 2], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [5, 7], "hp": 100 },
-    { "type": "HOV", "owner": 0, "pos": [4, 6], "hp": 100 },
-    { "type": "HOW", "owner": 0, "pos": [4, 2], "hp": 100 },
-    { "type": "EXO", "owner": 0, "pos": [4, 4], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [3, 3], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [3, 8], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [9, 2], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [9, 8], "hp": 100 },
-    { "type": "KAT", "owner": 1, "pos": [11, 5], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [10, 3], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [9, 5], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [10, 7], "hp": 100 },
-    { "type": "FLK", "owner": 1, "pos": [11, 2], "hp": 100 },
-    { "type": "EXO", "owner": 1, "pos": [8, 4], "hp": 100 },
-    { "type": "EXO", "owner": 1, "pos": [8, 9], "hp": 100 }
+    {
+      "type": "WLK",
+      "owner": 0,
+      "pos": [
+        5,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        5,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        5,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        4,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 0,
+      "pos": [
+        4,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "EXO",
+      "owner": 0,
+      "pos": [
+        4,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        3,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        3,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        9,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        9,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "KAT",
+      "owner": 1,
+      "pos": [
+        11,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        10,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        9,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        10,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "FLK",
+      "owner": 1,
+      "pos": [
+        11,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "EXO",
+      "owner": 1,
+      "pos": [
+        8,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "EXO",
+      "owner": 1,
+      "pos": [
+        8,
+        9
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "2-2",
@@ -56,7 +211,10 @@
         "expression": "serious",
         "mood": "smug",
         "text": "三道管墙与交叉射界已按怀表刻度校好——绯红两位粗莽的客人，今天谢幕可别太狼狈。",
-        "focusCoord": [9, 2]
+        "focusCoord": [
+          9,
+          2
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -64,7 +222,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "少拿怀表吓唬人！右臂液压刚上完油，三道铁壁不够我一锤砸！多莉，别拌嘴了，钻头拉满！",
-        "focusCoord": [5, 5]
+        "focusCoord": [
+          5,
+          5
+        ]
       },
       {
         "speakerCo": "dolly",
@@ -72,7 +233,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "嗡嗡嗡——焦糖布丁先扣在保温盒里！大哥顶前排，我拿黄铜钻头把管墙接缝全撬成筛子！",
-        "focusCoord": [4, 6]
+        "focusCoord": [
+          4,
+          6
+        ]
       },
       {
         "speakerCo": "zero",
@@ -80,7 +244,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "热情在装甲厚度面前没有变量价值。三道防线交叠区已锁定必杀概率。",
-        "focusCoord": [11, 5]
+        "focusCoord": [
+          11,
+          5
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -88,7 +255,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "三处薄弱接缝已在沙盘标出红圈。两位队长，弹药与焦糖布丁的预算我都核过账了，请按序推进。",
-        "focusCoord": [7, 5]
+        "focusCoord": [
+          7,
+          5
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -96,7 +266,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "哈哈！连秘书官都批了甜点预算，咱兄妹更没理由手软——全军压上，让热血钻头轰穿这片铁墙！",
-        "focusCoord": [5, 5]
+        "focusCoord": [
+          5,
+          5
+        ]
       }
     ],
     "outroScript": [
@@ -157,6 +330,14 @@
         "speakerCo": "dolly",
         "expression": "happy",
         "text": "大哥的铁拳开出缝啦！黄铜钻头顺着缺口往里钻咯——"
+      },
+      {
+        "id": "q_2_2_day4",
+        "trigger": "turn_start",
+        "day": 4,
+        "speakerCo": "dolly",
+        "expression": "happy",
+        "text": "双座驾能量就快蓄满！找准阵型一口气拍下「双重轰鸣」吧！"
       }
     ],
     "hints": [
@@ -166,7 +347,10 @@
         "speakerCo": "ariel",
         "title": "战情备忘 2-2 · 双重轰鸣",
         "body": "要塞三道管墙各有薄弱接缝 (7,2)/(7,5)/(7,8)。建议稳步交火，为布雷兹与多莉同时积攒 6★ SCOP 能量。",
-        "focusCoord": [7, 5]
+        "focusCoord": [
+          7,
+          5
+        ]
       },
       {
         "id": "2_2_tag",
@@ -174,8 +358,18 @@
         "speakerCo": "blaze",
         "title": "兄妹双车与「双重轰鸣」",
         "body": "第 3 天起先叫我的赤铁男爵上场，第 5 天再派多莉的天元螺旋号！两台座驾均在场且满星时，右下角就会亮起「双重轰鸣」连动必杀！",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_2_2",
+      "title": "双拳共振",
+      "desc": "本战发动至少 1 次双重必杀",
+      "kind": "tag_activated",
+      "value": 1
+    }
   }
 }

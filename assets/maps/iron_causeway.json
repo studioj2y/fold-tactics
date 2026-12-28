@@ -1,0 +1,43 @@
+{
+  "id": "iron_causeway",
+  "name": "铁骨长堤",
+  "mode": "skirmish",
+  "size": [
+    16,
+    10
+  ],
+  "tagEnabled": true,
+  "rows": [
+    "^ . T @ . . ~ . . . @ . T . . ^",
+    ". H F = = = # = = . . . @ . T .",
+    ". C . = . T ~ . . . W S . = . .",
+    ". . . = ^ . ~ % % . . W . = & .",
+    "R . & = . T ~ ~ . . T . . = . .",
+    ". . = . . T . . ~ ~ T . = & . R",
+    ". & = . W . . % % ~ . ^ = . . .",
+    ". . = . S W . . . ~ T . = . c .",
+    ". T . @ . . . = = # = = = f h .",
+    "^ . . T . @ . . . ~ . . @ T . ^"
+  ],
+  "players": [
+    {
+      "faction": "crimson",
+      "cos": [
+        "blaze",
+        "ariel"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "zero",
+        "cinder"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

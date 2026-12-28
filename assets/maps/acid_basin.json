@@ -1,0 +1,44 @@
+{
+  "id": "acid_basin",
+  "name": "酸雨洼地",
+  "mode": "skirmish",
+  "size": [
+    14,
+    10
+  ],
+  "weather": "acid_rain",
+  "tagEnabled": true,
+  "rows": [
+    ". . T @ . . % % . . @ T . .",
+    ". H F = = . % . . . = = . .",
+    ". C . = . T % . % T = . @ .",
+    ". . ^ = . . . @ . . = & . .",
+    "R . . = % . T . . % = . . .",
+    ". . . = % . . T . % = . . R",
+    ". . & = . . @ . . . = ^ . .",
+    ". @ . = T % . % T . = . c .",
+    ". . = = . . . % . = = f h .",
+    ". . T @ . . % % . . @ T . ."
+  ],
+  "players": [
+    {
+      "faction": "amber",
+      "cos": [
+        "seven",
+        "dolly"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "zero"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

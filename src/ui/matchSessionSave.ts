@@ -8,7 +8,7 @@ export interface SavedMatchSession {
   readonly mapId: string;
   readonly mapName: string;
   readonly missionCode?: string;
-  readonly mode: 'campaign' | 'skirmish';
+  readonly mode: 'campaign' | 'skirmish' | 'puzzle';
   readonly opponentMode: 'ai' | 'hotseat';
   readonly selectedCos: readonly [CoId, CoId];
   readonly day: number;
@@ -20,7 +20,7 @@ export interface SaveMatchSessionInput {
   readonly mapId: string;
   readonly mapName: string;
   readonly missionCode?: string;
-  readonly mode: 'campaign' | 'skirmish';
+  readonly mode: 'campaign' | 'skirmish' | 'puzzle';
   readonly opponentMode: 'ai' | 'hotseat';
   readonly selectedCos: readonly [CoId, CoId];
   readonly state: GameState;
@@ -115,7 +115,7 @@ export function loadMatchSession(storage: Storage | null = defaultStorage()): Sa
       parsed.version !== 1 ||
       typeof parsed.mapId !== 'string' ||
       typeof parsed.mapName !== 'string' ||
-      (parsed.mode !== 'campaign' && parsed.mode !== 'skirmish') ||
+      (parsed.mode !== 'campaign' && parsed.mode !== 'skirmish' && parsed.mode !== 'puzzle') ||
       (parsed.opponentMode !== 'ai' && parsed.opponentMode !== 'hotseat') ||
       !Array.isArray(parsed.selectedCos) ||
       parsed.selectedCos.length !== 2 ||

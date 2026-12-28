@@ -60,9 +60,12 @@ import type {
   CoId,
   Command,
   Coord,
+  DifficultyId,
   DomainEvent,
   GameState,
   MapSpec,
+  MatchRulesConfig,
+  NormalizedMatchRules,
   PlayerMatchStats,
   PlayerState,
   RailBossPartState,
@@ -198,7 +201,10 @@ function emptyPlayerStats(): PlayerMatchStats {
     kills: 0,
     enemyValueDestroyed: 0,
     unitsLost: 0,
-    ownValueLost: 0
+    ownValueLost: 0,
+    coVehiclesLost: 0,
+    seamsBreached: 0,
+    tagPowersActivated: 0
   };
 }
 
@@ -215,10 +221,31 @@ function addPlayerStats(
           kills: s.kills + (delta.kills ?? 0),
           enemyValueDestroyed: s.enemyValueDestroyed + (delta.enemyValueDestroyed ?? 0),
           unitsLost: s.unitsLost + (delta.unitsLost ?? 0),
-          ownValueLost: s.ownValueLost + (delta.ownValueLost ?? 0)
+          ownValueLost: s.ownValueLost + (delta.ownValueLost ?? 0),
+          coVehiclesLost: (s.coVehiclesLost ?? 0) + (delta.coVehiclesLost ?? 0),
+          seamsBreached: (s.seamsBreached ?? 0) + (delta.seamsBreached ?? 0),
+          tagPowersActivated: (s.tagPowersActivated ?? 0) + (delta.tagPowersActivated ?? 0)
         }
       : s
   );
+}
+
+function computePlayerAssetScore(state: GameState, playerIndex: number): number {
+  let score = state.players[playerIndex]?.funds ?? 0;
+  for (const u of state.units) {
+    if (u.owner === playerIndex) {
+      score += Math.round((u.hp / 100) * getUnitStrategicBaseValue(u));
+    }
+  }
+  for (const row of state.tiles) {
+    for (const tile of row) {
+      if (tile.owner === playerIndex) {
+        score += TERRAIN_DEFS[tile.terrain].income * 2;
+      }
+    }
+  }
+  score += Math.round((state.stats[playerIndex]?.enemyValueDestroyed ?? 0) * 0.25);
+  return score;
 }
 
 function checkCampaignDayTransition(
@@ -227,25 +254,10 @@ function checkCampaignDayTransition(
   nextDay: number,
   events: DomainEvent[]
 ): GameState | null {
-  if (nextPlayer !== 0 || !stateAfterTurn.campaign) {
+  if (nextPlayer !== 0) {
     return null;
   }
-  const { surviveDays, turnLimitDays } = stateAfterTurn.campaign;
-  if (surviveDays !== undefined && stateAfterTurn.day >= surviveDays) {
-    if (countPlayerUnits(stateAfterTurn.units, 0) > 0 && findOwnedHqPos(stateAfterTurn, 0) !== null) {
-      events.push({
-        type: 'MatchEnded',
-        winner: 0,
-        reason: 'survive_days'
-      });
-      return {
-        ...stateAfterTurn,
-        winner: 0,
-        winReason: 'survive_days'
-      };
-    }
-  }
-  if (turnLimitDays !== undefined && nextDay > turnLimitDays) {
+  if (stateAfterTurn.puzzle && nextDay > stateAfterTurn.puzzle.turnLimit) {
     events.push({
       type: 'MatchEnded',
       winner: 1,
@@ -257,6 +269,50 @@ function checkCampaignDayTransition(
       winReason: 'turn_limit'
     };
   }
+  if (stateAfterTurn.campaign) {
+    const { surviveDays, turnLimitDays } = stateAfterTurn.campaign;
+    if (surviveDays !== undefined && stateAfterTurn.day >= surviveDays) {
+      if (countPlayerUnits(stateAfterTurn.units, 0) > 0 && findOwnedHqPos(stateAfterTurn, 0) !== null) {
+        events.push({
+          type: 'MatchEnded',
+          winner: 0,
+          reason: 'survive_days'
+        });
+        return {
+          ...stateAfterTurn,
+          winner: 0,
+          winReason: 'survive_days'
+        };
+      }
+    }
+    const effectiveLimit = stateAfterTurn.rules?.maxDays ?? turnLimitDays;
+    if (effectiveLimit !== undefined && effectiveLimit !== null && nextDay > effectiveLimit) {
+      events.push({
+        type: 'MatchEnded',
+        winner: 1,
+        reason: 'turn_limit'
+      });
+      return {
+        ...stateAfterTurn,
+        winner: 1,
+        winReason: 'turn_limit'
+      };
+    }
+  } else if (stateAfterTurn.rules?.maxDays && nextDay > stateAfterTurn.rules.maxDays) {
+    const p0Score = computePlayerAssetScore(stateAfterTurn, 0);
+    const p1Score = computePlayerAssetScore(stateAfterTurn, 1);
+    const winner = p0Score >= p1Score ? 0 : 1;
+    events.push({
+      type: 'MatchEnded',
+      winner,
+      reason: 'turn_limit'
+    });
+    return {
+      ...stateAfterTurn,
+      winner,
+      winReason: 'turn_limit'
+    };
+  }
   return null;
 }
 
@@ -264,7 +320,7 @@ function resolveRoutWinner(state: GameState): {
   winner: number | null;
   winReason: WinReason | null;
 } {
-  if (state.winner !== null || (state.mode !== 'campaign' && state.day < 2)) {
+  if (state.winner !== null || (state.mode !== 'campaign' && state.mode !== 'puzzle' && state.day < 2)) {
     return { winner: state.winner, winReason: state.winReason };
   }
 
@@ -705,15 +761,26 @@ function runTurnStartSettlement(
   };
   const claudiaD2dActive = getActiveD2dCo(settledInput, playerIdx) === 'claudia';
 
-  // 1. 建筑产金
-  let income = 0;
+  // 1. 建筑产金（含自定义税率倍率与难度规则注入）
+  let baseIncome = 0;
   for (const row of tiles) {
     for (const tile of row) {
       if (tile.owner === playerIdx) {
-        income += TERRAIN_DEFS[tile.terrain].income;
+        baseIncome += TERRAIN_DEFS[tile.terrain].income;
       }
     }
   }
+  const rulesIncomeMult = initialState.rules?.incomeMultiplier ?? 1;
+  const difficulty: DifficultyId = initialState.difficulty ?? 'standard';
+  const diffMult =
+    initialState.mode === 'puzzle'
+      ? 1
+      : difficulty === 'story' && playerIdx === 0 && !player.ai
+        ? 1.25
+        : difficulty === 'commander' && (playerIdx !== 0 || Boolean(player.ai))
+          ? 1.15
+          : 1;
+  const income = Math.round((baseIncome * rulesIncomeMult * diffMult) / 50) * 50;
   let funds = player.funds + income;
 
   events.push({
@@ -920,7 +987,11 @@ function runTurnStartSettlement(
 /**
  * 从地图配置初始化对局状态，并立即执行 Day 1 Player 0 回合开始结算。
  */
-export function createInitialStateFromMap(spec: MapSpec, seed = 20261124): GameState {
+export function createInitialStateFromMap(
+  spec: MapSpec,
+  seed = 20261124,
+  rulesConfig?: MatchRulesConfig
+): GameState {
   const [width, height] = spec.size;
   const parsed = parseAsciiTerrain(spec.size, spec.rows);
 
@@ -942,39 +1013,72 @@ export function createInitialStateFromMap(spec: MapSpec, seed = 20261124): GameS
       owner: u.owner,
       pos: { x: u.pos[0], y: u.pos[1] },
       hp: u.hp ?? 100,
-      fuel: def.maxFuel,
-      ammo: def.maxAmmo,
+      fuel: u.fuel ?? def.maxFuel,
+      ammo: u.ammo !== undefined ? u.ammo : def.maxAmmo,
       acted: false,
+      ...(u.isCoVehicle ? { isCoVehicle: u.isCoVehicle } : {}),
       cargoIds: [],
       loadedInId: null
     };
   });
 
-  const players: PlayerState[] = spec.players.map((p, idx) => ({
-    index: idx,
-    faction: p.faction,
-    primaryCo: (p.cos[0] as CoId | undefined) ?? 'blaze',
-    secondaryCo: (p.cos[1] as CoId | undefined) ?? null,
-    funds: p.funds,
-    energy: emptyCoRecord(),
-    powerUses: emptyCoRecord(),
-    activePower: 'none',
-    tagPhase: 'none',
-    tagQueuedCo: null,
-    tagPartnerCo: null,
-    sevenRoll: null,
-    movePenaltyTurns: 0,
-    hasDeployedUnit: units.some((u) => u.owner === idx),
-    freeSortiesUsed: 0,
-    coDeployedOnce: emptyCoBoolRecord(),
-    coRebuilds: emptyCoRecord(),
-    coCooldownUntilDay: emptyCoRecord(),
-    swappedThisTurn: false,
-    hasActedThisTurn: false,
-    ai: p.ai ?? null
-  }));
+  const difficulty: DifficultyId = rulesConfig?.difficulty ?? 'standard';
+  const normalizedRules: NormalizedMatchRules = {
+    incomeMultiplier:
+      rulesConfig?.incomeMultiplier !== undefined && Number.isFinite(rulesConfig.incomeMultiplier)
+        ? Math.max(0, Math.min(4, rulesConfig.incomeMultiplier))
+        : 1,
+    maxDays: rulesConfig?.maxDays ?? null,
+    coPowersDisabled: Boolean(rulesConfig?.coPowersDisabled),
+    fixedZeroLuck: Boolean(rulesConfig?.fixedZeroLuck || spec.mode === 'puzzle'),
+    bannedUnits: [...new Set(rulesConfig?.bannedUnits ?? [])]
+  };
 
-  const initialWeather: WeatherType = spec.weather ?? 'clear';
+  const players: PlayerState[] = spec.players.map((p, idx) => {
+    const coOverride = rulesConfig?.playerCosOverride?.[idx];
+    const primaryCo = coOverride?.[0] ?? ((p.cos[0] as CoId | undefined) ?? 'blaze');
+    const secondaryCo =
+      coOverride !== undefined
+        ? coOverride[1]
+        : ((p.cos[1] as CoId | undefined) ?? null);
+    const funds =
+      rulesConfig?.startingFunds !== undefined && Number.isFinite(rulesConfig.startingFunds)
+        ? Math.max(0, Math.round(rulesConfig.startingFunds))
+        : p.funds;
+    return {
+      index: idx,
+      faction: p.faction,
+      primaryCo,
+      secondaryCo,
+      funds,
+      energy: emptyCoRecord(),
+      powerUses: emptyCoRecord(),
+      activePower: 'none',
+      tagPhase: 'none',
+      tagQueuedCo: null,
+      tagPartnerCo: null,
+      sevenRoll: null,
+      movePenaltyTurns: 0,
+      hasDeployedUnit: units.some((u) => u.owner === idx),
+      freeSortiesUsed: 0,
+      coDeployedOnce: emptyCoBoolRecord(),
+      coRebuilds: emptyCoRecord(),
+      coCooldownUntilDay: emptyCoRecord(),
+      swappedThisTurn: false,
+      hasActedThisTurn: false,
+      ai: p.ai ?? null
+    };
+  });
+
+  const initialWeather: WeatherType = rulesConfig?.weatherOverride ?? spec.weather ?? 'clear';
+  const fogEnabled =
+    rulesConfig?.fogOverride !== undefined && rulesConfig.fogOverride !== null
+      ? rulesConfig.fogOverride
+      : Boolean(spec.fogEnabled);
+  const tagEnabled =
+    rulesConfig?.tagOverride !== undefined && rulesConfig.tagOverride !== null
+      ? rulesConfig.tagOverride
+      : spec.tagEnabled ?? true;
   const partMaxHp = spec.boss?.partMaxHp ?? 99;
   const initialBoss: RailBossState | null = spec.boss
     ? {
@@ -1015,15 +1119,18 @@ export function createInitialStateFromMap(spec: MapSpec, seed = 20261124): GameS
     mapId: spec.id,
     mode: spec.mode ?? 'skirmish',
     campaign: spec.campaign ?? null,
+    puzzle: spec.puzzle ?? null,
+    difficulty,
+    rules: normalizedRules,
     day: 1,
     activePlayer: 0,
     width,
     height,
-    fogEnabled: Boolean(spec.fogEnabled),
+    fogEnabled,
     baseWeather: initialWeather,
     weather: initialWeather,
     weatherTurns: 0,
-    tagEnabled: spec.tagEnabled ?? true,
+    tagEnabled,
     rngState: seed >>> 0,
     tiles,
     units,
@@ -1817,6 +1924,9 @@ export function applyCommand(
     }
     const allowedMoveTypes = getEffectiveTileBuildMoveTypes(state, tile, state.activePlayer);
     const unitDef = UNIT_DEFS[cmd.unitType];
+    if (state.rules?.bannedUnits?.includes(cmd.unitType)) {
+      throw new Error(`Unit ${cmd.unitType} is banned by match rules`);
+    }
     if (!allowedMoveTypes.includes(unitDef.moveType)) {
       throw new Error(`${tile.terrain} cannot build ${cmd.unitType}`);
     }
@@ -1902,6 +2012,9 @@ export function applyCommand(
 
     const preEffectState: GameState = {
       ...state,
+      stats: isTag
+        ? addPlayerStats(state.stats, state.activePlayer, { tagPowersActivated: 1 })
+        : state.stats,
       players: state.players.map((p, idx) =>
         idx === state.activePlayer
           ? {
@@ -2372,13 +2485,19 @@ export function applyCommand(
       });
     }
 
+    const nextStats =
+      newSeamHp <= 0
+        ? addPlayerStats(state.stats, state.activePlayer, { seamsBreached: 1 })
+        : state.stats;
+
     return {
       state: {
         ...state,
         rngState: rng.getState(),
         tiles: nextTiles,
         units: nextUnits,
-        players: markPlayerActed(state.players, state.activePlayer)
+        players: markPlayerActed(state.players, state.activePlayer),
+        stats: nextStats
       },
       events
     };
@@ -2803,7 +2922,8 @@ export function applyCommand(
     });
     nextStats = addPlayerStats(nextStats, defender.owner, {
       unitsLost: defCount,
-      ownValueLost: defVal
+      ownValueLost: defVal,
+      coVehiclesLost: defender.isCoVehicle ? 1 : 0
     });
   }
   if (atkRemainingHp <= 0) {
@@ -2822,7 +2942,8 @@ export function applyCommand(
     });
     nextStats = addPlayerStats(nextStats, unit.owner, {
       unitsLost: atkCount,
-      ownValueLost: atkVal
+      ownValueLost: atkVal,
+      coVehiclesLost: unit.isCoVehicle ? 1 : 0
     });
   }
 
@@ -2901,7 +3022,11 @@ export function canTileBuildNow(
     return false;
   }
   let minCost = Infinity;
+  const banned = state.rules?.bannedUnits ?? [];
   for (const def of Object.values(UNIT_DEFS)) {
+    if (banned.includes(def.id)) {
+      continue;
+    }
     if (buildMoveTypes.includes(def.moveType)) {
       const c = getEffectiveUnitBuildCost(state, playerIndex, def.id);
       if (c < minCost) {

@@ -2,7 +2,10 @@
   "id": "campaign_2_1",
   "name": "电塔争锋",
   "mode": "campaign",
-  "size": [16, 10],
+  "size": [
+    16,
+    10
+  ],
   "tagEnabled": true,
   "rows": [
     "^ T . . @ . . . . . @ . . . T ^",
@@ -17,25 +20,161 @@
     "^ . . . @ . . . . . @ . . . T ^"
   ],
   "players": [
-    { "faction": "verdant", "cos": ["hilda", "celine"], "funds": 7000, "ai": null },
-    { "faction": "soot", "cos": ["cinder", "cog"], "funds": 5000, "ai": "dionysus_v1" }
+    {
+      "faction": "verdant",
+      "cos": [
+        "hilda",
+        "celine"
+      ],
+      "funds": 7000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder",
+        "cog"
+      ],
+      "funds": 5000,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "HOW", "owner": 0, "pos": [4, 2], "hp": 100 },
-    { "type": "HOW", "owner": 0, "pos": [4, 7], "hp": 100 },
-    { "type": "GUN", "owner": 0, "pos": [3, 1], "hp": 100 },
-    { "type": "HOV", "owner": 0, "pos": [5, 5], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [5, 2], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [5, 1], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [5, 8], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [10, 4], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [11, 3], "hp": 100 },
-    { "type": "KAT", "owner": 1, "pos": [12, 5], "hp": 100 },
-    { "type": "FLK", "owner": 1, "pos": [11, 6], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [9, 7], "hp": 100 },
-    { "type": "GUN", "owner": 1, "pos": [11, 8], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [9, 2], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [9, 8], "hp": 100 }
+    {
+      "type": "HOW",
+      "owner": 0,
+      "pos": [
+        4,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 0,
+      "pos": [
+        4,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "GUN",
+      "owner": 0,
+      "pos": [
+        3,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        5,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        5,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        5,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        5,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        10,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        11,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "KAT",
+      "owner": 1,
+      "pos": [
+        12,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "FLK",
+      "owner": 1,
+      "pos": [
+        11,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        9,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "GUN",
+      "owner": 1,
+      "pos": [
+        11,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        9,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        9,
+        8
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "2-1",
@@ -53,7 +192,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "中线河谷并列三座增幅电塔，钢笔圈红处就是胜负线。顺带一提，赛琳队长的柑橘苏打请别洒在战情图上。",
-        "focusCoord": [7, 5]
+        "focusCoord": [
+          7,
+          5
+        ]
       },
       {
         "speakerCo": "hilda",
@@ -61,7 +203,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "……河风很轻，听音铜喇叭里能数清对岸步行机甲的脚步。赛琳，高空标出坐标，炮群一发不落。",
-        "focusCoord": [4, 2]
+        "focusCoord": [
+          4,
+          2
+        ]
       },
       {
         "speakerCo": "celine",
@@ -69,7 +214,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "安啦，苏打罐早收好了！节流阀推满，空港和塔尖我顺手摘下来，对岸那群铁乌龟就交给你点名啰！",
-        "focusCoord": [3, 1]
+        "focusCoord": [
+          3,
+          1
+        ]
       },
       {
         "speakerCo": "cinder",
@@ -77,7 +225,10 @@
         "expression": "serious",
         "mood": "smug",
         "text": "容我摘帽致意——中线帷幕既已拉开，今日电塔高台上，可不止我一位看客在赏这场戏。",
-        "focusCoord": [10, 4]
+        "focusCoord": [
+          10,
+          4
+        ]
       },
       {
         "speakerCo": "hilda",
@@ -85,7 +236,10 @@
         "expression": "serious",
         "mood": "calm",
         "text": "……不对。塔基下有极冷的电流嗡鸣，像远方哪座铁塔正在给我们的呼吸算频率。",
-        "focusCoord": [7, 2]
+        "focusCoord": [
+          7,
+          2
+        ]
       },
       {
         "speakerCo": "celine",
@@ -93,7 +247,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "偷看还想不买票？尾流拉满，先把三座电塔信号扯断，让他屏幕雪花闪个够！",
-        "focusCoord": [5, 5]
+        "focusCoord": [
+          5,
+          5
+        ]
       }
     ],
     "outroScript": [
@@ -161,6 +318,14 @@
         "speakerCo": "celine",
         "expression": "happy",
         "text": "地空交棒漂亮！希尔达盯死射界，我贴着云底切后排！"
+      },
+      {
+        "id": "q_2_1_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "hilda",
+        "expression": "serious",
+        "text": "每座电塔都是全军 10% 火力增幅，趁赛琳切后排把中线锁死。"
       }
     ],
     "hints": [
@@ -170,7 +335,10 @@
         "speakerCo": "ariel",
         "title": "战情备忘 2-1 · 电塔争锋",
         "body": "建议优先派步兵抢占中线三座增幅电塔 (7,2)/(7,5)/(7,8)。每座提供全军 +10% 攻击，请勿让给辛迪加。",
-        "focusCoord": [7, 5]
+        "focusCoord": [
+          7,
+          5
+        ]
       },
       {
         "id": "2_1_swap",
@@ -178,8 +346,19 @@
         "speakerCo": "celine",
         "title": "起飞前灵活「换席」",
         "body": "行动前点右下角「换席」：远程炮战让希尔达（远程+20%攻+1射程）掌舵，空军与气垫突击就换我推满节流阀！",
-        "focusCoord": [3, 1]
+        "focusCoord": [
+          3,
+          1
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_2_1",
+      "title": "全频掌控",
+      "desc": "通关时持有至少 2 座增幅电塔",
+      "kind": "hold_buildings_kind",
+      "terrain": "com_tower",
+      "value": 2
+    }
   }
 }

@@ -2,7 +2,10 @@
   "id": "campaign_1_4",
   "name": "泥沼赌局",
   "mode": "campaign",
-  "size": [14, 10],
+  "size": [
+    14,
+    10
+  ],
   "tagEnabled": true,
   "rows": [
     "^ T . . @ . ~ . . . @ . T ^",
@@ -17,22 +20,134 @@
     "^ . . . @ . ~ . . . T . . ^"
   ],
   "players": [
-    { "faction": "amber", "cos": ["seven", "claudia"], "funds": 6000, "ai": null },
-    { "faction": "soot", "cos": ["cog", "cinder"], "funds": 4000, "ai": "dionysus_v1" }
+    {
+      "faction": "amber",
+      "cos": [
+        "seven",
+        "claudia"
+      ],
+      "funds": 6000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cog",
+        "cinder"
+      ],
+      "funds": 4000,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "HOV", "owner": 0, "pos": [3, 4], "hp": 100 },
-    { "type": "HOV", "owner": 0, "pos": [3, 5], "hp": 100 },
-    { "type": "SUP", "owner": 0, "pos": [2, 5], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [3, 1], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [2, 2], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [2, 7], "hp": 100 },
-    { "type": "WLK", "owner": 1, "pos": [9, 4], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [10, 2], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [9, 6], "hp": 100 },
-    { "type": "SCT", "owner": 1, "pos": [8, 1], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [11, 2], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [10, 7], "hp": 100 }
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        3,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOV",
+      "owner": 0,
+      "pos": [
+        3,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SUP",
+      "owner": 0,
+      "pos": [
+        2,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        3,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        2,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        2,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "WLK",
+      "owner": 1,
+      "pos": [
+        9,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        10,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        9,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SCT",
+      "owner": 1,
+      "pos": [
+        8,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        11,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        10,
+        7
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "1-4",
@@ -49,7 +164,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "哟呼——泥浆溅起像开香槟！大小姐，听闻你签了张大单，今晚这片烂泥牌桌归我庄家包场啰！",
-        "focusCoord": [3, 4]
+        "focusCoord": [
+          3,
+          4
+        ]
       },
       {
         "speakerCo": "claudia",
@@ -57,7 +175,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "包什么场！上月你在赌场签的那摞白条还没兑呢，这回若再乱放空炮，下月油费直接给你记零账！",
-        "focusCoord": [2, 5]
+        "focusCoord": [
+          2,
+          5
+        ]
       },
       {
         "speakerCo": "seven",
@@ -65,7 +186,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "安啦，我断粮时哪次不是你偷偷塞补给车？哟，对面那位织毛衣的大婶看着真面善，先递个筹码打招呼！",
-        "focusCoord": [3, 5]
+        "focusCoord": [
+          3,
+          5
+        ]
       },
       {
         "speakerCo": "cog",
@@ -73,7 +197,10 @@
         "expression": "happy",
         "mood": "calm",
         "text": "哎呀，是琥珀的少爷小姐吧？紫毛线围巾刚织好还热乎呢，可惜这片水道不能白让给你们哟。",
-        "focusCoord": [9, 4]
+        "focusCoord": [
+          9,
+          4
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -81,7 +208,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "对方随打随修的节奏像极了老练主厨盯炉灶。建议气垫队绕过桥梁直滑侧翼，补给车紧跟。",
-        "focusCoord": [2, 5]
+        "focusCoord": [
+          2,
+          5
+        ]
       },
       {
         "speakerCo": "cog",
@@ -89,7 +219,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "呵呵，多精神的年轻人呀！来吧，让大婶瞧瞧你们的手脚，有没有炉膛里刚翻的铁皮利落！",
-        "focusCoord": [10, 2]
+        "focusCoord": [
+          10,
+          2
+        ]
       }
     ],
     "outroScript": [
@@ -143,6 +276,14 @@
         "speakerCo": "claudia",
         "expression": "happy",
         "text": "牌局滚烫，剩下的赔率就由本小姐亲自来清账！"
+      },
+      {
+        "id": "q_1_4_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "seven",
+        "expression": "happy",
+        "text": "泥沼挡不住涡轮气垫，顺着河道兜到后排，这把赔率赚翻了！"
       }
     ],
     "hints": [
@@ -152,7 +293,10 @@
         "speakerCo": "ariel",
         "title": "简报 1-4 · 泥沼赌局",
         "body": "涡轮气垫坦（HOV）通过河流与泥沼仅耗 1 移动力，可直接绕开桥梁正面的堵截切入敌后。",
-        "focusCoord": [3, 4]
+        "focusCoord": [
+          3,
+          4
+        ]
       },
       {
         "id": "1_4_sup",
@@ -160,7 +304,10 @@
         "speakerCo": "claudia",
         "title": "补给车后勤与赛文波动",
         "body": "气垫坦弹药金贵，回合初停在补给车（SUP）相邻 6 格可免费补满油弹！赛文当主将时伤害浮动扩至 -8~+18。",
-        "focusCoord": [2, 5]
+        "focusCoord": [
+          2,
+          5
+        ]
       },
       {
         "id": "1_4_day3",
@@ -168,8 +315,18 @@
         "speakerCo": "seven",
         "title": "豪赌号出击",
         "body": "第 3 天去己方 HQ (1, 1) 免费请出「豪赌号」上桌！幸运骰摇出 7 以上还会追加 +25% 暴击！",
-        "focusCoord": [1, 1]
+        "focusCoord": [
+          1,
+          1
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_1_4",
+      "title": "快手梭哈",
+      "desc": "7 天内结束泥沼争夺",
+      "kind": "max_days",
+      "value": 7
+    }
   }
 }

@@ -119,6 +119,9 @@ export function isCoVehicleAlive(state: GameState, playerIndex: number, coId: Co
  * 军团日常被动（D2D）仅在当前主席 CO 的座驾存活于棋盘上时激活。
  */
 export function getActiveD2dCo(state: GameState, playerIndex: number): CoId | null {
+  if (state.rules?.coPowersDisabled) {
+    return null;
+  }
   const player = state.players[playerIndex];
   if (!player) {
     return null;
@@ -289,6 +292,9 @@ export function canActivatePowerNow(
   kind: 'cop' | 'scop' | 'tag',
   playerIndex = state.activePlayer
 ): boolean {
+  if (state.rules?.coPowersDisabled) {
+    return false;
+  }
   const avail = getPowerAvailability(state, playerIndex);
   if (kind === 'cop') return avail.copReady;
   if (kind === 'scop') return avail.scopReady;
@@ -319,6 +325,9 @@ export function getPlayerCoHangarStatuses(
   state: GameState,
   playerIndex: number
 ): readonly CoHangarSlotStatus[] {
+  if (state.rules?.coPowersDisabled) {
+    return [];
+  }
   const player = state.players[playerIndex];
   if (!player) {
     return [];
@@ -696,10 +705,10 @@ export function computeStrikeModifiers(
     atkPct += CO_ELITE_BONUS_PCT;
   }
   if (hasFriendlyNoahAuraAt(state, attacker.owner, atkPos)) {
-    atkPct += 15;
+    atkPct += 10;
   }
   if (hasEnemyCinderAuraAt(state, attacker.owner, atkPos)) {
-    atkPct -= 15;
+    atkPct -= 10;
   }
 
   const atkD2d = getActiveD2dCo(state, attacker.owner);
@@ -707,7 +716,7 @@ export function computeStrikeModifiers(
   const atkMove = atkDef.moveType;
 
   if (atkD2d === 'blaze') {
-    atkPct += atkDef.isIndirect ? -10 : 20;
+    atkPct += atkDef.isIndirect ? -10 : 10;
   } else if (atkD2d === 'dolly') {
     if (atkTerrain === 'mountain' || atkTerrain === 'mud') {
       atkPct += 15;
@@ -720,22 +729,28 @@ export function computeStrikeModifiers(
     }
   } else if (atkD2d === 'noah') {
     if (state.weather !== 'clear') {
-      atkPct += 15;
+      atkPct += 7;
     }
   } else if (atkD2d === 'claudia') {
-    atkPct -= 10;
+    atkPct -= 5;
+  } else if (atkD2d === 'seven') {
+    atkPct += 12;
   } else if (atkD2d === 'hilda') {
-    atkPct += atkDef.isIndirect ? 20 : -15;
+    atkPct += atkDef.isIndirect ? 20 : 0;
   } else if (atkD2d === 'robin') {
     if (atkTerrain === 'forest') {
       atkPct += 20;
-    } else if (atkTerrain === 'plain') {
-      atkPct -= 10;
+    } else {
+      atkPct += 5;
     }
   } else if (atkD2d === 'cinder') {
     if (state.fogEnabled || state.weather === 'smog' || state.weather === 'acid_rain') {
-      atkPct += 15;
+      atkPct += 7;
     }
+  } else if (atkD2d === 'cog') {
+    atkPct += 12;
+  } else if (atkD2d === 'zero') {
+    atkPct -= 10;
   }
 
   // 天气攻方减益（诺亚己方免疫）
@@ -757,7 +772,7 @@ export function computeStrikeModifiers(
       atkPct += atkPwr.level === 'scop' ? 25 : 10;
     } else if (atkPwr.coId === 'claudia' && atkPwr.level === 'scop') {
       const funds = state.players[attacker.owner]?.funds ?? 0;
-      atkPct += Math.min(50, Math.floor(funds / 2000) * 5);
+      atkPct += Math.min(40, Math.floor(funds / 2000) * 5);
     } else if (atkPwr.coId === 'seven') {
       if (atkPwr.level === 'cop') {
         if (atkPwr.sevenRoll === 1) atkPct += 20;
@@ -776,7 +791,7 @@ export function computeStrikeModifiers(
         atkPct += 20;
       }
     } else if (atkPwr.coId === 'zero' && atkPwr.level === 'scop') {
-      atkPct += 40;
+      atkPct += 25;
     }
   }
 
@@ -790,23 +805,35 @@ export function computeStrikeModifiers(
       }
     }
     if (hasFriendlyNoahAuraAt(state, defender.owner, defPos)) {
-      defPct += 15;
+      defPct += 10;
     }
     if (hasEnemyCinderAuraAt(state, defender.owner, defPos)) {
-      defPct -= 15;
+      defPct -= 10;
     }
     const defD2d = getActiveD2dCo(state, defender.owner);
     const defTerrain = state.tiles[defPos.y]?.[defPos.x]?.terrain ?? 'plain';
     if (defD2d === 'dolly') {
       if (defTerrain === 'mountain' || defTerrain === 'mud') {
         defPct += 15;
-      } else if (defTerrain === 'plain') {
-        defPct -= 10;
+      } else {
+        defPct += 12;
       }
     } else if (defD2d === 'robin') {
       if (defTerrain === 'forest') {
         defPct += 20;
+      } else {
+        defPct += 5;
       }
+    } else if (defD2d === 'seven') {
+      defPct += 12;
+    } else if (defD2d === 'hilda') {
+      defPct += 8;
+    } else if (defD2d === 'cog') {
+      defPct += 15;
+    } else if (defD2d === 'ariel') {
+      defPct -= 5;
+    } else if (defD2d === 'zero') {
+      defPct -= 12;
     }
 
     const defPwr = getActivePowerState(state, defender.owner);
@@ -854,6 +881,11 @@ export function computeStrikeModifiers(
   }
 
   const sevenCritBonusPct = attacker.isCoVehicle === 'seven' ? 25 : 0;
+
+  if (state.rules?.fixedZeroLuck) {
+    luckMin = 0;
+    luckMax = 0;
+  }
 
   return {
     baseDamage,
@@ -1210,7 +1242,7 @@ export function resolvePowerImmediateEffects(
       sevenRoll = rng.nextInt(1, 6);
       if (sevenRoll === 1) {
         units = units.map((u) =>
-          !u.loadedInId && u.owner === playerIndex ? { ...u, hp: Math.max(1, u.hp - 10) } : u
+          !u.loadedInId && u.owner === playerIndex ? { ...u, hp: Math.max(1, u.hp - 5) } : u
         );
       } else if (sevenRoll === 4 || sevenRoll === 5) {
         players = players.map((p, idx) =>

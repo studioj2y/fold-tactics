@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { MatchHudSettingsDrawer } from './MatchHudSettingsDrawer';
 import { ProjectedBoardBadges } from './ProjectedBoardBadges';
+import { CustomRulesPanel } from './CustomRulesPanel';
+import { PuzzlePickerPanel } from './PuzzlePickerPanel';
+import { ReplayPlaybackBar, ReplayTheaterPanel } from './ReplayTheaterPanel';
+import type { PuzzleProgressMap } from './puzzleProgress';
+import type { SavedReplayRecord } from './replayStorage';
 import {
   canSwapCoNow,
   canTileBuildNow,
+  evaluateBonusStamp,
   evaluateMatchScore,
   findOwnedHqPos,
   getActiveD2dCo,
@@ -26,9 +32,11 @@ import type {
   CampaignHintSpec,
   CoId,
   Coord,
+  DifficultyId,
   FactionId,
   GameState,
   MapSpec,
+  MatchRulesConfig,
   UnitTypeId,
   WeatherType
 } from '../core/types';
@@ -110,6 +118,8 @@ export interface MatchHudProps {
   readonly autoEndingSoon: boolean;
   readonly autoFocusEnabled: boolean;
   readonly opponentMode: OpponentMode;
+  readonly difficulty?: DifficultyId;
+  readonly onSetDifficulty?: (difficulty: DifficultyId) => void;
   readonly isAiTurn: boolean;
   readonly aiSpeed: 1 | 2.5;
   readonly audioMuted: boolean;
@@ -178,8 +188,32 @@ export interface MatchHudProps {
   readonly coPickSlot: 'primary' | 'secondary';
   readonly onSetCoPickSlot: (slot: 'primary' | 'secondary') => void;
   readonly onSelectLauncherCo: (coId: CoId) => void;
-  readonly launcherTab: 'skirmish' | 'campaign';
-  readonly onSetLauncherTab: (tab: 'skirmish' | 'campaign') => void;
+  readonly launcherTab: 'skirmish' | 'campaign' | 'puzzles' | 'replays';
+  readonly onSetLauncherTab: (tab: 'skirmish' | 'campaign' | 'puzzles' | 'replays') => void;
+  readonly skirmishRules?: MatchRulesConfig;
+  readonly onChangeSkirmishRules?: (next: MatchRulesConfig) => void;
+  readonly puzzleProgress?: PuzzleProgressMap;
+  readonly savedReplays?: readonly SavedReplayRecord[];
+  readonly onPlayReplay?: (record: SavedReplayRecord) => void;
+  readonly onDeleteReplay?: (replayId: string) => void;
+  readonly onExportPolaroid?: (record?: SavedReplayRecord) => void;
+  readonly activeReplay?: {
+    readonly record: SavedReplayRecord;
+    readonly stepIndex: number;
+    readonly totalSteps: number;
+    readonly currentDay: number;
+    readonly availableDays: readonly number[];
+    readonly playing: boolean;
+    readonly speed: 0.5 | 1 | 2 | 4;
+    readonly godView: boolean;
+    readonly onTogglePlay: () => void;
+    readonly onStepDelta: (delta: number) => void;
+    readonly onJumpDay: (day: number) => void;
+    readonly onCycleSpeed: () => void;
+    readonly onToggleGodView: () => void;
+    readonly onExportPolaroid: () => void;
+    readonly onExitReplay: () => void;
+  } | null;
   readonly campaignViewMode: 'map' | 'list';
   readonly onSetCampaignViewMode: (mode: 'map' | 'list') => void;
   readonly onReplayStory: (mapId: string, hasClearedOutro: boolean) => void;
@@ -500,7 +534,7 @@ export function MatchHud(props: MatchHudProps) {
   const shouldShowStickyCard =
     !isCardOverlayBlocked &&
     !effectiveHintDismissed &&
-    (Boolean(props.activeHint) || isCampaignMatch);
+    (Boolean(props.activeHint) || isCampaignMatch || Boolean(state.puzzle));
   const shouldShowBriefingPill =
     isCampaignMatch &&
     !isCardOverlayBlocked &&
@@ -993,7 +1027,35 @@ export function MatchHud(props: MatchHudProps) {
                       <p class="tutorial-sticky-body">{hint.body}</p>
                     ) : state.campaign?.objectiveSummary ? (
                       <p class="tutorial-sticky-body">{state.campaign.objectiveSummary}</p>
+                    ) : state.puzzle ? (
+                      <div class="puzzle-hud-objective" data-testid="puzzle-hud-objective">
+                        <p class="tutorial-sticky-body">
+                          <strong>
+                            {state.puzzle.code} · {state.puzzle.mechanicTag}（限 {state.puzzle.turnLimit} 回合）
+                          </strong>
+                          ：{state.puzzle.objectiveSummary}
+                        </p>
+                        <details class="puzzle-hint-details">
+                          <summary>展开参谋战术提示</summary>
+                          <p>{state.puzzle.hintText}</p>
+                        </details>
+                      </div>
                     ) : null}
+                    {(() => {
+                      const bs = evaluateBonusStamp(state, 0);
+                      if (!bs) return null;
+                      return (
+                        <div
+                          class={`bonus-stamp-inline ${bs.achieved ? 'is-earned' : ''}`}
+                          data-testid="hud-bonus-stamp"
+                        >
+                          <StampIcon kind="star" className="inline-stamp" />
+                          <span>
+                            荣誉章「{bs.spec.title}」：{bs.spec.desc}（{bs.statusText}）
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
                 {isCampaignMatch && checklistItems.length > 0 && (
@@ -1685,6 +1747,44 @@ export function MatchHud(props: MatchHudProps) {
               >
                 {locale === 'en-US' ? t('launcher.tabCampaign', undefined, locale) : '战役关卡'}
               </button>
+              <button
+                type="button"
+                class={`touch-btn ${props.launcherTab === 'puzzles' ? 'is-active' : ''}`}
+                data-testid="launcher-tab-puzzles"
+                onClick={() => props.onSetLauncherTab('puzzles')}
+              >
+                {locale === 'en-US' ? 'Puzzles (20)' : '残局谜题'}
+              </button>
+              <button
+                type="button"
+                class={`touch-btn ${props.launcherTab === 'replays' ? 'is-active' : ''}`}
+                data-testid="launcher-tab-replays"
+                onClick={() => props.onSetLauncherTab('replays')}
+              >
+                {locale === 'en-US' ? 'Replays' : '录像回放'}
+              </button>
+              {props.onSetDifficulty && (
+                <div class="launcher-difficulty-group" data-testid="launcher-difficulty-group">
+                  {(
+                    [
+                      { id: 'story', zh: '休闲', en: 'Story', tip: '我方收入 +25%，S 级天数 +2' },
+                      { id: 'standard', zh: '标准', en: 'Standard', tip: '官方平衡标准规则' },
+                      { id: 'commander', zh: '指挥官', en: 'Commander', tip: 'AI 满血协同搜索 + 收入 +15%，S 级天数 -1' }
+                    ] as const
+                  ).map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      title={d.tip}
+                      class={`touch-btn difficulty-pill is-${d.id} ${(props.difficulty ?? 'standard') === d.id ? 'is-active' : ''}`}
+                      data-testid={`difficulty-${d.id}`}
+                      onClick={() => props.onSetDifficulty?.(d.id)}
+                    >
+                      {locale === 'en-US' ? d.en : d.zh}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {props.launcherTab === 'skirmish' ? (
               <div class="launcher-skirmish-spread">
@@ -1840,6 +1940,12 @@ export function MatchHud(props: MatchHudProps) {
                         : `战争迷雾：${props.fogEnabled ? '开' : '关'}`}
                     </button>
                   </div>
+                  {props.onChangeSkirmishRules && (
+                    <CustomRulesPanel
+                      rules={props.skirmishRules ?? {}}
+                      onChange={props.onChangeSkirmishRules}
+                    />
+                  )}
                   <div class="launcher-list">
                     {SKIRMISH_MAPS.map((m) => (
                       <button
@@ -1865,6 +1971,18 @@ export function MatchHud(props: MatchHudProps) {
                   </div>
                 </div>
               </div>
+            ) : props.launcherTab === 'puzzles' ? (
+              <PuzzlePickerPanel
+                progress={props.puzzleProgress ?? {}}
+                onStartPuzzle={props.onStartMatch}
+              />
+            ) : props.launcherTab === 'replays' ? (
+              <ReplayTheaterPanel
+                replays={props.savedReplays ?? []}
+                onPlayReplay={(rec) => props.onPlayReplay?.(rec)}
+                onDeleteReplay={(id) => props.onDeleteReplay?.(id)}
+                onExportPolaroid={(rec) => props.onExportPolaroid?.(rec)}
+              />
             ) : props.campaignViewMode === 'map' ? (
               <WorldMapView
                 campaignProgress={props.campaignProgress}
@@ -1919,6 +2037,9 @@ export function MatchHud(props: MatchHudProps) {
                               <strong>{m.name}</strong>
                               <small class="launcher-tag">
                                 {m.campaign?.objectiveSummary} · {m.campaign?.parDays}D
+                                {m.campaign?.bonusStamp
+                                  ? ` · ★${m.campaign.bonusStamp.title}`
+                                  : ''}
                               </small>
                             </span>
                           </span>
@@ -1929,7 +2050,7 @@ export function MatchHud(props: MatchHudProps) {
                             {!unlocked
                               ? '未解锁'
                               : rec
-                                ? `${rec.bestRank} 级 · ${rec.bestScore}`
+                                ? `${rec.bestRank} 级 · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
                                 : '待出击'}
                           </span>
                         </button>
@@ -1974,8 +2095,13 @@ export function MatchHud(props: MatchHudProps) {
         <PowerCutInBanner banner={props.cutInBanner} onDismiss={props.onDismissCutIn} />
       )}
 
+      {/* 战地录像回放控制条 */}
+      {props.activeReplay && !props.launcherOpen && (
+        <ReplayPlaybackBar {...props.activeReplay} />
+      )}
+
       {/* 锯齿边缘战情结案收据 */}
-      {state.winner !== null && !props.launcherOpen && !props.storyModalOpen && (() => {
+      {state.winner !== null && !props.launcherOpen && !props.storyModalOpen && !props.activeReplay && (() => {
         const score = evaluateMatchScore(state, 0);
         const p0Stats = state.stats[0] ?? {
           attacksMade: 0,
@@ -2048,6 +2174,23 @@ export function MatchHud(props: MatchHudProps) {
                   <span>技术 · 交战 {p0Stats.attacksMade} 次</span>
                   <strong>{score.techniqueScore} / 100</strong>
                 </div>
+                {score.bonusStamp && (
+                  <div
+                    class={`receipt-bonus-stamp ${score.bonusStamp.achieved ? 'is-achieved' : 'is-missed'}`}
+                    data-testid="victory-bonus-stamp"
+                  >
+                    <span class="receipt-bonus-badge">
+                      <StampIcon kind="star" className="inline-stamp" />
+                      {score.bonusStamp.achieved ? '荣誉章达成' : '荣誉章未达成'}
+                    </span>
+                    <div class="receipt-bonus-copy">
+                      <strong>{score.bonusStamp.spec.title}</strong>
+                      <small>
+                        {score.bonusStamp.spec.desc}（{score.bonusStamp.statusText}）
+                      </small>
+                    </div>
+                  </div>
+                )}
               </div>
               <div class="launcher-footer">
                 {nextMapId && (
@@ -2077,6 +2220,16 @@ export function MatchHud(props: MatchHudProps) {
                       终幕手记 · 干杯
                     </button>
                   )}
+                {props.onExportPolaroid && (
+                  <button
+                    type="button"
+                    class="touch-btn"
+                    data-testid="victory-polaroid-btn"
+                    onClick={() => props.onExportPolaroid?.()}
+                  >
+                    拍立得纪念卡
+                  </button>
+                )}
                 <button
                   type="button"
                   class={`touch-btn ${nextMapId ? '' : 'is-active'}`}

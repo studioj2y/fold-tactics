@@ -1,0 +1,45 @@
+{
+  "id": "paper_citadel",
+  "name": "折纸双堡",
+  "mode": "skirmish",
+  "size": [
+    16,
+    12
+  ],
+  "tagEnabled": true,
+  "rows": [
+    "^ . T @ . . . ~ . . . @ . A . ^",
+    ". H F = = = . ~ . . . = = = . .",
+    ". C F = . T = # = . . = . @ T .",
+    ". . . = . . . ~ . % % = . . . .",
+    ". T ^ = . @ . ~ . . . = & . T .",
+    "R . . = . . T ~ ~ . T = . . . .",
+    ". . . . = T . ~ ~ T . . = . . R",
+    ". T . & = . . . ~ . @ . = ^ T .",
+    ". . . . = % % . ~ . . . = . . .",
+    ". T @ . = . . = # = T . = f c .",
+    ". . = = = . . . ~ . = = = f h .",
+    "^ . A . @ . . . ~ . . . @ T . ^"
+  ],
+  "players": [
+    {
+      "faction": "crimson",
+      "cos": [
+        "blaze",
+        "dolly"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "amber",
+      "cos": [
+        "claudia",
+        "seven"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

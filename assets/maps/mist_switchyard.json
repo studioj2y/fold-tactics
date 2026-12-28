@@ -1,0 +1,79 @@
+{
+  "id": "mist_switchyard",
+  "name": "雾锁编组站",
+  "mode": "skirmish",
+  "size": [
+    12,
+    8
+  ],
+  "fogEnabled": true,
+  "tagEnabled": true,
+  "rows": [
+    "T . @ . . T . @ . . T .",
+    "H F = T % . . = = . @ .",
+    "C . = . ^ % T . = . T .",
+    ". T = % . @ . T = & . R",
+    "R . & = T . @ . % = T .",
+    ". T . = . T % ^ . = . c",
+    ". @ . = = . . % T = f h",
+    ". T . . @ . T . . @ . T"
+  ],
+  "players": [
+    {
+      "faction": "verdant",
+      "cos": [
+        "robin",
+        "blaze"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "azure",
+      "cos": [
+        "noah",
+        "hilda"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": [
+    {
+      "type": "SCT",
+      "owner": 0,
+      "pos": [
+        3,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SCT",
+      "owner": 1,
+      "pos": [
+        8,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        1,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        10,
+        5
+      ],
+      "hp": 100
+    }
+  ]
+}

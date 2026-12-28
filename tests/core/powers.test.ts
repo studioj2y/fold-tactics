@@ -496,24 +496,24 @@ describe('M2-B Commander Powers, Tag Turn & Weather Rules', () => {
     };
 
     // Baseline vs Zero D2D: Ariel's passive D2D & vehicle aura luck is clamped to [0, 0]
-    // LT vs WLK (isCoVehicle -> 110 def), LT plain 1★ (200 - 110 - 10 = 80%): base=20, luck=0 -> 16
+    // LT vs WLK (isCoVehicle -> 110 def, Zero D2D -12 def -> 98 def), LT plain 1★ (200 - 98 - 10 = 92%): base=20, luck=0 -> 18
     const fcBaseVsZero = previewCombatForecast(state, 'u_2', { x: 3, y: 0 }, { x: 4, y: 0 })!;
-    expect(fcBaseVsZero.minDmg).toBe(Math.floor(20 * 1.0 * 0.8));
-    expect(fcBaseVsZero.maxDmg).toBe(Math.floor(20 * 1.0 * 0.8));
+    expect(fcBaseVsZero.minDmg).toBe(Math.floor(20 * 1.0 * 0.92));
+    expect(fcBaseVsZero.maxDmg).toBe(Math.floor(20 * 1.0 * 0.92));
 
     // Ariel COP (3★): +2,000G immediate funds (1000 initial + 1000 Turn1 HQ income + 2000 COP = 4000) + luck [10, 29] pierces Zero D2D + global +10% atk!
     state = chargeEnergy(state, 0, { ariel: 6 });
     const afterCop = applyCommand(state, { type: 'ActivatePower', kind: 'cop' }).state;
     expect(afterCop.players[0]!.funds).toBe(4000);
     const fcCopVsZero = previewCombatForecast(afterCop, 'u_2', { x: 3, y: 0 }, { x: 4, y: 0 })!;
-    expect(fcCopVsZero.minDmg).toBe(Math.floor((20 * 1.1 + 10) * 0.8));
-    expect(fcCopVsZero.maxDmg).toBe(Math.floor((20 * 1.1 + 29) * 0.8));
+    expect(fcCopVsZero.minDmg).toBe(Math.floor((20 * 1.1 + 10) * 0.92));
+    expect(fcCopVsZero.maxDmg).toBe(Math.floor((20 * 1.1 + 29) * 0.92));
 
     // Ariel SCOP (6★): +1 move + luck [20, 49] pierces Zero D2D
     const afterScop = applyCommand(state, { type: 'ActivatePower', kind: 'scop' }).state;
     expect(getEffectiveUnitMove(afterScop, afterScop.units[1]!)).toBe(7); // LT 6 + 1
     const fcScopVsZero = previewCombatForecast(afterScop, 'u_2', { x: 3, y: 0 }, { x: 4, y: 0 })!;
-    expect(fcScopVsZero.minDmg).toBe(Math.floor((20 * 1.1 + 20) * 0.8));
-    expect(fcScopVsZero.maxDmg).toBe(Math.floor((20 * 1.1 + 49) * 0.8));
+    expect(fcScopVsZero.minDmg).toBe(Math.floor((20 * 1.1 + 20) * 0.92));
+    expect(fcScopVsZero.maxDmg).toBe(Math.floor((20 * 1.1 + 49) * 0.92));
   });
 });

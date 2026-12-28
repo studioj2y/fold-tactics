@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { CoId, FactionId } from '../core/types';
+import type { BonusStampSpec, CoId, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
 import { getInterludeAfterMap, getInterludeBeforeMap, type InterludeSpec } from '../data/interludes';
 import { localizeCoInfo, localizeMapName, localizeRegionName, t, useLocale } from '../i18n';
@@ -37,6 +37,7 @@ export interface WorldMapNodeViewModel {
   readonly bestRecord: MissionBestRecord | null;
   readonly objectiveSummary: string;
   readonly parDays: number;
+  readonly bonusStamp: BonusStampSpec | null;
   readonly hasIntro: boolean;
   readonly hasOutro: boolean;
 }
@@ -77,6 +78,7 @@ export function buildWorldMapNodeViewModels(
       bestRecord,
       objectiveSummary: spec.campaign?.objectiveSummary ?? '',
       parDays: spec.campaign?.parDays ?? 6,
+      bonusStamp: spec.campaign?.bonusStamp ?? null,
       hasIntro: (spec.campaign?.introScript?.length ?? 0) > 0,
       hasOutro: (spec.campaign?.outroScript?.length ?? 0) > 0
     };
@@ -256,8 +258,7 @@ export function WorldMapView(props: WorldMapViewProps) {
               src={url}
               alt={coLoc.name}
               class="world-drawer-co-img"
-              loading="lazy"
-              decoding="async"
+              decoding="sync"
               onError={() => markBrokenImg(url)}
             />
           </span>
@@ -279,8 +280,8 @@ export function WorldMapView(props: WorldMapViewProps) {
           </strong>
           <span class="world-map-progress-pill">
             {locale === 'en-US'
-              ? `Cleared ${clearedCount} / ${nodeModels.length}`
-              : `已克复 ${clearedCount} / ${nodeModels.length}`}
+              ? `Cleared ${clearedCount} / ${nodeModels.length} · ★ ${nodeModels.filter((vm) => vm.bestRecord?.bonusStampEarned).length}`
+              : `已克复 ${clearedCount} / ${nodeModels.length} · 荣誉章 ${nodeModels.filter((vm) => vm.bestRecord?.bonusStampEarned).length}/${nodeModels.length}`}
           </span>
         </div>
         <button
@@ -510,12 +511,23 @@ export function WorldMapView(props: WorldMapViewProps) {
                     {!vm.unlocked ? (
                       <StampIcon kind="lock" className="world-node-lock" />
                     ) : vm.bestRecord ? (
-                      <span
-                        class={`world-node-rank rank-${vm.bestRecord.bestRank.toLowerCase()}`}
-                        data-testid={`world-node-rank-${vm.node.mapId}`}
-                      >
-                        {vm.bestRecord.bestRank}
-                      </span>
+                      <>
+                        <span
+                          class={`world-node-rank rank-${vm.bestRecord.bestRank.toLowerCase()}`}
+                          data-testid={`world-node-rank-${vm.node.mapId}`}
+                        >
+                          {vm.bestRecord.bestRank}
+                        </span>
+                        {vm.bestRecord.bonusStampEarned && (
+                          <span
+                            class="world-node-bonus-star"
+                            data-testid={`world-node-bonus-${vm.node.mapId}`}
+                            title="已获战地荣誉挑战章"
+                          >
+                            ★
+                          </span>
+                        )}
+                      </>
                     ) : (
                       <span class="world-node-dot" aria-hidden="true" />
                     )}
@@ -580,6 +592,19 @@ export function WorldMapView(props: WorldMapViewProps) {
                 目标：{selectedVm.objectiveSummary} · {selectedVm.parDays}D
               </span>
             </div>
+
+            {selectedVm.bonusStamp && (
+              <div
+                class={`world-drawer-bonus-stamp ${selectedVm.bestRecord?.bonusStampEarned ? 'is-earned' : ''}`}
+                data-testid="world-drawer-bonus-stamp"
+              >
+                <StampIcon kind="star" className="inline-stamp" />
+                <span>
+                  {selectedVm.bestRecord?.bonusStampEarned ? '已获荣誉章' : '荣誉挑战章'}「
+                  {selectedVm.bonusStamp.title}」：{selectedVm.bonusStamp.desc}
+                </span>
+              </div>
+            )}
 
             <p class="world-drawer-blurb">{selectedVm.node.regionBlurb}</p>
 

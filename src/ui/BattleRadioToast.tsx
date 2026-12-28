@@ -16,7 +16,8 @@ export function pickBattleRadioQuip(
   quips: readonly BattleRadioQuip[] | undefined,
   trigger: BattleRadioQuip['trigger'],
   speakerCo?: CoId,
-  targetPartId?: BossPartId
+  targetPartId?: BossPartId,
+  day?: number
 ): BattleRadioQuip | null {
   if (!quips || quips.length === 0) {
     return null;
@@ -25,6 +26,17 @@ export function pickBattleRadioQuip(
   const byTrigger = quips.filter((q) => q.trigger === trigger);
   if (byTrigger.length === 0) {
     return null;
+  }
+
+  if (trigger === 'turn_start') {
+    if (day !== undefined) {
+      return byTrigger.find((q) => q.day === day) ?? null;
+    }
+    return byTrigger[0] ?? null;
+  }
+
+  if (trigger === 'seam_breached') {
+    return byTrigger[0] ?? null;
   }
 
   if (trigger === 'co_deploy') {

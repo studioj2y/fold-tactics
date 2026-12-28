@@ -159,6 +159,9 @@ export interface MapUnitSpec {
   readonly owner: number;
   readonly pos: readonly [number, number];
   readonly hp?: number;
+  readonly ammo?: number;
+  readonly fuel?: number;
+  readonly isCoVehicle?: CoId;
 }
 
 export type CampaignHintTrigger = 'match_start' | 'unit_selected' | 'day_2' | 'day_3';
@@ -183,11 +186,65 @@ export interface StoryDialogueLine {
 
 export interface BattleRadioQuip {
   readonly id: string;
-  readonly trigger: 'co_deploy' | 'boss_part_down' | 'tag_relay';
+  readonly trigger: 'co_deploy' | 'boss_part_down' | 'tag_relay' | 'turn_start' | 'seam_breached';
   readonly speakerCo: CoId;
   readonly targetPartId?: BossPartId;
+  readonly day?: number;
   readonly text: string;
   readonly expression?: StoryDialogueExpression;
+}
+
+export type DifficultyId = 'story' | 'standard' | 'commander';
+
+export type BonusStampKind =
+  | 'max_units_lost'
+  | 'max_days'
+  | 'min_kills'
+  | 'no_co_lost'
+  | 'capture_hq'
+  | 'hold_buildings_kind'
+  | 'seam_breached'
+  | 'boss_parts_all_down'
+  | 'tag_activated';
+
+export interface BonusStampSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly desc: string;
+  readonly kind: BonusStampKind;
+  readonly value?: number;
+  readonly terrain?: TerrainId;
+}
+
+export interface MatchRulesConfig {
+  readonly difficulty?: DifficultyId;
+  readonly startingFunds?: number;
+  readonly incomeMultiplier?: number;
+  readonly maxDays?: number | null;
+  readonly fogOverride?: boolean | null;
+  readonly weatherOverride?: WeatherType | null;
+  readonly tagOverride?: boolean | null;
+  readonly coPowersDisabled?: boolean;
+  readonly fixedZeroLuck?: boolean;
+  readonly bannedUnits?: readonly UnitTypeId[];
+  readonly playerCosOverride?: Readonly<Record<number, readonly [CoId, CoId | null]>>;
+}
+
+export interface NormalizedMatchRules {
+  readonly incomeMultiplier: number;
+  readonly maxDays: number | null;
+  readonly coPowersDisabled: boolean;
+  readonly fixedZeroLuck: boolean;
+  readonly bannedUnits: readonly UnitTypeId[];
+}
+
+export interface PuzzleMetaSpec {
+  readonly code: string;
+  readonly tier: 'basic' | 'advanced' | 'master';
+  readonly turnLimit: number;
+  readonly mechanicTag: string;
+  readonly objectiveSummary: string;
+  readonly hintText: string;
 }
 
 export interface CampaignMetaSpec {
@@ -200,6 +257,7 @@ export interface CampaignMetaSpec {
   readonly nextMapId?: string;
   readonly actLabel?: string;
   readonly regionId?: string;
+  readonly bonusStamp?: BonusStampSpec;
   readonly hints?: readonly CampaignHintSpec[];
   readonly introScript?: readonly StoryDialogueLine[];
   readonly outroScript?: readonly StoryDialogueLine[];
@@ -241,7 +299,7 @@ export interface RailBossState {
 export interface MapSpec {
   readonly id: string;
   readonly name: string;
-  readonly mode?: 'skirmish' | 'campaign';
+  readonly mode?: 'skirmish' | 'campaign' | 'puzzle';
   readonly size: readonly [number, number];
   readonly rows: readonly string[];
   readonly players: readonly MapPlayerSpec[];
@@ -251,6 +309,7 @@ export interface MapSpec {
   readonly tagEnabled?: boolean;
   readonly boss?: RailBossSpec;
   readonly campaign?: CampaignMetaSpec;
+  readonly puzzle?: PuzzleMetaSpec;
 }
 
 export interface UnitState {
@@ -315,12 +374,18 @@ export interface PlayerMatchStats {
   readonly enemyValueDestroyed: number;
   readonly unitsLost: number;
   readonly ownValueLost: number;
+  readonly coVehiclesLost?: number;
+  readonly seamsBreached?: number;
+  readonly tagPowersActivated?: number;
 }
 
 export interface GameState {
   readonly mapId: string;
-  readonly mode: 'skirmish' | 'campaign';
+  readonly mode: 'skirmish' | 'campaign' | 'puzzle';
   readonly campaign: CampaignMetaSpec | null;
+  readonly puzzle?: PuzzleMetaSpec | null;
+  readonly difficulty?: DifficultyId;
+  readonly rules?: NormalizedMatchRules;
   readonly day: number;
   readonly activePlayer: number;
   readonly width: number;

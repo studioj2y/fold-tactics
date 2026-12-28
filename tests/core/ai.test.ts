@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { pickNextAiCommand } from '../../src/ai';
-import { applyCommand, createInitialStateFromMap } from '../../src/core';
+import { AiWorkerClient, pickNextAiCommand } from '../../src/ai';
+import { applyCommand, createInitialStateFromMap, evaluateBonusStamp, evaluateMatchScore } from '../../src/core';
 import type { MapSpec } from '../../src/core/types';
-import { getBuiltinMap } from '../../src/data/maps';
+import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 
 function runFullAiTurn(startState: ReturnType<typeof createInitialStateFromMap>) {
   let state = startState;
@@ -125,4 +125,83 @@ describe('dionysus_v1 deterministic tactical AI', () => {
     }
     expect(nonHomeOwned).toBeGreaterThanOrEqual(5);
   }, 15_000);
+
+  it('dionysus_v2 supports 3 difficulties deterministically, counters enemy air with FLK, and respects bannedUnits', async () => {
+    const counterSpec: MapSpec = {
+      id: 'ai_v2_counter_test',
+      name: 'AI Counter Test',
+      mode: 'skirmish',
+      size: [8, 6],
+      rows: [
+        'H . . . . . . .',
+        'F . . . . . . .',
+        '. . . . . . . .',
+        '. . . . . . . .',
+        '. . . . . . . f',
+        '. . . . . . . h'
+      ],
+      players: [
+        { faction: 'crimson', cos: ['blaze'], funds: 0, ai: null },
+        { faction: 'azure', cos: ['noah'], funds: 9000, ai: 'dionysus_v2' }
+      ],
+      units: [
+        { type: 'GUN', owner: 0, pos: [2, 2], hp: 100 },
+        { type: 'INF', owner: 1, pos: [6, 4], hp: 100 },
+        { type: 'INF', owner: 1, pos: [5, 5], hp: 100 },
+        { type: 'LT', owner: 1, pos: [5, 4], hp: 100 }
+      ]
+    };
+
+    const sCmd = applyCommand(
+      createInitialStateFromMap(counterSpec, 42, { difficulty: 'commander' }),
+      { type: 'EndTurn' }
+    ).state;
+    // 先把 P1 单位全部设为已行动，测试工厂反制建造
+    const readyToBuild = {
+      ...sCmd,
+      units: sCmd.units.map((u) => (u.owner === 1 ? { ...u, acted: true } : u))
+    };
+    const buildCmd = pickNextAiCommand(readyToBuild, 1, { difficulty: 'commander' });
+    expect(buildCmd.type).toBe('Build');
+    if (buildCmd.type === 'Build') {
+      expect(buildCmd.unitType).toBe('FLK');
+    }
+
+    // 若禁用 FLK，AI 绝不可建造 FLK
+    const sBanned = applyCommand(
+      createInitialStateFromMap(counterSpec, 42, {
+        difficulty: 'commander',
+        bannedUnits: ['FLK']
+      }),
+      { type: 'EndTurn' }
+    ).state;
+    const readyToBuildBanned = {
+      ...sBanned,
+      units: sBanned.units.map((u) => (u.owner === 1 ? { ...u, acted: true } : u))
+    };
+    const buildCmdBanned = pickNextAiCommand(readyToBuildBanned, 1, { difficulty: 'commander' });
+    if (buildCmdBanned.type === 'Build') {
+      expect(buildCmdBanned.unitType).not.toBe('FLK');
+    }
+
+    // Web Worker 客户端在 Node 环境下平滑回退同步求解且结果完全一致
+    const client = new AiWorkerClient();
+    const asyncRes = await client.computeNextCommand(readyToBuild, 1, 'commander');
+    expect(asyncRes.command).toEqual(buildCmd);
+    expect(asyncRes.usedWorker).toBe(false);
+    client.dispose();
+  });
+
+  it('all 11 Vol.1 campaign maps declare valid bonus stamps and difficulty income/parDays scale properly', () => {
+    expect(CAMPAIGN_MAPS.length).toBe(11);
+    for (const m of CAMPAIGN_MAPS) {
+      expect(m.campaign?.bonusStamp).toBeDefined();
+      const sStory = createInitialStateFromMap(m, 1, { difficulty: 'story' });
+      const sStd = createInitialStateFromMap(m, 1, { difficulty: 'standard' });
+      const sCmd = createInitialStateFromMap(m, 1, { difficulty: 'commander' });
+      expect(evaluateBonusStamp(sStd, 0)?.spec.id).toBe(m.campaign?.bonusStamp?.id);
+      expect(evaluateMatchScore(sStory, 0).parDays).toBe(evaluateMatchScore(sStd, 0).parDays + 2);
+      expect(evaluateMatchScore(sCmd, 0).parDays).toBeLessThanOrEqual(evaluateMatchScore(sStd, 0).parDays);
+    }
+  });
 });

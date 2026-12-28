@@ -1,15 +1,28 @@
-import type { CoId, MatchScoreSummary, ScoreRank } from '../core';
+import type { CoId, DifficultyId, MatchScoreSummary, ScoreRank } from '../core';
 import { CO_DEFS } from '../data/cos';
 
 const CAMPAIGN_STORAGE_KEY = 'ironstack_campaign_v1';
+
+const RANK_ORDER: Readonly<Record<ScoreRank, number>> = {
+  C: 1,
+  B: 2,
+  A: 3,
+  S: 4
+};
 
 export interface MissionBestRecord {
   readonly bestScore: number;
   readonly bestRank: ScoreRank;
   readonly bestDays: number;
+  readonly bonusStampEarned?: boolean;
+  readonly bestRankByDifficulty?: Readonly<Partial<Record<DifficultyId, ScoreRank>>>;
 }
 
 export type CampaignProgressMap = Readonly<Record<string, MissionBestRecord>>;
+
+function isScoreRank(v: unknown): v is ScoreRank {
+  return v === 'S' || v === 'A' || v === 'B' || v === 'C';
+}
 
 /**
  * 从浏览器 localStorage 安全读取序章/战役关卡历史最高评级存档。
@@ -27,14 +40,25 @@ export function loadCampaignProgress(): CampaignProgressMap {
       if (
         typeof rec.bestScore === 'number' &&
         Number.isFinite(rec.bestScore) &&
-        (rec.bestRank === 'S' || rec.bestRank === 'A' || rec.bestRank === 'B' || rec.bestRank === 'C') &&
+        isScoreRank(rec.bestRank) &&
         typeof rec.bestDays === 'number' &&
         Number.isFinite(rec.bestDays)
       ) {
+        const diffMap: Partial<Record<DifficultyId, ScoreRank>> = {};
+        if (rec.bestRankByDifficulty && typeof rec.bestRankByDifficulty === 'object') {
+          for (const d of ['story', 'standard', 'commander'] as const) {
+            const rv = (rec.bestRankByDifficulty as Record<string, unknown>)[d];
+            if (isScoreRank(rv)) {
+              diffMap[d] = rv;
+            }
+          }
+        }
         out[key] = {
           bestScore: rec.bestScore,
           bestRank: rec.bestRank,
-          bestDays: rec.bestDays
+          bestDays: rec.bestDays,
+          ...(rec.bonusStampEarned ? { bonusStampEarned: true } : {}),
+          ...(Object.keys(diffMap).length > 0 ? { bestRankByDifficulty: diffMap } : {})
         };
       }
     }
@@ -45,7 +69,7 @@ export function loadCampaignProgress(): CampaignProgressMap {
 }
 
 /**
- * 写入指定战役关卡通关后的最佳成绩，并返回更新后的只读记录表。
+ * 写入指定战役关卡通关后的最佳成绩、荣誉挑战章与分难度火漆评级，并返回更新后的只读记录表。
  */
 export function recordMissionVictory(
   mapId: string,
@@ -53,7 +77,19 @@ export function recordMissionVictory(
 ): CampaignProgressMap {
   const prevMap = loadCampaignProgress();
   const prev = prevMap[mapId];
-  const nextRecord: MissionBestRecord =
+  const bonusEarned = Boolean(prev?.bonusStampEarned || summary.bonusStamp?.achieved);
+  const diff: DifficultyId = summary.difficulty ?? 'standard';
+  const prevDiffMap = prev?.bestRankByDifficulty ?? {};
+  const prevDiffRank = prevDiffMap[diff];
+  const nextDiffRank =
+    prevDiffRank && RANK_ORDER[prevDiffRank] >= RANK_ORDER[summary.rank]
+      ? prevDiffRank
+      : summary.rank;
+  const bestRankByDifficulty: Readonly<Partial<Record<DifficultyId, ScoreRank>>> = {
+    ...prevDiffMap,
+    [diff]: nextDiffRank
+  };
+  const baseRecord =
     prev && prev.bestScore > summary.totalScore
       ? prev
       : {
@@ -61,6 +97,13 @@ export function recordMissionVictory(
           bestRank: summary.rank,
           bestDays: summary.daysTaken
         };
+  const nextRecord: MissionBestRecord = {
+    bestScore: baseRecord.bestScore,
+    bestRank: baseRecord.bestRank,
+    bestDays: baseRecord.bestDays,
+    ...(bonusEarned ? { bonusStampEarned: true } : {}),
+    bestRankByDifficulty
+  };
   const nextMap: CampaignProgressMap = { ...prevMap, [mapId]: nextRecord };
   try {
     window.localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(nextMap));

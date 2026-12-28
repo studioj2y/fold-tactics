@@ -273,8 +273,8 @@ describe('core skirmish engine', () => {
     };
     repairState = createInitialStateFromMap(levRepairMap, 1);
     const repairedLev = repairState.units.find((u) => u.type === 'LEV')!;
-    expect(repairedLev.hp).toBe(90); // 2000 + 1000 income = 3000G => heals +1 visual HP for 2500G => 500G left!
-    expect(repairState.players[0]!.funds).toBe(500);
+    expect(repairedLev.hp).toBe(90); // 2000 + 1000 income = 3000G => heals +1 visual HP for 2200G (LEV 22k) => 800G left!
+    expect(repairState.players[0]!.funds).toBe(800);
 
     // Also test AIR fuel crash on Day 2 P1 turn start (fuel: 4 -> Day 1 burns 2 -> Day 2 burns 2 -> crash -> rout win)
     repairState = {

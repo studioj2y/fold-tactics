@@ -400,19 +400,41 @@
   font-weight: 800;
 }
 
-.launcher-mode-bar,
-.launcher-tab-bar {
+.launcher-mode-bar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(8px * var(--ui-scale));
 }
 
-.launcher-mode-bar .touch-btn,
-.launcher-tab-bar .touch-btn {
+.launcher-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+}
+
+.launcher-mode-bar .touch-btn {
   width: 100%;
   min-width: 0;
   padding: 0 calc(8px * var(--ui-scale));
   font-size: calc(13.5px * var(--ui-scale));
+}
+
+.launcher-tab-bar > .touch-btn {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: fit-content;
+  white-space: nowrap;
+  padding: 0 calc(12px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-scale));
+  transition: transform 120ms ease;
+}
+
+.launcher-tab-bar > .touch-btn.is-active {
+  background: #d9bf97;
+  border-color: #2e231d;
+  color: #2e231d;
+  box-shadow: inset 0 -2px 0 rgba(184, 52, 42, 0.72), 0 2px 0 rgba(46, 35, 29, 0.25);
 }
 
 .launcher-header-title {
@@ -1198,3 +1220,413 @@
   }
 }
 
+
+/* R1.1 战地荣誉挑战章样式 */
+.bonus-stamp-inline {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1.5px dashed rgba(184, 52, 42, 0.45);
+  background: rgba(246, 238, 224, 0.85);
+  color: #5b4336;
+  font-size: 11px;
+  line-height: 1.35;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bonus-stamp-inline.is-earned {
+  border-color: #c2871f;
+  background: rgba(255, 244, 214, 0.92);
+  color: #6b4308;
+}
+
+.receipt-bonus-stamp {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(46, 35, 29, 0.35);
+  background: rgba(248, 241, 229, 0.88);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.receipt-bonus-stamp.is-achieved {
+  border-style: solid;
+  border-color: #c2871f;
+  background: rgba(255, 246, 220, 0.96);
+}
+
+.receipt-bonus-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(46, 35, 29, 0.12);
+  color: #4a372c;
+}
+
+.receipt-bonus-stamp.is-achieved .receipt-bonus-badge {
+  background: #c2871f;
+  color: #fff8ea;
+}
+
+.receipt-bonus-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: #2e231d;
+}
+
+.receipt-bonus-copy small {
+  font-size: 11px;
+  color: #6c5749;
+}
+
+.world-drawer-bonus-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1.5px dashed rgba(194, 135, 31, 0.65);
+  background: rgba(255, 247, 228, 0.85);
+  color: #6c4610;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.world-drawer-bonus-stamp.is-earned {
+  border-style: solid;
+  border-color: #b8342a;
+  background: rgba(255, 241, 212, 0.96);
+  color: #7c241c;
+}
+
+/* R1.2 三档难度火漆选择器 */
+.launcher-difficulty-group {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: rgba(46, 35, 29, 0.08);
+  border: 1px solid rgba(46, 35, 29, 0.22);
+}
+
+.difficulty-pill {
+  flex: 0 0 auto;
+  width: auto !important;
+  min-width: max-content !important;
+  white-space: nowrap;
+  padding: 4px 12px !important;
+  font-size: 12px !important;
+  min-height: 28px !important;
+}
+
+.difficulty-pill.is-commander.is-active {
+  background: #b8342a;
+  color: #fff6e8;
+  border-color: #6b1d17;
+}
+
+.difficulty-pill.is-story.is-active {
+  background: #3d7d52;
+  color: #fff6e8;
+  border-color: #265335;
+}
+
+/* R1.4 自定义规则、残局谜题与录像回放机样式 */
+.custom-rules-box {
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(46, 35, 29, 0.28);
+  background: rgba(248, 241, 229, 0.85);
+}
+
+.custom-rules-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.custom-rules-toggle {
+  flex: 1;
+  justify-content: space-between;
+  font-size: 12px !important;
+  min-height: 28px !important;
+}
+
+.custom-rules-reset {
+  font-size: 11px !important;
+  min-height: 28px !important;
+}
+
+.custom-rules-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-rules-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11px;
+  color: #4a372c;
+}
+
+.custom-rules-row label {
+  flex: 0 0 64px;
+  font-weight: 700;
+  padding-top: 4px;
+}
+
+.custom-rules-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+.rule-chip {
+  padding: 2px 7px !important;
+  font-size: 11px !important;
+  min-height: 24px !important;
+}
+
+.rule-chip.is-banned {
+  background: rgba(184, 52, 42, 0.16);
+  border-color: #b8342a;
+  color: #7c241c;
+  text-decoration: line-through;
+}
+
+.puzzle-picker-shell,
+.replay-theater-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(58vh, 460px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.puzzle-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(46, 35, 29, 0.06);
+}
+
+.puzzle-picker-header strong {
+  display: block;
+  font-size: 14px;
+  color: #2e231d;
+}
+
+.puzzle-picker-header small {
+  font-size: 11px;
+  color: #6b5649;
+}
+
+.puzzle-tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.puzzle-tier-title {
+  margin: 0;
+  font-size: 12px;
+  color: #5b4336;
+  letter-spacing: 0.03em;
+}
+
+.puzzle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.puzzle-card-btn {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start !important;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 9px 11px !important;
+  height: auto !important;
+  min-height: 80px;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.puzzle-card-btn strong {
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.puzzle-card-btn small {
+  font-size: 11px;
+  color: #5b4336;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.puzzle-card-btn.is-solved {
+  border-color: #3d7d52;
+  background: rgba(235, 249, 238, 0.92);
+}
+
+.puzzle-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.puzzle-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(46, 35, 29, 0.09);
+  color: #4a372c;
+  font-size: 10.5px;
+}
+
+.puzzle-status {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: #6b5649;
+}
+
+.puzzle-status.is-done {
+  color: #266039;
+  font-weight: 800;
+}
+
+.puzzle-hint-details {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #5b4336;
+}
+
+.puzzle-hint-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #b8342a;
+}
+
+.replay-empty-state {
+  padding: 28px 16px;
+  text-align: center;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(46, 35, 29, 0.25);
+  color: #6b5649;
+  font-size: 13px;
+}
+
+.replay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.replay-row-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(46, 35, 29, 0.22);
+  background: rgba(252, 247, 238, 0.92);
+}
+
+.replay-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.replay-row-info small {
+  font-size: 11px;
+  color: #6b5649;
+}
+
+.replay-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-playback-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 48;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2px solid #2e231d;
+  background: rgba(247, 240, 226, 0.96);
+  box-shadow: 0 6px 20px rgba(46, 35, 29, 0.24);
+  pointer-events: auto;
+}
+
+.replay-bar-meta,
+.replay-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-step-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5b4336;
+}
+
+.replay-day-select {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1.5px solid #2e231d;
+  background: #fff9ef;
+  color: #2e231d;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.world-node-bonus-star {
+  margin-left: 2px;
+  color: #c2871f;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}

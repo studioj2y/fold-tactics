@@ -1,6 +1,17 @@
-import type { GameState, PlayerMatchStats } from './types';
+import type {
+  BonusStampSpec,
+  DifficultyId,
+  GameState,
+  PlayerMatchStats
+} from './types';
 
 export type ScoreRank = 'S' | 'A' | 'B' | 'C';
+
+export interface BonusStampEvaluation {
+  readonly spec: BonusStampSpec;
+  readonly achieved: boolean;
+  readonly statusText: string;
+}
 
 export interface MatchScoreSummary {
   readonly speedScore: number;
@@ -10,6 +21,8 @@ export interface MatchScoreSummary {
   readonly rank: ScoreRank;
   readonly parDays: number;
   readonly daysTaken: number;
+  readonly difficulty: DifficultyId;
+  readonly bonusStamp?: BonusStampEvaluation;
 }
 
 const ZERO_STATS: PlayerMatchStats = {
@@ -18,14 +31,116 @@ const ZERO_STATS: PlayerMatchStats = {
   kills: 0,
   enemyValueDestroyed: 0,
   unitsLost: 0,
-  ownValueLost: 0
+  ownValueLost: 0,
+  coVehiclesLost: 0,
+  seamsBreached: 0,
+  tagPowersActivated: 0
 };
 
+export function getDifficultyAdjustedParDays(baseParDays: number, difficulty: DifficultyId = 'standard'): number {
+  if (difficulty === 'story') {
+    return baseParDays + 2;
+  }
+  if (difficulty === 'commander') {
+    return Math.max(3, baseParDays - 1);
+  }
+  return baseParDays;
+}
+
 /**
- * 依据 GDD §7.8 结算 300 分制战绩总分（速度 + 战力 + 技术）与 S/A/B/C 评级。
+ * 评估关卡「战地荣誉挑战章（Bonus Stamp）」是否达成（纯确定性，仅依据 GameState）。
+ */
+export function evaluateBonusStamp(
+  state: GameState,
+  playerIndex = 0
+): BonusStampEvaluation | null {
+  const spec = state.campaign?.bonusStamp;
+  if (!spec) {
+    return null;
+  }
+  const isWinner = state.winner === playerIndex;
+  const pStats = state.stats[playerIndex] ?? ZERO_STATS;
+  const targetVal = spec.value ?? 1;
+
+  let conditionMet = false;
+  let statusText = '';
+
+  switch (spec.kind) {
+    case 'max_units_lost': {
+      conditionMet = pStats.unitsLost <= targetVal;
+      statusText = `战损 ${pStats.unitsLost} / ≤${targetVal}`;
+      break;
+    }
+    case 'max_days': {
+      conditionMet = state.day <= targetVal;
+      statusText = `第 ${state.day} 天 / ≤${targetVal} 天`;
+      break;
+    }
+    case 'min_kills': {
+      conditionMet = pStats.kills >= targetVal;
+      statusText = `歼敌 ${pStats.kills} / ${targetVal}`;
+      break;
+    }
+    case 'no_co_lost': {
+      const coLost = pStats.coVehiclesLost ?? 0;
+      conditionMet = coLost === 0;
+      statusText = coLost === 0 ? 'CO 座驾零击沉' : `CO 座驾损失 ${coLost}`;
+      break;
+    }
+    case 'capture_hq': {
+      conditionMet = state.winReason === 'hq_captured';
+      statusText = state.winReason === 'hq_captured' ? '占领敌方 HQ 制胜' : '需占领 HQ 获胜';
+      break;
+    }
+    case 'hold_buildings_kind': {
+      let ownedCount = 0;
+      const terrain = spec.terrain ?? 'city';
+      for (const row of state.tiles) {
+        for (const t of row) {
+          if (t.owner === playerIndex && t.terrain === terrain) {
+            ownedCount += 1;
+          }
+        }
+      }
+      conditionMet = ownedCount >= targetVal;
+      statusText = `据点 ${ownedCount} / ${targetVal}`;
+      break;
+    }
+    case 'seam_breached': {
+      const breached = pStats.seamsBreached ?? 0;
+      conditionMet = breached >= targetVal;
+      statusText = `破墙 ${breached} / ${targetVal}`;
+      break;
+    }
+    case 'boss_parts_all_down': {
+      const parts = state.boss?.parts ?? [];
+      const destroyed = parts.filter((p) => p.hp <= 0).length;
+      conditionMet = parts.length > 0 && destroyed === parts.length;
+      statusText = `车厢击毁 ${destroyed} / ${parts.length || 3}`;
+      break;
+    }
+    case 'tag_activated': {
+      const count = pStats.tagPowersActivated ?? 0;
+      conditionMet = count >= targetVal;
+      statusText = `双重必杀 ${count} / ${targetVal}`;
+      break;
+    }
+  }
+
+  return {
+    spec,
+    achieved: isWinner && conditionMet,
+    statusText
+  };
+}
+
+/**
+ * 依据 GDD §7.8 结算 300 分制战绩总分（速度 + 战力 + 技术）、S/A/B/C 评级与荣誉挑战章。
  */
 export function evaluateMatchScore(state: GameState, playerIndex = 0): MatchScoreSummary {
-  const parDays = state.campaign?.parDays ?? (state.width >= 14 ? 12 : 9);
+  const difficulty: DifficultyId = state.difficulty ?? 'standard';
+  const rawParDays = state.campaign?.parDays ?? (state.width >= 14 ? 12 : 9);
+  const parDays = getDifficultyAdjustedParDays(rawParDays, difficulty);
   const daysTaken = state.day;
   const daysOver = Math.max(0, daysTaken - parDays);
   const isWinner = state.winner === playerIndex;
@@ -94,6 +209,8 @@ export function evaluateMatchScore(state: GameState, playerIndex = 0): MatchScor
             ? 'B'
             : 'C';
 
+  const bonusStamp = evaluateBonusStamp(state, playerIndex) ?? undefined;
+
   return {
     speedScore,
     powerScore,
@@ -101,6 +218,8 @@ export function evaluateMatchScore(state: GameState, playerIndex = 0): MatchScor
     totalScore,
     rank,
     parDays,
-    daysTaken
+    daysTaken,
+    difficulty,
+    ...(bonusStamp ? { bonusStamp } : {})
   };
 }

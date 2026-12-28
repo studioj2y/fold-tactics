@@ -1,0 +1,43 @@
+{
+  "id": "wind_plateau",
+  "name": "疾风高台",
+  "mode": "skirmish",
+  "size": [
+    14,
+    10
+  ],
+  "tagEnabled": true,
+  "rows": [
+    "^ . T @ . . . . . @ . A . ^",
+    ". H F = = . ^ . . . = = . .",
+    ". C . = . T . . ^ . = . T @",
+    ". . . = . . @ . . . = & . .",
+    "R . . = T . . ^ . T = . . .",
+    ". . . = T . ^ . . T = . . R",
+    ". . & = . . . @ . . = . . .",
+    "@ T . = . ^ . . T . = . c .",
+    ". . = = . . . ^ . = = f h .",
+    "^ . A . @ . . . . . @ T . ^"
+  ],
+  "players": [
+    {
+      "faction": "azure",
+      "cos": [
+        "celine",
+        "noah"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "crimson",
+      "cos": [
+        "ariel",
+        "blaze"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

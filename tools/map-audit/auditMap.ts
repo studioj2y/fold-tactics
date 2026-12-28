@@ -52,7 +52,7 @@ export interface AuditMetrics {
 export interface AuditReport {
   readonly mapId: string;
   readonly mapName: string;
-  readonly mode: 'skirmish' | 'campaign';
+  readonly mode: 'skirmish' | 'campaign' | 'puzzle';
   readonly issues: readonly AuditIssue[];
   readonly metrics: AuditMetrics;
   readonly summary: {

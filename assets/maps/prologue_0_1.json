@@ -2,7 +2,10 @@
   "id": "prologue_0_1",
   "name": "铆钉新兵",
   "mode": "campaign",
-  "size": [10, 8],
+  "size": [
+    10,
+    8
+  ],
   "tagEnabled": false,
   "rows": [
     "^ T . . . ~ . . T ^",
@@ -15,16 +18,78 @@
     "^ T . . . ~ . . T ^"
   ],
   "players": [
-    { "faction": "crimson", "cos": ["blaze"], "funds": 0, "ai": null },
-    { "faction": "soot", "cos": ["cinder"], "funds": 0, "ai": "dionysus_v1" }
+    {
+      "faction": "crimson",
+      "cos": [
+        "blaze"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder"
+      ],
+      "funds": 0,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "LT", "owner": 0, "pos": [2, 1], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [2, 4], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [1, 2], "hp": 100 },
-    { "type": "LT", "owner": 1, "pos": [6, 1], "hp": 100 },
-    { "type": "SCT", "owner": 1, "pos": [6, 4], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [8, 2], "hp": 100 }
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        2,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        2,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        1,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 1,
+      "pos": [
+        6,
+        1
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SCT",
+      "owner": 1,
+      "pos": [
+        6,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        8,
+        2
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "0-1",
@@ -41,7 +106,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "新来的参谋，我是战情秘书爱芮尔。热红茶刚沏好，只是签收单得等这仗打完再递给你。",
-        "focusCoord": [0, 1]
+        "focusCoord": [
+          0,
+          1
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -49,7 +117,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "哈！哪有第一天报到先喝茶的道理！煤烟小子都踩到东岸铁桥了，把铆钉拧紧，随我正面热个身！",
-        "focusCoord": [2, 1]
+        "focusCoord": [
+          2,
+          1
+        ]
       },
       {
         "speakerCo": "cinder",
@@ -57,7 +128,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "容我摘帽致意，绯红的勇士们。这出边疆序幕的礼炮，可还合各位的胃口？",
-        "focusCoord": [6, 1]
+        "focusCoord": [
+          6,
+          1
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -65,7 +139,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "戴高帽的讲话真够酸！跟我拿铁锤敲碎桥头那几辆铁皮，看他还笑不笑得出来！",
-        "focusCoord": [6, 1]
+        "focusCoord": [
+          6,
+          1
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -73,7 +150,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "油箱已满，桥西林地刚好当立足点。顺带一提，布雷兹队长，别再把五页简报卷成筒当指挥棒了。",
-        "focusCoord": [4, 1]
+        "focusCoord": [
+          4,
+          1
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -81,7 +161,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "听见没新参谋？连纸筒都管！反正念五页字我就犯困，走，用拳头替她签收去！",
-        "focusCoord": [2, 4]
+        "focusCoord": [
+          2,
+          4
+        ]
       }
     ],
     "outroScript": [
@@ -128,6 +211,14 @@
         "speakerCo": "blaze",
         "expression": "happy",
         "text": "赤铁男爵出阵！新来的看好了，这叫把铆钉锤进地里的浪漫！"
+      },
+      {
+        "id": "q_0_1_day2",
+        "trigger": "turn_start",
+        "day": 2,
+        "speakerCo": "blaze",
+        "expression": "happy",
+        "text": "干得漂亮！抢占森林掩体再贴脸压制，别给对面喘息机会！"
       }
     ],
     "hints": [
@@ -144,7 +235,10 @@
         "speakerCo": "blaze",
         "title": "红虚线控制区（ZOC）",
         "body": "红虚线那圈是敌近战装甲控制区，一脚踩进去就得急刹！先抢桥头森林蹲好，等他们撞上来再合围砸扁！",
-        "focusCoord": [6, 1]
+        "focusCoord": [
+          6,
+          1
+        ]
       },
       {
         "id": "0_1_day3",
@@ -152,8 +246,18 @@
         "speakerCo": "ariel",
         "title": "HQ 机库解锁",
         "body": "第 3 天起点击己方空置 HQ (0, 1)，可免费派驻指挥官座驾并激活全军日常加成。请别忘记。",
-        "focusCoord": [0, 1]
+        "focusCoord": [
+          0,
+          1
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_0_1",
+      "title": "完好折页",
+      "desc": "零阵亡完成首战",
+      "kind": "max_units_lost",
+      "value": 0
+    }
   }
 }

@@ -2,7 +2,10 @@
   "id": "prologue_0_3",
   "name": "步坦穿插",
   "mode": "campaign",
-  "size": [12, 10],
+  "size": [
+    12,
+    10
+  ],
   "tagEnabled": true,
   "rows": [
     "^ T . . . . ~ . . T ^ .",
@@ -17,20 +20,115 @@
     ". . ^ . T . ~ . . T ^ ."
   ],
   "players": [
-    { "faction": "crimson", "cos": ["blaze", "robin"], "funds": 3000, "ai": null },
-    { "faction": "soot", "cos": ["cinder"], "funds": 0, "ai": "dionysus_v1" }
+    {
+      "faction": "crimson",
+      "cos": [
+        "blaze",
+        "robin"
+      ],
+      "funds": 3000,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cinder"
+      ],
+      "funds": 0,
+      "ai": "dionysus_v1"
+    }
   ],
   "units": [
-    { "type": "SCT", "owner": 0, "pos": [4, 4], "hp": 100 },
-    { "type": "LT", "owner": 0, "pos": [4, 7], "hp": 100 },
-    { "type": "SUP", "owner": 0, "pos": [2, 6], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [2, 8], "hp": 100 },
-    { "type": "INF", "owner": 0, "pos": [3, 7], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [7, 3], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [7, 5], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [8, 2], "hp": 100 },
-    { "type": "HOW", "owner": 1, "pos": [9, 4], "hp": 100 },
-    { "type": "INF", "owner": 1, "pos": [9, 2], "hp": 100 }
+    {
+      "type": "SCT",
+      "owner": 0,
+      "pos": [
+        4,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "LT",
+      "owner": 0,
+      "pos": [
+        4,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "SUP",
+      "owner": 0,
+      "pos": [
+        2,
+        6
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        2,
+        8
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 0,
+      "pos": [
+        3,
+        7
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        7,
+        3
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        7,
+        5
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        8,
+        2
+      ],
+      "hp": 100
+    },
+    {
+      "type": "HOW",
+      "owner": 1,
+      "pos": [
+        9,
+        4
+      ],
+      "hp": 100
+    },
+    {
+      "type": "INF",
+      "owner": 1,
+      "pos": [
+        9,
+        2
+      ],
+      "hp": 100
+    }
   ],
   "campaign": {
     "code": "0-3",
@@ -47,7 +145,10 @@
         "expression": "happy",
         "mood": "smug",
         "text": "啧啧，你们绯红行军响得三里外松鼠都搬家了！对面桥镇摆满重炮，大铁罐头硬冲要吃大亏啰。",
-        "focusCoord": [4, 4]
+        "focusCoord": [
+          4,
+          4
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -55,7 +156,10 @@
         "expression": "serious",
         "mood": "angry",
         "text": "小狐狸嘴真毒！那你倒是说说，一排步兵挡在重炮前头，不撞开怎么打？",
-        "focusCoord": [4, 7]
+        "focusCoord": [
+          4,
+          7
+        ]
       },
       {
         "speakerCo": "robin",
@@ -63,7 +167,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "步兵腿短又死盯正面，轮式侦察车贴着身侧一溜烟就溜过去啦——铁块头好好看着嘛！",
-        "focusCoord": [8, 2]
+        "focusCoord": [
+          8,
+          2
+        ]
       },
       {
         "speakerCo": "cinder",
@@ -71,7 +178,10 @@
         "expression": "default",
         "mood": "smug",
         "text": "哦？苍翠的游击官居然也来客串绯红的前锋？那我只好加高炮台，敬候各位的穿插表演了。",
-        "focusCoord": [10, 2]
+        "focusCoord": [
+          10,
+          2
+        ]
       },
       {
         "speakerCo": "ariel",
@@ -79,7 +189,10 @@
         "expression": "default",
         "mood": "calm",
         "text": "运兵车与渡桥路径已用红钢笔画好。十日后东境寒潮会冻断桥镇补给线，须在那之前拿下对面 HQ。",
-        "focusCoord": [2, 6]
+        "focusCoord": [
+          2,
+          6
+        ]
       },
       {
         "speakerCo": "blaze",
@@ -87,7 +200,10 @@
         "expression": "happy",
         "mood": "excited",
         "text": "成！小狐狸去树影里穿针，正面这口大铁锅老子给你端稳，让高帽先生见识下啥叫配合！",
-        "focusCoord": [4, 7]
+        "focusCoord": [
+          4,
+          7
+        ]
       }
     ],
     "outroScript": [
@@ -141,6 +257,14 @@
         "speakerCo": "robin",
         "expression": "happy",
         "text": "交棒给小狐狸啦！趁热再穿插一波，把后排兜个底朝天！"
+      },
+      {
+        "id": "q_0_3_day3",
+        "trigger": "turn_start",
+        "day": 3,
+        "speakerCo": "robin",
+        "expression": "default",
+        "text": "敌方炮阵射界已经暴露，轻坦穿插卡住 ZOC，步兵直插 HQ！"
       }
     ],
     "hints": [
@@ -150,7 +274,10 @@
         "speakerCo": "robin",
         "title": "简报 0-3 · 步坦穿插",
         "body": "敌军摆了个「前排步兵 + 后排榴弹炮」的呆阵啰！10 天内钻到后排端掉炮阵并拿下 HQ (10, 2)！",
-        "focusCoord": [8, 2]
+        "focusCoord": [
+          8,
+          2
+        ]
       },
       {
         "id": "0_3_flank",
@@ -158,8 +285,17 @@
         "speakerCo": "blaze",
         "title": "辨认「无控制区」兵种",
         "body": "记住，轻步兵没有控制区！派侦察车直接从敌步兵旁边擦过去贴脸敲烂榴弹炮，装甲运兵车带步兵上去夺旗！",
-        "focusCoord": [4, 4]
+        "focusCoord": [
+          4,
+          4
+        ]
       }
-    ]
+    ],
+    "bonusStamp": {
+      "id": "bs_0_3",
+      "title": "闪电夺旗",
+      "desc": "以占领敌方 HQ 方式获胜",
+      "kind": "capture_hq"
+    }
   }
 }

@@ -1,3 +1,5 @@
+import type { DifficultyId } from '../core/types';
+
 export const USER_PREFS_STORAGE_KEY = 'fold-tactics.prefs.v1';
 
 export type QualityPreset = 'high' | 'standard' | 'eco';
@@ -8,6 +10,7 @@ export interface UserPreferences {
   readonly audioMuted: boolean;
   readonly qualityPreset: QualityPreset;
   readonly combatCutaway: boolean;
+  readonly difficulty?: DifficultyId;
 }
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
@@ -44,6 +47,12 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
       parsed.qualityPreset === 'eco'
         ? parsed.qualityPreset
         : DEFAULT_USER_PREFERENCES.qualityPreset;
+    const difficulty: DifficultyId | undefined =
+      parsed.difficulty === 'story' ||
+      parsed.difficulty === 'standard' ||
+      parsed.difficulty === 'commander'
+        ? parsed.difficulty
+        : undefined;
     return {
       bgmVolume:
         typeof parsed.bgmVolume === 'number'
@@ -61,7 +70,8 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
       combatCutaway:
         typeof parsed.combatCutaway === 'boolean'
           ? parsed.combatCutaway
-          : DEFAULT_USER_PREFERENCES.combatCutaway
+          : DEFAULT_USER_PREFERENCES.combatCutaway,
+      ...(difficulty ? { difficulty } : {})
     };
   } catch {
     return DEFAULT_USER_PREFERENCES;

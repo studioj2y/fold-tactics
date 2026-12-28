@@ -1,0 +1,73 @@
+import { PUZZLE_ENTRIES } from '../data/puzzles';
+import { useLocale } from '../i18n';
+import type { PuzzleProgressMap } from './puzzleProgress';
+
+export interface PuzzlePickerPanelProps {
+  readonly progress: PuzzleProgressMap;
+  readonly onStartPuzzle: (puzzleId: string) => void;
+}
+
+const TIERS = [
+  { id: 'basic', zh: '基础篇 · 兵种克制与 ZOC', en: 'Basic · Counters & ZOC' },
+  { id: 'advanced', zh: '进阶篇 · 补给、破壁与侦察', en: 'Advanced · Logistics & Breach' },
+  { id: 'master', zh: '大师篇 · 王牌座驾与协同绝杀', en: 'Master · CO Vehicles & Combos' }
+] as const;
+
+export function PuzzlePickerPanel({ progress, onStartPuzzle }: PuzzlePickerPanelProps) {
+  const locale = useLocale();
+  const solvedCount = PUZZLE_ENTRIES.filter((p) => Boolean(progress[p.spec.id])).length;
+
+  return (
+    <div class="puzzle-picker-shell" data-testid="puzzle-picker-panel">
+      <div class="puzzle-picker-header">
+        <div>
+          <strong>{locale === 'en-US' ? 'Foldout Tactical Puzzles' : '折页战术残局谜题'}</strong>
+          <small>
+            {locale === 'en-US'
+              ? 'Deterministic 0-luck 1–3 turn tactical challenges'
+              : '固定 0 幸运 · 1–3 回合精巧制胜残局'}
+          </small>
+        </div>
+        <span class="campaign-rank-pill rank-s" data-testid="puzzle-solved-counter">
+          {locale === 'en-US' ? `Solved ${solvedCount} / 20` : `已解开 ${solvedCount} / 20`}
+        </span>
+      </div>
+
+      <div class="puzzle-tier-list">
+        {TIERS.map((tier) => {
+          const items = PUZZLE_ENTRIES.filter((p) => p.spec.puzzle?.tier === tier.id);
+          return (
+            <section key={tier.id} class="puzzle-tier-section">
+              <h4 class="puzzle-tier-title">{locale === 'en-US' ? tier.en : tier.zh}</h4>
+              <div class="puzzle-grid">
+                {items.map((entry) => {
+                  const meta = entry.spec.puzzle!;
+                  const solved = Boolean(progress[entry.spec.id]);
+                  return (
+                    <button
+                      key={entry.spec.id}
+                      type="button"
+                      class={`touch-btn puzzle-card-btn ${solved ? 'is-solved' : ''}`}
+                      data-testid={`start-${entry.spec.id}`}
+                      onClick={() => onStartPuzzle(entry.spec.id)}
+                    >
+                      <div class="puzzle-card-top">
+                        <span class="badge faction-bg-crimson">{meta.code}</span>
+                        <span class="puzzle-tag">{meta.mechanicTag}</span>
+                        <span class={`puzzle-status ${solved ? 'is-done' : ''}`}>
+                          {solved ? '★ 已破局' : `${meta.turnLimit} 回合`}
+                        </span>
+                      </div>
+                      <strong>{entry.spec.name}</strong>
+                      <small>{meta.objectiveSummary}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

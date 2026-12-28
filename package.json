@@ -21,6 +21,7 @@
     "qa:sheet": "python tools/qa/ab_sheet.py",
     "optimize:assets": "python tools/optimize_assets.py",
     "audit:map": "vite-node tools/map-audit/cli.ts",
+    "balance:sim": "vite-node tools/balance/sim.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"

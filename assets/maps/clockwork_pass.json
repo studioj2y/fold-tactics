@@ -1,0 +1,43 @@
+{
+  "id": "clockwork_pass",
+  "name": "发条隘口",
+  "mode": "skirmish",
+  "size": [
+    12,
+    10
+  ],
+  "tagEnabled": true,
+  "rows": [
+    "H F @ . ^ . . . @ . T .",
+    ". C = T % . ^ . = = . .",
+    ". . = . T % . . = . @ .",
+    ". . = ^ % . ^ . = & . .",
+    "R . T = % . . T = . . .",
+    ". . . = T . . % = T . R",
+    ". . & = . ^ . % ^ = . .",
+    ". @ . = . . % T . = . .",
+    ". . = = . ^ . % T = c .",
+    ". T . @ . . . ^ . @ f h"
+  ],
+  "players": [
+    {
+      "faction": "crimson",
+      "cos": [
+        "dolly",
+        "hilda"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "soot",
+      "cos": [
+        "cog",
+        "cinder"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

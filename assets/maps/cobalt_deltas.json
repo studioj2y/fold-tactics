@@ -1,0 +1,43 @@
+{
+  "id": "cobalt_deltas",
+  "name": "钴蓝三角洲",
+  "mode": "skirmish",
+  "size": [
+    16,
+    10
+  ],
+  "tagEnabled": true,
+  "rows": [
+    ". T . @ . ~ . . . ~ . @ . T . .",
+    ". H F = = D = . . # = = . . @ .",
+    ". C . = . ~ . % % ~ . = . & . .",
+    ". . ^ = . ~ . @ . ~ . = T . . R",
+    "R . . = T ~ . . . ~ T = . . . .",
+    ". . . . = T ~ . . . ~ T = . . R",
+    "R . . T = . ~ . @ . ~ . = ^ . .",
+    ". . & . = . ~ % % . ~ . = . c .",
+    ". @ . . = = # . . = D = = f h .",
+    ". . T . @ . ~ . . . ~ . @ . T ."
+  ],
+  "players": [
+    {
+      "faction": "azure",
+      "cos": [
+        "noah",
+        "celine"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "verdant",
+      "cos": [
+        "hilda",
+        "robin"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

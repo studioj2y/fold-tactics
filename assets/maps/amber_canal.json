@@ -1,0 +1,43 @@
+{
+  "id": "amber_canal",
+  "name": "琥珀运河",
+  "mode": "skirmish",
+  "size": [
+    14,
+    10
+  ],
+  "tagEnabled": true,
+  "rows": [
+    ". T . @ . ~ ~ . . @ . T . .",
+    ". H F = = # ~ . . . @ . T .",
+    ". C . = T ~ % % . . = . . @",
+    ". . ^ = . ~ % . T . = & . .",
+    "R . . = . # ~ . . T = . . .",
+    ". . . = T . . ~ # . = . . R",
+    ". . & = . T . % ~ . = ^ . .",
+    "@ . . = . . % % ~ T = . c .",
+    ". T . @ . . . ~ # = = f h .",
+    ". . T . @ . . ~ ~ . @ . T ."
+  ],
+  "players": [
+    {
+      "faction": "amber",
+      "cos": [
+        "seven",
+        "claudia"
+      ],
+      "funds": 0,
+      "ai": null
+    },
+    {
+      "faction": "azure",
+      "cos": [
+        "celine",
+        "noah"
+      ],
+      "funds": 1000,
+      "ai": "dionysus_v2"
+    }
+  ],
+  "units": []
+}

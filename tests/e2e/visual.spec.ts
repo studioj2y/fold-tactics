@@ -2327,4 +2327,68 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('r1-warroom-custom-rules-puzzles-and-replays', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.goto('/?map=rivet_outpost');
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
+
+    // 1. 三档难度切换 + 16 张战情室地图 + 自定义规则面板
+    await expect(page.getByTestId('launcher-difficulty-group')).toBeVisible();
+    await page.getByTestId('difficulty-commander').dispatchEvent('click');
+    await expect(page.getByTestId('difficulty-commander')).toHaveClass(/is-active/);
+    await page.getByTestId('difficulty-standard').dispatchEvent('click');
+
+    await expect(page.getByTestId('start-amber_canal')).toBeVisible();
+    await expect(page.getByTestId('start-thunder_mesa')).toBeVisible();
+    await page.getByTestId('custom-rules-toggle-btn').dispatchEvent('click');
+    await expect(page.getByTestId('custom-rules-body')).toBeVisible();
+    await page.getByTestId('rule-toggle-zero-luck').dispatchEvent('click');
+    await page.getByTestId('rule-ban-LEV').dispatchEvent('click');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-skirmish-rules-1280x720.png') });
+
+    // 2. 战役世界地图荣誉挑战章抽屉
+    await page.getByTestId('launcher-tab-campaign').dispatchEvent('click');
+    await expect(page.getByTestId('launcher-tab-campaign')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+    await expect(page.getByTestId('world-drawer-bonus-stamp')).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          page.locator('.world-drawer-co-img').evaluateAll((imgs) =>
+            imgs.length >= 2 &&
+            imgs.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            })
+          ),
+        { timeout: 10_000 }
+      )
+      .toBe(true);
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-world-bonus-1280x720.png') });
+
+    // 3. 录像回放机空态 & 20 关折页残局选择面板
+    await page.getByTestId('launcher-tab-replays').dispatchEvent('click');
+    await expect(page.getByTestId('replay-theater-panel')).toBeVisible();
+    await page.getByTestId('launcher-tab-puzzles').dispatchEvent('click');
+    await expect(page.getByTestId('launcher-tab-puzzles')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('puzzle-picker-panel')).toBeVisible();
+    await expect(page.getByTestId('puzzle-solved-counter')).toContainText('0 / 20');
+    await expect(page.getByTestId('start-puzzle_01')).toBeVisible();
+    await expect(page.getByTestId('start-puzzle_20')).toBeVisible();
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-puzzles-1280x720.png') });
+
+    // 4. 启动 P01 残局并验证 0 幸运任务便签可见
+    await page.getByTestId('start-puzzle_01').dispatchEvent('click');
+    await waitForFrames(page, 2, 60_000);
+    await expect(page.getByTestId('puzzle-hud-objective')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-puzzle-play-1280x720.png') });
+
+    expect(errors).toEqual([]);
+  });
 });
