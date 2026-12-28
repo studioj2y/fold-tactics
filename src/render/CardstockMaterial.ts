@@ -580,6 +580,27 @@ export class CardstockMaterialLibrary {
       vertexColors: true
     });
 
+    const qEdge = Math.round(edgeStrength * 5) / 5;
+    const qGrain = Math.round(grainScale * 2) / 2;
+    const qTrans = Math.round(translucency * 4) / 4;
+    const paperBatchKey = `${flat ? 1 : 0}:${side}:${qEdge.toFixed(1)}:${qGrain.toFixed(1)}:${fogImmune ? 1 : 0}:${readyPulse ? 1 : 0}:${map ? map.uuid : 'nomap'}:${qTrans.toFixed(2)}`;
+    mat.userData.paperBatchKey = paperBatchKey;
+    mat.userData.getWhitePaperMat =
+      colorHex === '#FFFFFF' && toneJitter === 0 && edgeStrength === qEdge && grainScale === qGrain && translucency === qTrans
+        ? () => mat
+        : () =>
+            this.paper('#FFFFFF', {
+              flat,
+              side,
+              edgeStrength: qEdge,
+              grainScale: qGrain,
+              fogImmune,
+              readyPulse,
+              map: map ?? undefined,
+              translucency: qTrans,
+              toneJitter: 0
+            });
+
     mat.customProgramCacheKey = () =>
       `ironstack-cardstock-v5-${fogImmune ? 'imm' : 'fog'}${readyPulse ? '-rdy' : ''}${map ? '-map' : ''}`;
 
@@ -854,6 +875,8 @@ normal = normalize( mix( normal, cardPerturbV, 0.48 ) );`
     mesh.receiveShadow = false;
     mesh.renderOrder = 2;
     mesh.userData.skipGtao = true;
+    mesh.userData.batchContactDecal = true;
+    mesh.userData.contactDecalOpacity = (Math.round(Math.max(0, Math.min(1, opacity)) * 20) / 20).toFixed(2);
     targetBucket.geometries.push(geo);
     targetBucket.materials.push(mat);
     return mesh;

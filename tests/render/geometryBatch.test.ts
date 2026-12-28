@@ -10,7 +10,11 @@ import {
   buildCardstockTerrainProp,
   buildCardstockUnitModel
 } from '../../src/render/CardstockModels';
-import { mergeStaticMeshesInGroup } from '../../src/render/geometryBatch';
+import {
+  buildNonDestructiveStaticBatches,
+  mergeStaticMeshesInGroup,
+  mergeTransparentOverlayMeshes
+} from '../../src/render/geometryBatch';
 import { PAPER_PALETTE } from '../../src/render/palette';
 
 function makeBucket(): CardstockDisposableBucket {
@@ -246,5 +250,54 @@ describe('geometryBatch & CardstockModels draw-call collapse', () => {
     expect(engineBoss.animatedParts.length).toBe(2);
     expect(engineBoss.contactDecal.parent).toBe(engineBoss.root);
     expect(engineBoss.bodyPivot.children.length).toBeGreaterThan(2);
+  });
+
+  it('batches multi-color cardstock meshes and contact decals non-destructively and collapses transparent overlays', () => {
+    const libBucket = makeBucket();
+    const mats = new CardstockMaterialLibrary(libBucket);
+    const srcRoot = new THREE.Group();
+    const targetGroup = new THREE.Group();
+    const batchBucket = makeBucket();
+
+    const m1 = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.paper('#C85652'));
+    const m2 = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.paper('#5882A6'));
+    m2.position.set(2, 0, 0);
+    const animSkip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mats.paper('#D9A441'));
+    const d1 = mats.createContactAoDecal(0.3, 0.3, 0.85, batchBucket);
+    const d2 = mats.createContactAoDecal(0.3, 0.3, 0.85, batchBucket);
+    d2.position.set(2, 0, 0);
+    srcRoot.add(m1, m2, animSkip, d1, d2);
+
+    const hidden = buildNonDestructiveStaticBatches(
+      srcRoot,
+      targetGroup,
+      batchBucket,
+      new Set([animSkip]),
+      { bakePaperColor: true, includeContactDecals: true }
+    );
+    expect(hidden).toHaveLength(4);
+    expect(m1.visible).toBe(false);
+    expect(m2.visible).toBe(false);
+    expect(d1.visible).toBe(false);
+    expect(d2.visible).toBe(false);
+    expect(animSkip.visible).toBe(true);
+    // 2 opaque meshes (different colors) -> 1 baked paper mesh; 2 decals -> 1 decal mesh
+    expect(countMeshes(targetGroup)).toBe(2);
+
+    // Overlay merge collapses repeated transparent border/wafer meshes by material + overlayKind
+    const overlayRoot = new THREE.Group();
+    const overlayMat = new THREE.MeshBasicMaterial({ color: '#3F9AD2', transparent: true, opacity: 0.4 });
+    const o1 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), overlayMat);
+    const o2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), overlayMat);
+    const o3 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), overlayMat);
+    o1.userData.overlayKind = 'washi';
+    o2.userData.overlayKind = 'washi';
+    o3.userData.overlayKind = 'washi';
+    overlayRoot.add(o1, o2, o3);
+    mergeTransparentOverlayMeshes(overlayRoot, batchBucket);
+    expect(countMeshes(overlayRoot)).toBe(1);
+    const mergedOverlay = overlayRoot.children[0] as THREE.Mesh;
+    expect(mergedOverlay.userData.skipGtao).toBe(true);
+    expect(mergedOverlay.userData.overlayKind).toBe('washi');
   });
 });

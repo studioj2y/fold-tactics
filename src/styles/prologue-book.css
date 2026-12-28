@@ -1,0 +1,1180 @@
+/* ==========================================================================
+   前情提要 · 立体绘本翻页剧场（PrologueBookModal）
+   ========================================================================== */
+
+.prologue-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px * var(--ui-scale));
+  background: radial-gradient(
+    ellipse at center,
+    rgba(64, 46, 33, 0.62) 0%,
+    rgba(42, 30, 22, 0.84) 100%
+  );
+  pointer-events: auto;
+  animation: modal-fade-in 240ms ease;
+}
+
+.prologue-book {
+  width: min(calc(1020px * var(--ui-scale)), calc(93 * var(--app-vw)));
+  max-height: calc(93 * var(--app-vh));
+  padding: calc(12px * var(--ui-scale)) calc(18px * var(--ui-scale));
+  border-radius: 10px;
+  border: 2.5px solid var(--paper-ink);
+  background: linear-gradient(180deg, var(--paper-ivory) 0%, var(--paper-cream) 100%);
+  box-shadow:
+    0 4px 0 var(--paper-kraft),
+    0 7px 0 var(--paper-ink),
+    0 20px 44px rgba(42, 30, 22, 0.44);
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  overflow: hidden;
+}
+
+.prologue-era-timeline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale));
+  border-radius: 7px;
+  background: var(--paper-cream-alt);
+  border: 1.5px solid var(--paper-kraft-deep);
+  box-shadow: inset 0 2px 4px rgba(42, 30, 22, 0.08);
+}
+
+.prologue-era-tab {
+  min-height: calc(32px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border-radius: 5px;
+  border: 1.5px solid var(--paper-kraft-deep);
+  background: var(--paper-cream);
+  color: var(--paper-ink-soft);
+  box-shadow: 0 2px 0 rgba(42, 30, 22, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 800;
+  white-space: nowrap;
+  min-width: 0;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.prologue-era-tab:hover {
+  background: var(--paper-ivory);
+  color: var(--paper-ink);
+}
+
+.prologue-era-tab.is-active {
+  background: var(--paper-ivory);
+  color: var(--paper-ink);
+  border-color: var(--paper-stamp-red);
+  box-shadow:
+    0 2px 0 var(--paper-stamp-red),
+    0 4px 8px rgba(42, 30, 22, 0.16);
+}
+
+.prologue-era-tab-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px calc(5px * var(--ui-scale));
+  border-radius: 3px;
+  background: var(--paper-kraft);
+  color: var(--paper-ink);
+  font-size: calc(10.5px * var(--ui-scale));
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.prologue-era-tab.is-active .prologue-era-tab-num {
+  background: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+}
+
+.prologue-era-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prologue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--ui-scale));
+  padding-bottom: calc(6px * var(--ui-scale));
+  border-bottom: 1.5px dashed var(--paper-kraft-deep);
+}
+
+.prologue-header-left,
+.prologue-header-right {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale));
+  min-width: 0;
+}
+
+.prologue-series-label {
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--paper-ink-soft);
+  white-space: nowrap;
+}
+
+.prologue-page-counter {
+  font-size: calc(12.5px * var(--ui-scale));
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--paper-ink);
+  padding: calc(3px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  border-radius: 4px;
+  background: var(--paper-cream-alt);
+  border: 1.5px solid var(--paper-kraft-deep);
+}
+
+.prologue-audio-unlock-btn {
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-ink);
+  border-color: var(--paper-ink);
+  min-height: calc(34px * var(--ui-scale));
+  padding: 0 calc(10px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
+}
+
+.prologue-skip-btn {
+  min-height: calc(34px * var(--ui-scale));
+  padding: 0 calc(12px * var(--ui-scale));
+  font-size: calc(12.5px * var(--ui-scale));
+}
+
+.prologue-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  overflow-x: hidden;
+  animation: prologue-page-turn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes prologue-page-turn {
+  0% {
+    opacity: 0.72;
+    transform: translateX(10px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.prologue-world-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale));
+}
+
+.prologue-plate-stage {
+  position: relative;
+  width: min(calc(720px * var(--ui-scale)), 100%);
+  max-height: calc(50 * var(--app-vh));
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 2.5px solid var(--paper-ink);
+  border-top-width: 5px;
+  background: var(--paper-cream-alt);
+  box-shadow:
+    0 3px 0 var(--paper-kraft-deep),
+    4px 5px 0 var(--paper-ink),
+    0 12px 24px rgba(42, 30, 22, 0.24);
+  overflow: hidden;
+}
+
+.prologue-plate-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform-origin: center center;
+}
+
+.prologue-plate-img.is-zoom-in {
+  animation: prologue-ken-zoom 6.8s ease-out forwards;
+}
+
+.prologue-plate-img.is-pan-right {
+  animation: prologue-ken-right 6.8s ease-out forwards;
+}
+
+.prologue-plate-img.is-pan-left {
+  animation: prologue-ken-left 6.8s ease-out forwards;
+}
+
+@keyframes prologue-ken-zoom {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(0, -1%, 0);
+  }
+}
+
+@keyframes prologue-ken-right {
+  0% {
+    transform: scale(1.05) translate3d(-1.8%, 0, 0);
+  }
+  100% {
+    transform: scale(1.05) translate3d(1.8%, -0.8%, 0);
+  }
+}
+
+@keyframes prologue-ken-left {
+  0% {
+    transform: scale(1.05) translate3d(1.8%, 0, 0);
+  }
+  100% {
+    transform: scale(1.05) translate3d(-1.8%, -0.8%, 0);
+  }
+}
+
+.prologue-book-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 28px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(42, 30, 22, 0) 0%,
+    rgba(42, 30, 22, 0.22) 40%,
+    rgba(251, 247, 240, 0.36) 50%,
+    rgba(42, 30, 22, 0.2) 60%,
+    rgba(42, 30, 22, 0) 100%
+  );
+  box-shadow: inset 0 0 10px rgba(42, 30, 22, 0.16);
+}
+
+.prologue-book-spine.is-subtle {
+  width: 18px;
+  opacity: 0.68;
+}
+
+.prologue-spine-crease {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(251, 247, 240, 0.55) 0 8px,
+    rgba(42, 30, 22, 0.22) 8px 14px
+  );
+}
+
+.prologue-corner-tape {
+  position: absolute;
+  top: -5px;
+  width: calc(44px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
+  background: rgba(232, 209, 152, 0.85);
+  border: 1px solid rgba(90, 70, 50, 0.45);
+  pointer-events: none;
+}
+
+.prologue-corner-tape.is-left {
+  left: 14px;
+  transform: rotate(-4deg);
+}
+
+.prologue-corner-tape.is-right {
+  right: 14px;
+  transform: rotate(4deg);
+}
+
+.prologue-world-caption {
+  width: min(calc(820px * var(--ui-scale)), 100%);
+  padding: calc(10px * var(--ui-scale)) calc(14px * var(--ui-scale));
+  border-radius: 6px;
+  background: var(--paper-ivory);
+  border: 2px solid var(--paper-ink);
+  box-shadow:
+    2px 3px 0 var(--paper-kraft-deep),
+    0 6px 14px rgba(42, 30, 22, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.prologue-caption-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--ui-scale));
+}
+
+.prologue-era-dot {
+  width: calc(10px * var(--ui-scale));
+  height: calc(10px * var(--ui-scale));
+  border-radius: 2px;
+  border: 1.5px solid var(--paper-ink);
+  flex-shrink: 0;
+}
+
+.prologue-world-era-stamp {
+  padding: 1px calc(7px * var(--ui-scale));
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-cream-alt);
+  color: var(--paper-ink);
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.prologue-world-title {
+  font-size: calc(18px * var(--ui-scale));
+  font-weight: 900;
+  color: var(--paper-ink);
+  letter-spacing: 0.04em;
+}
+
+.prologue-world-lines {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale));
+}
+
+.prologue-world-line {
+  font-size: calc(13.5px * var(--ui-scale));
+  line-height: 1.5;
+  color: var(--paper-ink-soft);
+}
+
+/* 五大势力独立对开页 */
+.prologue-faction-spread {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1.12fr);
+  gap: calc(10px * var(--ui-scale));
+  align-items: stretch;
+}
+
+.prologue-spread-page {
+  position: relative;
+  background: var(--paper-ivory);
+  border: 2px solid var(--paper-ink);
+  border-radius: 7px;
+  padding: calc(10px * var(--ui-scale)) calc(12px * var(--ui-scale));
+  box-shadow:
+    2px 3px 0 var(--paper-kraft-deep),
+    0 8px 18px rgba(42, 30, 22, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  min-width: 0;
+}
+
+.prologue-spread-page.is-right {
+  overflow: hidden;
+}
+
+.prologue-co-watermark {
+  position: absolute;
+  right: -6%;
+  bottom: 2%;
+  height: 84%;
+  width: auto;
+  max-width: 72%;
+  object-fit: contain;
+  object-position: bottom right;
+  opacity: 0.11;
+  filter: sepia(0.35) contrast(0.95);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.prologue-spread-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(7px * var(--ui-scale));
+  flex: 1;
+  min-height: 0;
+}
+
+.prologue-spread-spine {
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(42, 30, 22, 0.18) 0%,
+    rgba(218, 198, 166, 0.72) 50%,
+    rgba(42, 30, 22, 0.18) 100%
+  );
+  border: 1px solid rgba(90, 70, 50, 0.35);
+}
+
+.prologue-panorama-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  border: 2px solid var(--paper-ink);
+  background: var(--paper-cream-alt);
+  box-shadow:
+    0 3px 0 var(--paper-kraft-deep),
+    3px 4px 0 rgba(42, 30, 22, 0.28);
+  overflow: hidden;
+}
+
+.prologue-panorama-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.prologue-pop-shelf {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: calc(8px * var(--ui-scale));
+  align-items: stretch;
+}
+
+.prologue-atlas-frame {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prologue-atlas-inset {
+  padding: calc(4px * var(--ui-scale));
+  border-radius: 6px;
+  background: var(--paper-cream);
+  border: 1.5px solid var(--paper-kraft-deep);
+  box-shadow: inset 0 1px 3px rgba(42, 30, 22, 0.1);
+}
+
+.prologue-atlas-svg {
+  width: 100%;
+  height: auto;
+  max-height: calc(120px * var(--ui-scale));
+  display: block;
+}
+
+.prologue-cutout-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: calc(12px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--paper-cream) 0%, var(--paper-cream-alt) 100%);
+  border: 1.5px dashed var(--paper-kraft-deep);
+  box-shadow: inset 0 -4px 8px rgba(42, 30, 22, 0.08);
+}
+
+.prologue-cutout-card {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: bottom center;
+  animation: prologue-cutout-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.prologue-cutout-card.is-unit {
+  animation-delay: 80ms;
+}
+
+@keyframes prologue-cutout-pop {
+  0% {
+    opacity: 0.82;
+    transform: translateY(10px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.prologue-cutout-img {
+  height: calc(78px * var(--ui-scale));
+  width: auto;
+  max-width: calc(108px * var(--ui-scale));
+  object-fit: contain;
+  filter: drop-shadow(0 3px 2px rgba(42, 30, 22, 0.28));
+}
+
+.prologue-faction-stripe {
+  height: 5px;
+  border-radius: 3px;
+  border: 1px solid var(--paper-ink);
+}
+
+.prologue-faction-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(7px * var(--ui-scale));
+}
+
+.prologue-faction-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(26px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  padding: 0 calc(5px * var(--ui-scale));
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-ink);
+  color: var(--paper-ivory);
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 1px 2px 0 rgba(42, 30, 22, 0.24);
+}
+
+.prologue-faction-name {
+  font-size: calc(22px * var(--ui-scale));
+  font-weight: 900;
+  color: var(--paper-ink);
+  letter-spacing: 0.04em;
+}
+
+.prologue-faction-tagline {
+  padding: 2px calc(9px * var(--ui-scale));
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-ink);
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 800;
+  color: var(--paper-ivory);
+  text-shadow: 0 1px 0 rgba(42, 30, 22, 0.45);
+}
+
+.prologue-trait-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(5px * var(--ui-scale));
+}
+
+.prologue-trait-chip {
+  padding: 2px calc(8px * var(--ui-scale));
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-kraft-deep);
+  background: var(--paper-cream);
+  color: var(--paper-ink);
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 800;
+  box-shadow: 0 1px 0 rgba(42, 30, 22, 0.14);
+}
+
+.prologue-faction-motto {
+  margin: 0;
+  padding: calc(4px * var(--ui-scale)) calc(9px * var(--ui-scale));
+  border-left: 3.5px solid var(--paper-stamp-red);
+  background: rgba(244, 235, 221, 0.72);
+  border-radius: 0 5px 5px 0;
+  font-size: calc(12px * var(--ui-scale));
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.42;
+  color: var(--paper-ink);
+}
+
+.prologue-faction-geo {
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 700;
+  color: var(--paper-ink-soft);
+}
+
+.prologue-faction-summary {
+  font-size: calc(12.5px * var(--ui-scale));
+  line-height: 1.48;
+  color: var(--paper-ink);
+}
+
+.prologue-co-grid {
+  margin-top: auto;
+  display: grid;
+  gap: calc(8px * var(--ui-scale));
+}
+
+.prologue-co-grid.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.prologue-co-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.prologue-co-card {
+  margin: 0;
+  padding: calc(6px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  border-radius: 5px;
+  border: 2px solid var(--paper-ink);
+  background: var(--paper-ivory);
+  box-shadow:
+    2px 3px 0 var(--paper-kraft-deep),
+    0 4px 10px rgba(42, 30, 22, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.prologue-co-frame {
+  position: relative;
+  width: calc(78px * var(--ui-scale));
+  height: calc(78px * var(--ui-scale));
+  border-radius: 4px;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-cream);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prologue-co-grid.is-three .prologue-co-frame {
+  width: calc(68px * var(--ui-scale));
+  height: calc(68px * var(--ui-scale));
+}
+
+.prologue-co-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.prologue-co-portrait.is-silhouette {
+  filter: brightness(0.14) contrast(1.35) sepia(0.35);
+  transform: scale(1.04);
+}
+
+.prologue-classified-stamp {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  padding: 2px calc(7px * var(--ui-scale));
+  border: 2px solid var(--paper-stamp-red);
+  border-radius: 4px;
+  background: rgba(245, 239, 228, 0.92);
+  color: var(--paper-stamp-red);
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  box-shadow: 0 2px 0 rgba(42, 30, 22, 0.35);
+}
+
+.prologue-co-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1px;
+}
+
+.prologue-co-name {
+  font-size: calc(12.5px * var(--ui-scale));
+  font-weight: 900;
+  color: var(--paper-ink);
+}
+
+.prologue-co-role {
+  font-size: calc(10.5px * var(--ui-scale));
+  font-weight: 700;
+  color: var(--paper-ink-soft);
+}
+
+/* 第 9 页收束徽章与多路径出击页 */
+.prologue-finale-page {
+  width: 100%;
+  padding: calc(6px * var(--ui-scale)) calc(4px * var(--ui-scale));
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: calc(16px * var(--ui-scale));
+}
+
+.prologue-finale-visual {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  min-width: 0;
+}
+
+.prologue-finale-plate-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 2.5px solid var(--paper-ink);
+  background: var(--paper-cream-alt);
+  box-shadow:
+    0 3px 0 var(--paper-kraft-deep),
+    3px 5px 0 var(--paper-ink),
+    0 12px 24px rgba(42, 30, 22, 0.22);
+  overflow: hidden;
+}
+
+.prologue-finale-plate-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.prologue-finale-recap {
+  padding: calc(8px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border-radius: 6px;
+  border: 1.5px solid var(--paper-kraft-deep);
+  background: var(--paper-cream);
+  font-size: calc(12.5px * var(--ui-scale));
+  line-height: 1.48;
+  color: var(--paper-ink-soft);
+  box-shadow: 2px 2px 0 rgba(42, 30, 22, 0.12);
+}
+
+.prologue-finale-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: calc(10px * var(--ui-scale));
+  min-width: 0;
+}
+
+.prologue-finale-emblem {
+  width: min(calc(420px * var(--ui-scale)), 100%);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.prologue-finale-emblem .welcome-emblem-wrap {
+  width: 100%;
+  max-width: 100%;
+}
+
+.prologue-finale-subtitle {
+  font-size: calc(16px * var(--ui-scale));
+  font-weight: 800;
+  color: var(--paper-ink);
+  letter-spacing: 0.1em;
+}
+
+.prologue-finale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8px * var(--ui-scale));
+  width: 100%;
+}
+
+.prologue-deploy-btn {
+  min-height: calc(42px * var(--ui-scale));
+  padding: 0 calc(18px * var(--ui-scale));
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 900;
+  background: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+  border-color: var(--paper-ink);
+  box-shadow: 2px 3px 0 var(--paper-ink);
+  white-space: nowrap;
+}
+
+.prologue-archive-btn {
+  min-height: calc(42px * var(--ui-scale));
+  padding: 0 calc(14px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 800;
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-ink);
+  border-color: var(--paper-ink);
+  white-space: nowrap;
+}
+
+.prologue-finish-btn {
+  min-height: calc(42px * var(--ui-scale));
+  padding: 0 calc(16px * var(--ui-scale));
+  font-size: calc(13.5px * var(--ui-scale));
+  font-weight: 800;
+  background: var(--paper-ivory);
+  color: var(--paper-ink);
+  border-color: var(--paper-ink);
+  white-space: nowrap;
+}
+
+.prologue-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--ui-scale));
+  padding-top: calc(6px * var(--ui-scale));
+  border-top: 1.5px dashed var(--paper-kraft-deep);
+}
+
+.prologue-footer-right {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale));
+}
+
+.prologue-nav-btn {
+  min-height: calc(36px * var(--ui-scale));
+  padding: 0 calc(12px * var(--ui-scale));
+  font-size: calc(12.5px * var(--ui-scale));
+}
+
+.prologue-nav-btn.is-primary {
+  background: var(--paper-stamp-red);
+  color: var(--paper-ivory);
+  border-color: var(--paper-ink);
+}
+
+.prologue-dots {
+  display: flex;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale));
+}
+
+.prologue-dot {
+  position: relative;
+  width: calc(10px * var(--ui-scale));
+  height: calc(10px * var(--ui-scale));
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-ink);
+  background: var(--paper-kraft);
+  cursor: pointer;
+  overflow: hidden;
+  transition: width 220ms ease, background-color 180ms ease;
+}
+
+.prologue-dot.is-active {
+  width: calc(34px * var(--ui-scale));
+  background: var(--paper-cream-alt);
+}
+
+.prologue-dot.is-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--paper-stamp-red);
+  transform-origin: left center;
+  animation: prologue-dot-fill var(--prologue-slide-ms, 5500ms) linear forwards;
+}
+
+.prologue-dot.is-active.is-paused::after {
+  animation: none;
+  transform: scaleX(1);
+}
+
+@keyframes prologue-dot-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 500px) {
+  .prologue-backdrop {
+    padding: 6px;
+  }
+
+  .prologue-book {
+    width: calc(96 * var(--app-vw));
+    max-height: calc(96 * var(--app-vh));
+    padding: 6px 9px;
+    gap: 4px;
+  }
+
+  .prologue-era-timeline {
+    gap: 5px;
+    padding: 3px;
+  }
+
+  .prologue-era-tab {
+    min-height: 26px;
+    padding: 2px 6px;
+    gap: 4px;
+    font-size: 10.5px;
+  }
+
+  .prologue-era-tab-num {
+    font-size: 9.5px;
+    padding: 0 4px;
+  }
+
+  .prologue-header {
+    padding-bottom: 4px;
+  }
+
+  .prologue-series-label {
+    display: none;
+  }
+
+  .prologue-skip-btn,
+  .prologue-audio-unlock-btn,
+  .prologue-nav-btn {
+    min-height: 28px;
+    font-size: 11px;
+    padding: 0 8px;
+  }
+
+  .prologue-plate-stage {
+    max-width: min(390px, calc(74 * var(--app-vw)));
+    max-height: calc(36 * var(--app-vh));
+  }
+
+  .prologue-world-caption {
+    padding: 5px 8px;
+    gap: 2px;
+  }
+
+  .prologue-world-era-stamp {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+
+  .prologue-world-title {
+    font-size: 13.5px;
+  }
+
+  .prologue-world-line {
+    font-size: 10.5px;
+    line-height: 1.32;
+  }
+
+  .prologue-faction-spread {
+    grid-template-columns: minmax(0, 0.94fr) 7px minmax(0, 1.12fr);
+    gap: 5px;
+  }
+
+  .prologue-spread-page {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .prologue-spread-content {
+    gap: 3px;
+  }
+
+  .prologue-panorama-stage {
+    max-height: 120px;
+    margin: 0 auto;
+  }
+
+  .prologue-pop-shelf {
+    gap: 5px;
+  }
+
+  .prologue-atlas-svg {
+    max-height: 68px;
+  }
+
+  .prologue-cutout-stage {
+    padding: 3px 5px;
+    gap: 8px;
+  }
+
+  .prologue-cutout-img {
+    height: 48px;
+  }
+
+  .prologue-faction-seal {
+    min-width: 20px;
+    height: 18px;
+    font-size: 9.5px;
+  }
+
+  .prologue-faction-name {
+    font-size: 15.5px;
+  }
+
+  .prologue-faction-tagline {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+
+  .prologue-trait-chips {
+    gap: 4px;
+  }
+
+  .prologue-trait-chip {
+    font-size: 9.5px;
+    padding: 1px 6px;
+  }
+
+  .prologue-faction-motto {
+    font-size: 10px;
+    line-height: 1.28;
+    padding: 2px 6px;
+  }
+
+  .prologue-faction-geo {
+    font-size: 9.5px;
+  }
+
+  .prologue-faction-summary {
+    font-size: 10px;
+    line-height: 1.28;
+  }
+
+  .prologue-co-card {
+    padding: 4px 4px 5px;
+    gap: 2px;
+  }
+
+  .prologue-co-frame {
+    width: 44px;
+    height: 44px;
+  }
+
+  .prologue-co-grid.is-three .prologue-co-frame {
+    width: 38px;
+    height: 38px;
+  }
+
+  .prologue-co-name {
+    font-size: 10px;
+  }
+
+  .prologue-co-role {
+    font-size: 8.5px;
+  }
+
+  .prologue-classified-stamp {
+    font-size: 9px;
+    padding: 1px 3px;
+  }
+
+  .prologue-finale-page {
+    padding: 4px;
+    gap: 10px;
+  }
+
+  .prologue-finale-plate-stage {
+    max-height: 148px;
+  }
+
+  .prologue-finale-recap {
+    padding: 5px 7px;
+    font-size: 10px;
+    line-height: 1.32;
+  }
+
+  .prologue-finale-panel {
+    gap: 5px;
+  }
+
+  .prologue-finale-emblem {
+    width: min(240px, calc(36 * var(--app-vw)));
+  }
+
+  .prologue-finale-subtitle {
+    font-size: 12px;
+  }
+
+  .prologue-finale-actions {
+    gap: 5px;
+  }
+
+  .prologue-deploy-btn,
+  .prologue-archive-btn,
+  .prologue-finish-btn {
+    min-height: 30px;
+    font-size: 11px;
+    padding: 0 9px;
+  }
+
+  .prologue-footer {
+    padding-top: 4px;
+  }
+
+  .prologue-dots {
+    gap: 5px;
+  }
+
+  .prologue-dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  .prologue-dot.is-active {
+    width: 24px;
+  }
+}
+
+.viewport-shell.is-forced-landscape {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--app-vw) * 100);
+  height: calc(var(--app-vh) * 100);
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+@media (max-width: 640px) {
+  .viewport-shell:not(.is-forced-landscape) .story-theater-card.is-dossier {
+    width: calc(96 * var(--app-vw));
+    max-height: calc(92 * var(--app-vh));
+    padding: 10px;
+  }
+
+  .viewport-shell:not(.is-forced-landscape) .story-theater-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .viewport-shell:not(.is-forced-landscape) .story-head-actions {
+    margin-left: auto;
+  }
+
+  .viewport-shell:not(.is-forced-landscape) .briefing-dossier-grid,
+  .viewport-shell:not(.is-forced-landscape) .briefing-force-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+@media (orientation: portrait) and (max-aspect-ratio: 999/1000) {
+  :root {
+    --app-vw: 1vh;
+    --app-vh: 1vw;
+  }
+
+  .viewport-shell {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: calc(var(--app-vw) * 100);
+    height: calc(var(--app-vh) * 100);
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+  }
+}
+

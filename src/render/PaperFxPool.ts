@@ -560,6 +560,19 @@ export class PaperFxPool {
     this.weatherMesh.instanceMatrix.needsUpdate = true;
   }
 
+  public hasActiveEffects(): boolean {
+    return (
+      this.puffs.length > 0 ||
+      this.confetti.length > 0 ||
+      this.tracers.length > 0 ||
+      this.rings.length > 0 ||
+      this.bursts.length > 0 ||
+      this.hops.size > 0 ||
+      this.recoils.size > 0 ||
+      this.hitJolts.size > 0
+    );
+  }
+
   public update(dt: number): void {
     for (const hop of this.hops.values()) {
       hop.elapsed += dt;

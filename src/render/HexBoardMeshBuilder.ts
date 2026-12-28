@@ -96,15 +96,21 @@ export interface HexBoardBuildResult {
   readonly riverAnimItems: readonly RiverAnimatedItem[];
 }
 
+const _sharedDirtyRiverInsts = new Set<THREE.InstancedMesh>();
+
 /**
- * 驱动水彩河道双 V 波纹顺流滑移与扇贝白沫/深水线微幅呼吸（零每帧几何创建，保持纸艺干净边界）。
+ * 驱动水彩河道双 V 波纹顺流滑移与扇贝白沫/深水线微幅呼吸（零每帧几何与集合分配，保持纸艺干净边界）。
  */
 export function updateRiverAnimItems(
   items: readonly RiverAnimatedItem[],
   timeSec: number
 ): void {
-  const dirtyInsts = new Set<THREE.InstancedMesh>();
-  for (const item of items) {
+  if (items.length === 0) {
+    return;
+  }
+  _sharedDirtyRiverInsts.clear();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
     if (item.kind === 'ripple_glide') {
       const t = (((timeSec * item.speedHz + item.phaseOffset) % 1) + 1) % 1;
       const dist = (t - 0.5) * item.travelSpan;
@@ -119,11 +125,11 @@ export function updateRiverAnimItems(
         item.group.updateMatrix();
         if (item.ripInst) {
           item.ripInst.setMatrixAt(item.instIndex, item.group.matrix);
-          dirtyInsts.add(item.ripInst);
+          _sharedDirtyRiverInsts.add(item.ripInst);
         }
         if (item.crestInst) {
           item.crestInst.setMatrixAt(item.instIndex, item.group.matrix);
-          dirtyInsts.add(item.crestInst);
+          _sharedDirtyRiverInsts.add(item.crestInst);
         }
       }
     } else {
@@ -138,13 +144,14 @@ export function updateRiverAnimItems(
       if (item.instMesh && item.instIndex !== undefined) {
         item.mesh.updateMatrix();
         item.instMesh.setMatrixAt(item.instIndex, item.mesh.matrix);
-        dirtyInsts.add(item.instMesh);
+        _sharedDirtyRiverInsts.add(item.instMesh);
       }
     }
   }
-  for (const inst of dirtyInsts) {
+  for (const inst of _sharedDirtyRiverInsts) {
     inst.instanceMatrix.needsUpdate = true;
   }
+  _sharedDirtyRiverInsts.clear();
 }
 
 export const HEX_BRIDGE_ARCH_CROWN = 0.21;
@@ -1125,28 +1132,44 @@ function buildRailTrackAndStationGroup(opts: {
     railGroup.add(mesh);
   };
 
-  // 1. 碎石路基 + 枕木（平贴地面无需投射阴影，避免 24 格长铁轨增加 ShadowMap Draw Call）
+  // 1. 碎石路基 + 枕木（合批为 2 个 InstancedMesh，避免长铁轨产生上百个独立 Draw Call）
   const ballastGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.92, 0.012, 0.42), { minAo: 0.90 });
   bucket.geometries.push(ballastGeo);
   const sleeperGeo = applyVertexCreviceAO(new THREE.BoxGeometry(0.072, 0.018, 0.38), { minAo: 0.86 });
   bucket.geometries.push(sleeperGeo);
 
+  const trackTilesCount = Math.max(1, maxX - minX + 1);
+  const ballastInst = new THREE.InstancedMesh(ballastGeo, ballastMat, trackTilesCount);
+  const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, trackTilesCount * 2);
+  const dummy = new THREE.Object3D();
+  let bIdx = 0;
+  let sIdx = 0;
   for (let gx = minX; gx <= maxX; gx++) {
     const p = sampleRailWorld(gx);
-    const ballast = new THREE.Mesh(ballastGeo, ballastMat);
-    ballast.position.set(p.wx, p.wy + 0.004, p.wz);
-    markRailMesh(ballast, false);
+    dummy.position.set(p.wx, p.wy + 0.004, p.wz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    ballastInst.setMatrixAt(bIdx++, dummy.matrix);
 
     for (const sub of [-0.26, 0.26]) {
       const sp = sampleRailWorld(Math.max(minX, Math.min(maxX, gx + sub)));
-      const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
-      sleeper.position.set(p.wx + sub, sp.wy + 0.013, p.wz);
-      markRailMesh(sleeper, false);
+      dummy.position.set(p.wx + sub, sp.wy + 0.013, p.wz);
+      dummy.updateMatrix();
+      sleeperInst.setMatrixAt(sIdx++, dummy.matrix);
     }
   }
+  ballastInst.instanceMatrix.needsUpdate = true;
+  sleeperInst.instanceMatrix.needsUpdate = true;
+  markRailMesh(ballastInst, false);
+  markRailMesh(sleeperInst, false);
 
-  // 2. 双轨钢梁（每格 1 段；邻接跨河桥拱时平滑倾斜过渡）
+  // 2. 双轨钢梁（合批为 1 个单位长度 InstancedMesh，按每段斜率与长度缩放，大幅缩减 Draw Call）
   const stepCount = Math.max(1, maxX - minX);
+  const unitRailGeo = applyVertexCreviceAO(new THREE.BoxGeometry(1.0, 0.018, 0.036), { minAo: 0.88 });
+  bucket.geometries.push(unitRailGeo);
+  const railInst = new THREE.InstancedMesh(unitRailGeo, steelMat, stepCount * 2);
+  let rIdx = 0;
   for (let i = 0; i < stepCount; i++) {
     const f0 = minX + i;
     const f1 = minX + i + 1;
@@ -1158,16 +1181,17 @@ function buildRailTrackAndStationGroup(opts: {
     const slope = Math.atan2(dy, dx);
     const midX = (p0.wx + p1.wx) * 0.5;
     const midY = (p0.wy + p1.wy) * 0.5 + 0.028;
-    const segGeo = applyVertexCreviceAO(new THREE.BoxGeometry(segLen, 0.018, 0.036), { minAo: 0.88 });
-    bucket.geometries.push(segGeo);
 
     for (const zOff of [-0.14, 0.14]) {
-      const rail = new THREE.Mesh(segGeo, steelMat);
-      rail.position.set(midX, midY, p0.wz + zOff);
-      rail.rotation.z = slope;
-      markRailMesh(rail, false);
+      dummy.position.set(midX, midY, p0.wz + zOff);
+      dummy.rotation.set(0, 0, slope);
+      dummy.scale.set(segLen, 1, 1);
+      dummy.updateMatrix();
+      railInst.setMatrixAt(rIdx++, dummy.matrix);
     }
   }
+  railInst.instanceMatrix.needsUpdate = true;
+  markRailMesh(railInst, false);
 
   // 3. 西端终点车档（targetStationX）
   const st = sampleRailWorld(Math.max(minX, Math.min(cols - 1, railSpec.stationX)));

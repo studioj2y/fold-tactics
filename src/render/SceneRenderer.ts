@@ -11,7 +11,8 @@ import type {
   TerrainId,
   TileState,
   UnitState,
-  UnitTypeId
+  UnitTypeId,
+  WeatherType
 } from '../core/types';
 import { hashTile } from './BoardPaperComposer';
 import type { QualityPreset } from '../ui/userPreferences';
@@ -43,7 +44,6 @@ import {
 import {
   HEX_BRIDGE_ARCH_CROWN,
   buildHexPopUpBookBoard,
-  buildHexTacticalOverlay,
   isHexBridgeTile,
   selectBoardLanternAnchors,
   updateRiverAnimItems,
@@ -51,6 +51,51 @@ import {
   type RailTrackVisualSpec,
   type RiverAnimatedItem
 } from './HexBoardMeshBuilder';
+import {
+  buildNonDestructiveStaticBatches,
+  mergeStaticMeshesInGroup
+} from './geometryBatch';
+import { SceneOverlayController } from './SceneOverlayController';
+import {
+  CAMERA_FOV_DEG,
+  DEFAULT_PITCH_DEG,
+  DEFAULT_YAW_DEG,
+  LAYER_TO_WORLD_Y,
+  TURNTABLE_MODEL_INVENTORY,
+  computeCameraDistance,
+  createDisposableBucket,
+  disposeBucket,
+  getFactionReadyAccentHex,
+  getTerrainSurfaceLayers,
+  getUnitBadgeTopLayers,
+  mapTerrainToModelKind,
+  type BuiltUnitRecord,
+  type CameraPitch,
+  type DyingUnitStandIn,
+  type IntegerZoom,
+  type MatchRenderOverlay,
+  type MutableUnitPickTarget3D,
+  type SceneViewMode,
+  type TerrainSurfaceEntry,
+  type TileTerrainCacheEntry,
+  type TurntableAngle,
+  type TurntableShotSpec,
+  type UnitAnimBinding
+} from './sceneHelpers';
+
+export {
+  TURNTABLE_MODEL_INVENTORY,
+  computeCameraDistance,
+  getFactionReadyAccentHex,
+  getTerrainSurfaceLayers,
+  getUnitBadgeTopLayers,
+  type CameraPitch,
+  type IntegerZoom,
+  type MatchRenderOverlay,
+  type SceneViewMode,
+  type TurntableAngle,
+  type TurntableShotSpec
+};
 import {
   HEX_DIR_ANGLES_RAD,
   HEX_RADIUS,
@@ -89,40 +134,6 @@ import {
 } from './PaperPicking';
 import { zoomFactorToDistanceDivisor, type TacticalFocusTarget } from './tacticalFocus';
 
-export type TurntableAngle = 'front' | 'top' | 'macro';
-
-export interface TurntableShotSpec {
-  readonly category: 'terrain' | 'unit' | 'boss';
-  readonly id: string;
-  readonly faction?: FactionId;
-  readonly angle?: TurntableAngle;
-  readonly biome?: BiomeDeskId;
-  readonly yawDeg?: number;
-}
-
-export const TURNTABLE_MODEL_INVENTORY: {
-  readonly terrain: readonly CardstockTerrainModelKind[];
-  readonly unit: readonly UnitTypeId[];
-  readonly boss: readonly BossPartId[];
-} = {
-  terrain: [
-    'mountain_a',
-    'mountain_b',
-    'forest_a',
-    'forest_b',
-    'factory',
-    'hq',
-    'com_tower',
-    'city',
-    'airport',
-    'pipe_wall',
-    'pipe_seam',
-    'mud'
-  ],
-  unit: ['INF', 'EXO', 'SCT', 'SUP', 'LT', 'HOV', 'WLK', 'LEV', 'HOW', 'KAT', 'FLK', 'GUN'],
-  boss: ['engine', 'boiler', 'turret']
-};
-
 declare global {
   interface Window {
     __IRONSTACK_FRAMES__?: number;
@@ -134,194 +145,6 @@ declare global {
   }
 }
 
-export type SceneViewMode = 'match' | 'diorama' | 'catalog' | 'welcome_book' | 'turntable';
-export type IntegerZoom = 1 | 2 | 3;
-export type CameraPitch = 46 | 58;
-
-export interface MatchRenderOverlay {
-  readonly reachableCoords: readonly Coord[];
-  readonly attackableCoords: readonly Coord[];
-  readonly zocCoords: readonly Coord[];
-  readonly pathCoords: readonly Coord[];
-  readonly auraHexes?: ReadonlyArray<{ readonly coord: Coord; readonly colorHex: string }>;
-  readonly fogCoords?: ReadonlyArray<Coord>;
-  readonly visionRingCoords?: ReadonlyArray<Coord>;
-  readonly visionPreviewFogCoords?: ReadonlyArray<Coord>;
-  readonly telegraphCoords?: ReadonlyArray<Coord>;
-  readonly dangerCoords?: ReadonlyArray<Coord>;
-  readonly cursorCoord: Coord | null;
-  readonly pendingUnitOverride?: {
-    readonly unitId: string;
-    readonly pos: Coord;
-    readonly hullYaw?: number;
-    readonly turretYaw?: number;
-  } | null;
-}
-
-const DEFAULT_PITCH_DEG: CameraPitch = 46;
-const DEFAULT_YAW_DEG = 0;
-const CAMERA_FOV_DEG = MATCH_CAMERA_FOV_DEG;
-const LAYER_TO_WORLD_Y = 0.022;
-
-export function getTerrainSurfaceLayers(terrain: TerrainId): number {
-  switch (terrain) {
-    case 'river':
-    case 'mud':
-      return 1;
-    case 'road':
-    case 'drawbridge':
-      return 4;
-    case 'mountain':
-      return 10;
-    case 'forest':
-    case 'city':
-    case 'factory':
-    case 'airport':
-    case 'hq':
-    case 'com_tower':
-      return 4;
-    default:
-      return 2;
-  }
-}
-
-export function getUnitBadgeTopLayers(unitType: UnitTypeId, terrain: TerrainId): number {
-  const base = getTerrainSurfaceLayers(terrain);
-  if (unitType === 'GUN') return base + 36;
-  if (unitType === 'LEV' || unitType === 'WLK') return base + 26;
-  return base + 20;
-}
-
-export function computeCameraDistance(
-  cols: number,
-  rows: number,
-  aspect: number,
-  pitchDeg: number,
-  zoomFactor: number,
-  useHexBounds = true,
-  fovDeg = CAMERA_FOV_DEG
-): number {
-  const safeAspect = Math.max(0.6, aspect);
-  const tanHalfFov = Math.tan(((fovDeg * 0.5) * Math.PI) / 180);
-  const sinPitch = Math.sin((pitchDeg * Math.PI) / 180);
-  const effectiveW = useHexBounds ? getBoardWorldBounds(cols, rows).width + 1.4 : cols + 2.2;
-  const effectiveH = useHexBounds ? getBoardWorldBounds(cols, rows).depth + 1.0 : rows + 1.8;
-  const dW = effectiveW / 0.86 / (2 * tanHalfFov * safeAspect);
-  const dH = (effectiveH * sinPitch + 1.4) / 0.80 / (2 * tanHalfFov);
-  const d1x = Math.max(12, dW, dH);
-  return d1x / zoomFactorToDistanceDivisor(zoomFactor);
-}
-
-interface UnitAnimBinding {
-  readonly unitId: string;
-  readonly root: THREE.Group;
-  readonly hullPivot: THREE.Group;
-  readonly turretPivot: THREE.Group | null;
-  readonly contactDecal: THREE.Mesh;
-  baseX: number;
-  baseY: number;
-  baseZ: number;
-  baseScale: number;
-  hasYawOverride: boolean;
-  mode: 'static' | 'idle_rock' | 'hover';
-  readonly phase: number;
-}
-
-interface MutableUnitPickTarget3D {
-  coord: Coord;
-  readonly object: THREE.Object3D;
-  readonly isAirborne: boolean;
-  readonly isTallTarget?: boolean;
-  readonly worldCenter: THREE.Vector3;
-  readonly boundingRadius: number;
-}
-
-interface TileTerrainCacheEntry {
-  readonly sig: string;
-  readonly objects: readonly THREE.Object3D[];
-  readonly anims: readonly CardstockAnimatedItem[];
-  readonly beacons: readonly THREE.Mesh[];
-  readonly bucket: CardstockDisposableBucket;
-}
-
-interface BuiltUnitRecord {
-  readonly unit: UnitState;
-  readonly isReadyActive: boolean;
-  readonly root: THREE.Group;
-  readonly hullPivot: THREE.Group;
-  readonly turretPivot: THREE.Group | null;
-  readonly readyRings: readonly THREE.Mesh[];
-  readonly pickTarget: MutableUnitPickTarget3D;
-  readonly animBinding: UnitAnimBinding;
-}
-
-interface TerrainSurfaceEntry {
-  readonly baseY: number;
-  readonly mountOffset: CardstockUnitMountOffset;
-}
-
-function createDisposableBucket(): CardstockDisposableBucket {
-  return { geometries: [], materials: [], textures: [] };
-}
-
-function disposeBucket(bucket: CardstockDisposableBucket): void {
-  for (const m of bucket.materials) m.dispose();
-  for (const g of bucket.geometries) g.dispose();
-  for (const t of bucket.textures) t.dispose();
-  bucket.materials.length = 0;
-  bucket.geometries.length = 0;
-  bucket.textures.length = 0;
-}
-
-function mapTerrainToModelKind(terrain: TerrainId, gx: number, gy: number): CardstockTerrainModelKind | null {
-  switch (terrain) {
-    case 'mountain':
-      return hashTile(gx, gy, 5) > 0.5 ? 'mountain_b' : 'mountain_a';
-    case 'forest':
-      return hashTile(gx, gy, 9) > 0.5 ? 'forest_b' : 'forest_a';
-    case 'factory':
-    case 'hq':
-    case 'com_tower':
-    case 'city':
-    case 'airport':
-    case 'pipe_wall':
-    case 'pipe_seam':
-    case 'mud':
-      return terrain;
-    default:
-      return null;
-  }
-}
-
-interface FogPeelAnimItem {
-  readonly anchor: THREE.Group;
-  readonly hinge: THREE.Group;
-  readonly baseY: number;
-  readonly paperMat: THREE.MeshBasicMaterial;
-  readonly inkMat: THREE.MeshBasicMaterial;
-  readonly geometries: THREE.BufferGeometry[];
-  readonly spring: FlapSpring;
-  ageSec: number;
-}
-
-interface DyingUnitStandIn {
-  readonly unitId: string;
-  readonly root: THREE.Group;
-  readonly hullPivot: THREE.Group;
-  readonly contactDecal: THREE.Mesh;
-  readonly baseX: number;
-  readonly baseY: number;
-  readonly baseZ: number;
-  remainingSec: number;
-  readonly bucket: CardstockDisposableBucket;
-}
-
-export function getFactionReadyAccentHex(faction: FactionId | 'neutral'): string {
-  return faction === 'neutral'
-    ? PAPER_PALETTE.factions.amber[1]
-    : PAPER_PALETTE.factions[faction][1];
-}
-
 export class SceneRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -331,23 +154,19 @@ export class SceneRenderer {
   private readonly materialDisposables = createDisposableBucket();
   private readonly stageDisposables = createDisposableBucket();
   private readonly terrainDisposables = createDisposableBucket();
-  private readonly staticOverlayDisposables = createDisposableBucket();
-  private readonly dynamicOverlayDisposables = createDisposableBucket();
-  private readonly cursorDisposables = createDisposableBucket();
+  private readonly terrainBatchDisposables = createDisposableBucket();
   private readonly unitDisposables = createDisposableBucket();
+  private readonly unitBatchDisposables = createDisposableBucket();
   private readonly bossDisposables = createDisposableBucket();
 
   private readonly stageGroup = new THREE.Group();
   private readonly terrainGroup = new THREE.Group();
-  private readonly overlayGroup = new THREE.Group();
-  private readonly staticOverlayGroup = new THREE.Group();
-  private readonly dynamicOverlayGroup = new THREE.Group();
-  private readonly showcaseOverlayGroup = new THREE.Group();
-  private readonly cursorGroup = new THREE.Group();
+  private readonly terrainBatchGroup = new THREE.Group();
+  private readonly overlayCtrl: SceneOverlayController;
   private readonly unitsGroup = new THREE.Group();
+  private readonly unitsBatchGroup = new THREE.Group();
   private readonly dyingUnitsGroup = new THREE.Group();
   private readonly bossGroup = new THREE.Group();
-  private readonly fogPeelGroup = new THREE.Group();
   private readonly fxPool = new PaperFxPool();
 
   private boardCols = 10;
@@ -374,13 +193,17 @@ export class SceneRenderer {
   private terrainSurfaceMap = new Map<string, TerrainSurfaceEntry>();
   private terrainRootMap = new Map<string, THREE.Group>();
   private readonly tileTerrainRecords = new Map<string, TileTerrainCacheEntry>();
+  private hiddenTerrainSourceMeshes: THREE.Mesh[] = [];
+  private terrainBatchNeedsRebuild = false;
+  private hiddenUnitSourceMeshes: THREE.Mesh[] = [];
+  private unitBatchNeedsRebuild = false;
   private readonly builtUnitRecords = new Map<string, BuiltUnitRecord>();
   private lastPreviewUnitId: string | null = null;
   private sharedBeaconGeo: THREE.BufferGeometry | null = null;
   private sharedBeaconBackGeo: THREE.BufferGeometry | null = null;
   private sharedBeaconMats: Partial<Record<FactionId | 'neutral', THREE.MeshBasicMaterial>> = {};
+  private readonly sharedBeaconMatList: THREE.MeshBasicMaterial[] = [];
   private sharedBeaconBackMat: THREE.MeshBasicMaterial | null = null;
-  private cursorMesh: THREE.Mesh | null = null;
   private cachedCanvasRect: DOMRect | null = null;
   private readonly projScratch = new THREE.Vector3();
   private readonly focalScratch = new THREE.Vector3();
@@ -393,11 +216,7 @@ export class SceneRenderer {
   private recordedHopUnits = new Set<string>();
   private unitFlapSprings = new Map<string, FlapSpring>();
   private terrainFlapSprings = new Map<string, FlapSpring>();
-  private fogPeelItems: FogPeelAnimItem[] = [];
   private dyingUnitStandIns: DyingUnitStandIn[] = [];
-  private lastFogTrackOwner: number | null = null;
-  private lastFogKeySet = new Set<string>();
-  private lastWasFullBoardCurtain = false;
   private readyBeaconMeshes: THREE.Mesh[] = [];
   private readyUnitRingMeshes: THREE.Mesh[] = [];
   private powerReadyRingMeshes: THREE.Mesh[] = [];
@@ -411,6 +230,11 @@ export class SceneRenderer {
   private fillLight: THREE.DirectionalLight | null = null;
   private currentLanternIntensity = PAPER_WEATHER_MOODS.clear.lanternIntensity;
   private readonly moodTargetColor = new THREE.Color();
+  private lastWeatherKind: WeatherType = 'clear';
+  private weatherLerpRemainingSec = 0;
+  private lastAmbientStepMs = 0;
+  private lastIdleRenderMs = 0;
+  private lastActiveMotionMs = 0;
 
   private cardstockMats: CardstockMaterialLibrary | null = null;
   private macroPost: MacroPostPipeline | null = null;
@@ -481,9 +305,6 @@ export class SceneRenderer {
   private lastOccupiedKey = '';
   private lastPendingKey = '';
   private lastPowerReadyKey = '';
-  private lastFogMaskKey = '';
-  private lastStaticOverlayKey = '';
-  private lastDynamicOverlayKey = '';
 
   private rafId: number | null = null;
   private lastTime = 0;
@@ -560,6 +381,7 @@ export class SceneRenderer {
       alpha: false,
       powerPreference: 'high-performance'
     });
+    this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(
       computeEffectivePixelRatio(width, height, window.devicePixelRatio || 1, this.getPixelBudget())
     );
@@ -585,25 +407,23 @@ export class SceneRenderer {
       160
     );
 
-    this.overlayGroup.userData.skipGtao = true;
-    this.staticOverlayGroup.userData.skipGtao = true;
-    this.dynamicOverlayGroup.userData.skipGtao = true;
-    this.showcaseOverlayGroup.userData.skipGtao = true;
-    this.cursorGroup.userData.skipGtao = true;
-    this.fogPeelGroup.userData.skipGtao = true;
+    this.overlayCtrl = new SceneOverlayController({
+      ensureCardstockLibrary: () => this.ensureCardstockLibrary(),
+      toBoardTileInputs: (tiles, players) => this.toBoardTileInputs(tiles, players),
+      getTerrainSurface: (key) => this.terrainSurfaceMap.get(key)
+    });
     this.fxPool.group.userData.skipGtao = true;
-    this.overlayGroup.add(this.staticOverlayGroup);
-    this.overlayGroup.add(this.dynamicOverlayGroup);
-    this.overlayGroup.add(this.showcaseOverlayGroup);
 
     this.scene.add(this.stageGroup);
     this.scene.add(this.terrainGroup);
-    this.scene.add(this.overlayGroup);
-    this.scene.add(this.cursorGroup);
+    this.scene.add(this.terrainBatchGroup);
+    this.scene.add(this.overlayCtrl.overlayGroup);
+    this.scene.add(this.overlayCtrl.cursorGroup);
     this.scene.add(this.unitsGroup);
+    this.scene.add(this.unitsBatchGroup);
     this.scene.add(this.dyingUnitsGroup);
     this.scene.add(this.bossGroup);
-    this.scene.add(this.fogPeelGroup);
+    this.scene.add(this.overlayCtrl.fogPeelGroup);
     this.scene.add(this.fxPool.group);
 
     this.resize();
@@ -659,7 +479,8 @@ export class SceneRenderer {
     const keyLight = new THREE.DirectionalLight(mood.keyHex, mood.keyIntensity);
     keyLight.position.set(-10.5, 11.2, 6.2);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.getShadowMapSize();
+    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     keyLight.shadow.camera.left = -spanX;
     keyLight.shadow.camera.right = spanX;
     keyLight.shadow.camera.top = spanZ;
@@ -698,18 +519,6 @@ export class SceneRenderer {
     }
   }
 
-  private clearFogPeelItems(): void {
-    for (const item of this.fogPeelItems) {
-      this.fogPeelGroup.remove(item.anchor);
-      item.paperMat.dispose();
-      item.inkMat.dispose();
-      for (const g of item.geometries) {
-        g.dispose();
-      }
-    }
-    this.fogPeelItems = [];
-  }
-
   private clearDyingUnitStandIns(): void {
     for (const item of this.dyingUnitStandIns) {
       this.dyingUnitsGroup.remove(item.root);
@@ -723,7 +532,87 @@ export class SceneRenderer {
     this.macroPost?.markGtaoDirty();
   }
 
+  private clearTerrainStaticBatch(): void {
+    for (let i = 0; i < this.hiddenTerrainSourceMeshes.length; i++) {
+      this.hiddenTerrainSourceMeshes[i]!.visible = true;
+    }
+    this.hiddenTerrainSourceMeshes = [];
+    this.clearGroup(this.terrainBatchGroup);
+    disposeBucket(this.terrainBatchDisposables);
+    this.terrainBatchNeedsRebuild = false;
+  }
+
+  private rebuildTerrainStaticBatch(): void {
+    this.clearTerrainStaticBatch();
+    if (this.viewMode !== 'match' || this.tileTerrainRecords.size === 0) {
+      return;
+    }
+    const skipSet = new Set<THREE.Object3D>();
+    for (const anim of this.terrainAnimItems) {
+      skipSet.add(anim.group);
+    }
+    for (const beacon of this.readyBeaconMeshes) {
+      skipSet.add(beacon);
+    }
+    for (const key of this.terrainFlapSprings.keys()) {
+      const root = this.terrainRootMap.get(key);
+      if (root) {
+        skipSet.add(root);
+      }
+    }
+    this.hiddenTerrainSourceMeshes = buildNonDestructiveStaticBatches(
+      this.terrainGroup,
+      this.terrainBatchGroup,
+      this.terrainBatchDisposables,
+      skipSet,
+      { bakePaperColor: true, includeContactDecals: true }
+    );
+  }
+
+  private clearStaticUnitBatch(): void {
+    for (let i = 0; i < this.hiddenUnitSourceMeshes.length; i++) {
+      this.hiddenUnitSourceMeshes[i]!.visible = true;
+    }
+    this.hiddenUnitSourceMeshes = [];
+    this.clearGroup(this.unitsBatchGroup);
+    disposeBucket(this.unitBatchDisposables);
+    this.unitBatchNeedsRebuild = false;
+  }
+
+  private rebuildStaticUnitBatch(): void {
+    this.clearStaticUnitBatch();
+    if (
+      this.viewMode !== 'match' ||
+      this.unitAnimBindings.length === 0 ||
+      this.fxPool.hasActiveEffects()
+    ) {
+      if (this.viewMode === 'match' && this.unitAnimBindings.length > 0) {
+        this.unitBatchNeedsRebuild = true;
+      }
+      return;
+    }
+    const skipSet = new Set<THREE.Object3D>();
+    for (const b of this.unitAnimBindings) {
+      if (this.unitFlapSprings.has(b.unitId) || b.unitId === this.lastPreviewUnitId) {
+        skipSet.add(b.root);
+      } else if (b.mode !== 'static') {
+        // 仅跳过动态摇摆/悬停的 hullPivot，让其底部的静态接触影 contactDecal 照常合批
+        skipSet.add(b.hullPivot);
+      }
+    }
+    for (const r of this.readyUnitRingMeshes) skipSet.add(r);
+    for (const r of this.powerReadyRingMeshes) skipSet.add(r);
+    this.hiddenUnitSourceMeshes = buildNonDestructiveStaticBatches(
+      this.unitsGroup,
+      this.unitsBatchGroup,
+      this.unitBatchDisposables,
+      skipSet,
+      { bakePaperColor: true, includeContactDecals: true }
+    );
+  }
+
   private clearTileTerrainRecords(): void {
+    this.clearTerrainStaticBatch();
     for (const rec of this.tileTerrainRecords.values()) {
       disposeBucket(rec.bucket);
     }
@@ -731,6 +620,7 @@ export class SceneRenderer {
     this.sharedBeaconGeo = null;
     this.sharedBeaconBackGeo = null;
     this.sharedBeaconMats = {};
+    this.sharedBeaconMatList.length = 0;
     this.sharedBeaconBackMat = null;
   }
 
@@ -751,6 +641,7 @@ export class SceneRenderer {
       polygonOffsetUnits: -2
     });
     this.sharedBeaconMats[faction] = mat;
+    this.sharedBeaconMatList.push(mat);
     this.terrainDisposables.materials.push(mat);
     return mat;
   }
@@ -759,12 +650,9 @@ export class SceneRenderer {
     this.clearGroup(this.stageGroup);
     this.clearGroup(this.terrainGroup);
     this.clearTileTerrainRecords();
-    this.clearGroup(this.staticOverlayGroup);
-    this.clearGroup(this.dynamicOverlayGroup);
-    this.clearGroup(this.showcaseOverlayGroup);
-    this.clearGroup(this.cursorGroup);
-    this.cursorMesh = null;
+    this.overlayCtrl.clearAll();
     this.clearGroup(this.unitsGroup);
+    this.clearStaticUnitBatch();
     this.clearDyingUnitStandIns();
     this.clearGroup(this.bossGroup);
     this.builtUnitRecords.clear();
@@ -773,7 +661,6 @@ export class SceneRenderer {
     this.lastBossStageKey = '';
     this.lastBossPartStateKey = '';
     this.lastPreviewUnitId = null;
-    this.clearFogPeelItems();
     this.pickTargets3D = [];
     this.bossPickTargets3D = [];
     this.terrainSurfaceMap.clear();
@@ -785,9 +672,6 @@ export class SceneRenderer {
     this.powerReadyRingMeshes = [];
     this.focalOverrideCoord = null;
     this.currentFocalDist = 0;
-    this.lastFogTrackOwner = null;
-    this.lastFogKeySet.clear();
-    this.lastWasFullBoardCurtain = false;
     this.cardstockMats?.updateFogMask(0, 0, []);
     this.unitAnimBindings = [];
     this.dioramaAnimItems = [];
@@ -797,6 +681,8 @@ export class SceneRenderer {
     this.keyLight = null;
     this.fillLight = null;
     this.currentLanternIntensity = PAPER_WEATHER_MOODS.clear.lanternIntensity;
+    this.lastWeatherKind = 'clear';
+    this.weatherLerpRemainingSec = 0;
     this.matchState = null;
     this.lastMatchTiles = null;
     this.lastMatchUnits = null;
@@ -806,15 +692,9 @@ export class SceneRenderer {
     this.lastOccupiedKey = '';
     this.lastPendingKey = '';
     this.lastPowerReadyKey = '';
-    this.lastFogMaskKey = '';
-    this.lastStaticOverlayKey = '';
-    this.lastDynamicOverlayKey = '';
     this.fxPool.reset();
     disposeBucket(this.stageDisposables);
     disposeBucket(this.terrainDisposables);
-    disposeBucket(this.staticOverlayDisposables);
-    disposeBucket(this.dynamicOverlayDisposables);
-    disposeBucket(this.cursorDisposables);
     disposeBucket(this.unitDisposables);
     disposeBucket(this.bossDisposables);
     if (this.macroPost) {
@@ -897,6 +777,17 @@ export class SceneRenderer {
       bucket: this.stageDisposables,
       includeDeskProps,
       biomeId
+    });
+    const stageSkipSet = new Set<THREE.Object3D>();
+    for (const item of board.riverAnimItems) {
+      if (item.kind === 'ripple_glide') {
+        stageSkipSet.add(item.group);
+      } else {
+        stageSkipSet.add(item.mesh);
+      }
+    }
+    mergeStaticMeshesInGroup(board.boardGroup, this.stageDisposables, stageSkipSet, {
+      bakePaperColor: true
     });
     this.stageGroup.add(board.boardGroup);
     this.riverAnimItems = board.riverAnimItems;
@@ -1138,6 +1029,7 @@ export class SceneRenderer {
       for (const b of rec.beacons) this.readyBeaconMeshes.push(b);
     }
     if (changedAny) {
+      this.rebuildTerrainStaticBatch();
       this.markShadowDirty();
     }
   }
@@ -1339,6 +1231,7 @@ export class SceneRenderer {
     override: MatchRenderOverlay['pendingUnitOverride']
   ): void {
     this.clearGroup(this.unitsGroup);
+    this.clearStaticUnitBatch();
     disposeBucket(this.unitDisposables);
     this.pickTargets3D = [];
     this.unitAnimBindings = [];
@@ -1374,6 +1267,7 @@ export class SceneRenderer {
         isPowerChargedCo
       });
     }
+    this.rebuildStaticUnitBatch();
     this.markShadowDirty();
   }
 
@@ -1435,266 +1329,11 @@ export class SceneRenderer {
   }
 
   private updateCursorMesh(state: GameState, cursorCoord: Coord | null): void {
-    if (!cursorCoord) {
-      if (this.cursorMesh) {
-        this.cursorMesh.visible = false;
-      }
-      return;
-    }
-    if (!this.cursorMesh) {
-      const verts = getPointyHexVertices2D(0.915 * HEX_RADIUS);
-      const pos: number[] = [];
-      const indices: number[] = [];
-      const halfThick = 0.015;
-      for (let edge = 0; edge < 6; edge++) {
-        const a = verts[edge]!;
-        const b = verts[(edge + 1) % 6]!;
-        const dx = b[0] - a[0];
-        const dz = b[1] - a[1];
-        const len = Math.hypot(dx, dz);
-        const nx = -dz / len;
-        const nz = dx / len;
-        const base = pos.length / 3;
-        pos.push(
-          a[0] - nx * halfThick,
-          0,
-          a[1] - nz * halfThick,
-          a[0] + nx * halfThick,
-          0,
-          a[1] + nz * halfThick,
-          b[0] - nx * halfThick,
-          0,
-          b[1] - nz * halfThick,
-          b[0] + nx * halfThick,
-          0,
-          b[1] + nz * halfThick
-        );
-        indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-      }
-      const cGeo = new THREE.BufferGeometry();
-      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      cGeo.setIndex(indices);
-      cGeo.computeVertexNormals();
-      const cursorMat = new THREE.MeshBasicMaterial({
-        color: PAPER_PALETTE.ink,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3
-      });
-      this.cursorDisposables.geometries.push(cGeo);
-      this.cursorDisposables.materials.push(cursorMat);
-      const mesh = new THREE.Mesh(cGeo, cursorMat);
-      mesh.renderOrder = 28;
-      mesh.userData.overlayKind = 'cursor';
-      mesh.userData.skipGtao = true;
-      this.cursorGroup.add(mesh);
-      this.cursorMesh = mesh;
-    }
-    const { wx, wz } = hexToWorld(cursorCoord.x, cursorCoord.y, state.width, state.height);
-    const surfY =
-      this.terrainSurfaceMap.get(`${cursorCoord.x},${cursorCoord.y}`)?.baseY ?? HEX_SLAB_HEIGHT + 0.018;
-    this.cursorMesh.position.set(wx, surfY + 0.004, wz);
-    this.cursorMesh.visible = true;
+    this.overlayCtrl.updateCursorMesh(state, cursorCoord);
   }
 
   private rebuildMatchOverlays(state: GameState, overlay: MatchRenderOverlay): void {
-    this.focalOverrideCoord =
-      overlay.pendingUnitOverride?.pos ??
-      (overlay.pathCoords.length > 0
-        ? overlay.pathCoords[overlay.pathCoords.length - 1]!
-        : overlay.cursorCoord);
-
-    this.updateCursorMesh(state, overlay.cursorCoord);
-
-    const auraHexes = overlay.auraHexes ?? [];
-    const fogCoords = overlay.fogCoords ?? [];
-    const visionRingCoords = overlay.visionRingCoords ?? [];
-    const visionPreviewFogCoords = overlay.visionPreviewFogCoords ?? [];
-    const telegraphCoords = overlay.telegraphCoords ?? [];
-    const dangerCoords = overlay.dangerCoords ?? [];
-
-    const fogKey = fogCoords.map((c) => `${c.x},${c.y}`).join(';');
-    if (fogKey !== this.lastFogMaskKey) {
-      this.lastFogMaskKey = fogKey;
-      const mats = this.ensureCardstockLibrary();
-      mats.updateFogMask(state.width, state.height, fogCoords);
-    }
-
-    const staticKey = [
-      overlay.reachableCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      auraHexes.map((a) => `${a.coord.x},${a.coord.y}:${a.colorHex}`).join(';'),
-      fogKey
-    ].join('|');
-
-    if (staticKey !== this.lastStaticOverlayKey) {
-      this.lastStaticOverlayKey = staticKey;
-      this.clearGroup(this.staticOverlayGroup);
-      disposeBucket(this.staticOverlayDisposables);
-      const hasStatic =
-        overlay.reachableCoords.length > 0 || auraHexes.length > 0 || fogCoords.length > 0;
-      if (hasStatic) {
-        const mats = this.ensureCardstockLibrary();
-        const builtStatic = buildHexTacticalOverlay({
-          cols: state.width,
-          rows: state.height,
-          tiles: this.toBoardTileInputs(state.tiles, state.players),
-          overlay: {
-            reachableCoords: overlay.reachableCoords,
-            attackableCoords: [],
-            zocCoords: [],
-            pathCoords: [],
-            auraHexes,
-            fogCoords,
-            visionRingCoords: [],
-            visionPreviewFogCoords: []
-          },
-          mats,
-          bucket: this.staticOverlayDisposables
-        });
-        this.staticOverlayGroup.add(builtStatic);
-      }
-    }
-
-    const dynamicKey = [
-      overlay.attackableCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      overlay.zocCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      overlay.pathCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      visionRingCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      visionPreviewFogCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      telegraphCoords.map((c) => `${c.x},${c.y}`).join(';'),
-      dangerCoords.map((c) => `${c.x},${c.y}`).join(';')
-    ].join('|');
-
-    if (dynamicKey !== this.lastDynamicOverlayKey) {
-      this.lastDynamicOverlayKey = dynamicKey;
-      this.clearGroup(this.dynamicOverlayGroup);
-      disposeBucket(this.dynamicOverlayDisposables);
-      const hasDynamic =
-        overlay.attackableCoords.length > 0 ||
-        overlay.zocCoords.length > 0 ||
-        overlay.pathCoords.length > 0 ||
-        visionRingCoords.length > 0 ||
-        visionPreviewFogCoords.length > 0 ||
-        telegraphCoords.length > 0 ||
-        dangerCoords.length > 0;
-      if (hasDynamic) {
-        const mats = this.ensureCardstockLibrary();
-        const builtDynamic = buildHexTacticalOverlay({
-          cols: state.width,
-          rows: state.height,
-          tiles: this.toBoardTileInputs(state.tiles, state.players),
-          overlay: {
-            reachableCoords: [],
-            attackableCoords: overlay.attackableCoords,
-            zocCoords: overlay.zocCoords,
-            pathCoords: overlay.pathCoords,
-            auraHexes: [],
-            fogCoords: [],
-            visionRingCoords,
-            visionPreviewFogCoords,
-            telegraphCoords,
-            dangerCoords
-          },
-          mats,
-          bucket: this.dynamicOverlayDisposables
-        });
-        this.dynamicOverlayGroup.add(builtDynamic);
-      }
-    }
-  }
-
-  private createFogPeelFlapItem(
-    coord: Coord,
-    cols: number,
-    rows: number,
-    centroidX: number,
-    centroidZ: number,
-    delaySec: number,
-    jitter: number
-  ): FogPeelAnimItem {
-    const { wx, wz } = hexToWorld(coord.x, coord.y, cols, rows);
-    const baseY = (this.terrainSurfaceMap.get(`${coord.x},${coord.y}`)?.baseY ?? HEX_SLAB_HEIGHT + 0.018) + 0.008;
-    const dx = wx - centroidX;
-    const dz = wz - centroidZ;
-    const yaw = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : 0;
-
-    const anchor = new THREE.Group();
-    anchor.position.set(wx, baseY, wz);
-    anchor.rotation.y = yaw;
-    anchor.userData.skipGtao = true;
-
-    const hingeOffset = 0.46 * HEX_RADIUS;
-    const hinge = new THREE.Group();
-    hinge.position.set(0, 0, hingeOffset);
-    hinge.userData.skipGtao = true;
-    anchor.add(hinge);
-
-    const verts = getPointyHexVertices2D(0.92 * HEX_RADIUS);
-    const pos: number[] = [0, 0, 0];
-    const idx: number[] = [];
-    for (const [vx, vz] of verts) {
-      pos.push(vx, 0, vz);
-    }
-    for (let i = 0; i < 6; i++) {
-      idx.push(0, 1 + ((i + 1) % 6), 1 + i);
-    }
-    const hexGeo = new THREE.BufferGeometry();
-    hexGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    hexGeo.setIndex(idx);
-    hexGeo.computeVertexNormals();
-
-    const stripGeo = new THREE.BoxGeometry(HEX_RADIUS * 1.12, 0.002, 0.012);
-
-    const paperMat = new THREE.MeshBasicMaterial({
-      color: PAPER_PALETTE.deskWood,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-    const inkMat = new THREE.MeshBasicMaterial({
-      color: PAPER_PALETTE.ink,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-
-    const flapMesh = new THREE.Mesh(hexGeo, paperMat);
-    flapMesh.position.set(0, 0, -hingeOffset);
-    flapMesh.rotation.y = -yaw;
-    flapMesh.renderOrder = 29;
-    flapMesh.userData.skipGtao = true;
-
-    for (const offset of [-0.12, 0.12] as const) {
-      const strip = new THREE.Mesh(stripGeo, inkMat);
-      strip.position.set(offset, 0.0015, offset * 0.5);
-      strip.rotation.y = Math.PI * 0.25;
-      strip.renderOrder = 30;
-      strip.userData.skipGtao = true;
-      flapMesh.add(strip);
-    }
-
-    hinge.add(flapMesh);
-    this.fogPeelGroup.add(anchor);
-
-    const spring = new FlapSpring({ p: 0, size: 0.30, jitter, delaySec });
-    spring.set(1);
-
-    return {
-      anchor,
-      hinge,
-      baseY,
-      paperMat,
-      inkMat,
-      geometries: [hexGeo, stripGeo],
-      spring,
-      ageSec: 0
-    };
+    this.focalOverrideCoord = this.overlayCtrl.rebuildMatchOverlays(state, overlay);
   }
 
   private updateFogPeelTransitions(
@@ -1702,55 +1341,7 @@ export class SceneRenderer {
     fogCoords: ReadonlyArray<Coord>,
     allowSpawn: boolean
   ): void {
-    const totalTiles = state.width * state.height;
-    const isFullBoardCurtain = totalTiles > 0 && fogCoords.length >= totalTiles;
-    const nextFogSet = new Set(fogCoords.map((c) => `${c.x},${c.y}`));
-
-    if (
-      allowSpawn &&
-      this.lastFogTrackOwner === state.activePlayer &&
-      !this.lastWasFullBoardCurtain &&
-      !isFullBoardCurtain &&
-      this.lastFogKeySet.size > 0
-    ) {
-      const revealed: Coord[] = [];
-      for (const k of this.lastFogKeySet) {
-        if (!nextFogSet.has(k)) {
-          const [xs, ys] = k.split(',');
-          revealed.push({ x: Number(xs), y: Number(ys) });
-        }
-      }
-      if (revealed.length >= 1 && revealed.length <= 64) {
-        let sumX = 0;
-        let sumZ = 0;
-        const pts = revealed.map((c) => {
-          const w = hexToWorld(c.x, c.y, state.width, state.height);
-          sumX += w.wx;
-          sumZ += w.wz;
-          return { c, wx: w.wx, wz: w.wz };
-        });
-        const cx = sumX / pts.length;
-        const cz = sumZ / pts.length;
-        pts.sort((a, b) => Math.hypot(a.wx - cx, a.wz - cz) - Math.hypot(b.wx - cx, b.wz - cz));
-        const capped = pts.slice(0, 28);
-        capped.forEach((entry, idx) => {
-          const item = this.createFogPeelFlapItem(
-            entry.c,
-            state.width,
-            state.height,
-            cx,
-            cz,
-            Math.min(0.14, idx * 0.012),
-            (idx % 3) - 1
-          );
-          this.fogPeelItems.push(item);
-        });
-      }
-    }
-
-    this.lastFogTrackOwner = state.activePlayer;
-    this.lastFogKeySet = nextFogSet;
-    this.lastWasFullBoardCurtain = isFullBoardCurtain;
+    this.overlayCtrl.updateFogPeelTransitions(state, fogCoords, allowSpawn);
   }
 
   private rebuildShowcase(): void {
@@ -1777,7 +1368,7 @@ export class SceneRenderer {
     const res = buildCardstockDioramaShowcase(
       this.stageGroup,
       this.terrainGroup,
-      this.showcaseOverlayGroup,
+      this.overlayCtrl.showcaseOverlayGroup,
       this.unitsGroup,
       mats,
       this.stageDisposables,
@@ -1799,7 +1390,7 @@ export class SceneRenderer {
     const res = buildWelcomeBookShowcase(
       this.stageGroup,
       this.terrainGroup,
-      this.showcaseOverlayGroup,
+      this.overlayCtrl.showcaseOverlayGroup,
       this.unitsGroup,
       mats,
       this.stageDisposables,
@@ -2090,7 +1681,25 @@ export class SceneRenderer {
     }
   }
 
+  public updateOverlayOnly(state: GameState, overlay: MatchRenderOverlay): void {
+    if (this.viewMode !== 'match' || !this.matchState) {
+      return;
+    }
+    this.lastActiveMotionMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    this.rebuildMatchOverlays(state, overlay);
+  }
+
+  public updateCursorOnly(coord: Coord | null): void {
+    if (this.viewMode !== 'match' || !this.matchState) {
+      return;
+    }
+    this.focalOverrideCoord = coord;
+    this.updateCursorMesh(this.matchState, coord);
+    this.lastActiveMotionMs = typeof performance !== 'undefined' ? performance.now() : 0;
+  }
+
   public setMatchState(state: GameState, overlay: MatchRenderOverlay): void {
+    this.lastActiveMotionMs = typeof performance !== 'undefined' ? performance.now() : 0;
     const prevState = this.matchState;
     this.matchState = state;
 
@@ -2183,9 +1792,7 @@ export class SceneRenderer {
       this.lastActionableKey = actionableKey;
       this.lastPeekKey = peekKey;
       this.lastOccupiedKey = occupiedKey;
-      this.lastFogMaskKey = '';
-      this.lastStaticOverlayKey = '';
-      this.lastDynamicOverlayKey = '';
+      this.overlayCtrl.resetCacheKeys();
     } else if (
       this.lastActionableKey !== actionableKey ||
       this.lastPeekKey !== peekKey ||
@@ -2825,13 +2432,30 @@ export class SceneRenderer {
 
   private getPixelBudget(): number {
     if (this.qualityPreset === 'eco') return 921_600;
-    if (this.qualityPreset === 'standard') return 1_400_000;
-    return 2_350_000;
+    if (this.qualityPreset === 'standard') return 1_150_000;
+    return 1_650_000;
+  }
+
+  private getShadowMapSize(): number {
+    return this.qualityPreset === 'high' ? 1536 : 1024;
   }
 
   public setQualityPreset(preset: QualityPreset): void {
     this.qualityPreset = preset;
     this.setMacroPostEnabled(preset !== 'eco');
+    this.macroPost?.setGBufferScale(
+      preset === 'standard' ? 0.45 : 0.5,
+      preset === 'standard' ? 0.35 : 0.4
+    );
+    if (this.keyLight) {
+      const targetSize = this.getShadowMapSize();
+      if (this.keyLight.shadow.mapSize.x !== targetSize) {
+        this.keyLight.shadow.mapSize.set(targetSize, targetSize);
+        this.keyLight.shadow.map?.dispose();
+        this.keyLight.shadow.map = null;
+        this.markShadowDirty();
+      }
+    }
     this.resize();
   }
 
@@ -3193,8 +2817,28 @@ export class SceneRenderer {
       }
 
       if (camMoved) {
+        this.lastActiveMotionMs = now;
         this.updateCameraTransform();
       }
+
+      this.macroPost?.setGtaoMotionStride(this.attractActive ? 4 : camMoved ? 3 : 0);
+
+      // 对战静置智能节能：无镜头运动/粒子/翻雾/跳格且超过 450ms 无交互时优雅节流至 30 FPS，任意操作当帧恢复满帧
+      const isMatchIdle =
+        this.viewMode === 'match' &&
+        !camMoved &&
+        !this.attractActive &&
+        this.unitFlapSprings.size === 0 &&
+        this.terrainFlapSprings.size === 0 &&
+        !this.overlayCtrl.hasActiveFogPeels() &&
+        this.dyingUnitStandIns.length === 0 &&
+        !this.fxPool.hasActiveEffects() &&
+        now - this.lastActiveMotionMs > 450;
+      if (isMatchIdle && now - this.lastIdleRenderMs < 32) {
+        this.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      this.lastIdleRenderMs = now;
 
       this.fxPool.update(dt);
       const activeWeather = this.viewMode === 'match' && this.matchState ? this.matchState.weather : 'clear';
@@ -3202,57 +2846,58 @@ export class SceneRenderer {
       const windMult = computePaperLifeWindMultiplier(activeWeather);
       this.fxPool.updateWeather(activeWeather, this.boardCols, this.boardRows, dt);
 
-      // 去滤镜纸艺天气光照色温插值
-      const targetMood = PAPER_WEATHER_MOODS[activeWeather];
-      const moodAlpha = 1 - Math.exp(-8 * dt);
-      this.cardstockMats?.updateWeatherMood(activeWeather, moodAlpha);
-      if (this.keyLight) {
-        this.moodTargetColor.setHex(targetMood.keyHex);
-        this.keyLight.color.lerp(this.moodTargetColor, moodAlpha);
-        this.keyLight.intensity += (targetMood.keyIntensity - this.keyLight.intensity) * moodAlpha;
+      // 去滤镜纸艺天气光照色温插值（收敛后自动短路跳过每帧灯光遍历）
+      if (activeWeather !== this.lastWeatherKind) {
+        this.lastWeatherKind = activeWeather;
+        this.weatherLerpRemainingSec = 1.25;
       }
-      if (this.fillLight) {
-        this.moodTargetColor.setHex(targetMood.fillHex);
-        this.fillLight.color.lerp(this.moodTargetColor, moodAlpha);
-        this.fillLight.intensity += (targetMood.fillIntensity - this.fillLight.intensity) * moodAlpha;
+      if (this.weatherLerpRemainingSec > 0) {
+        this.weatherLerpRemainingSec = Math.max(0, this.weatherLerpRemainingSec - dt);
+        const targetMood = PAPER_WEATHER_MOODS[activeWeather];
+        const moodAlpha = this.weatherLerpRemainingSec <= 0 ? 1 : 1 - Math.exp(-8 * dt);
+        this.cardstockMats?.updateWeatherMood(activeWeather, moodAlpha);
+        if (this.keyLight) {
+          this.moodTargetColor.setHex(targetMood.keyHex);
+          this.keyLight.color.lerp(this.moodTargetColor, moodAlpha);
+          this.keyLight.intensity += (targetMood.keyIntensity - this.keyLight.intensity) * moodAlpha;
+        }
+        if (this.fillLight) {
+          this.moodTargetColor.setHex(targetMood.fillHex);
+          this.fillLight.color.lerp(this.moodTargetColor, moodAlpha);
+          this.fillLight.intensity += (targetMood.fillIntensity - this.fillLight.intensity) * moodAlpha;
+        }
+        if (this.hemiLight) {
+          this.moodTargetColor.setHex(targetMood.hemiSkyHex);
+          this.hemiLight.color.lerp(this.moodTargetColor, moodAlpha);
+          this.moodTargetColor.setHex(targetMood.hemiGroundHex);
+          this.hemiLight.groundColor.lerp(this.moodTargetColor, moodAlpha);
+          this.hemiLight.intensity += (targetMood.hemiIntensity - this.hemiLight.intensity) * moodAlpha;
+        }
+        this.currentLanternIntensity += (targetMood.lanternIntensity - this.currentLanternIntensity) * moodAlpha;
+        this.cardstockMats?.updateLanternIntensity(this.currentLanternIntensity);
       }
-      if (this.hemiLight) {
-        this.moodTargetColor.setHex(targetMood.hemiSkyHex);
-        this.hemiLight.color.lerp(this.moodTargetColor, moodAlpha);
-        this.moodTargetColor.setHex(targetMood.hemiGroundHex);
-        this.hemiLight.groundColor.lerp(this.moodTargetColor, moodAlpha);
-        this.hemiLight.intensity += (targetMood.hemiIntensity - this.hemiLight.intensity) * moodAlpha;
-      }
-      this.currentLanternIntensity += (targetMood.lanternIntensity - this.currentLanternIntensity) * moodAlpha;
-      this.cardstockMats?.updateLanternIntensity(this.currentLanternIntensity);
 
       // 步进折痕铰链弹簧并驱动新出击座驾/单位/隆起山体与揭雾纸片翻散展开
-      for (let i = this.fogPeelItems.length - 1; i >= 0; i--) {
-        const item = this.fogPeelItems[i]!;
-        item.ageSec += dt;
-        const p = item.spring.step(dt);
-        const clampedP = Math.max(0, Math.min(1.25, p));
-        item.hinge.rotation.x = clampedP * 1.82;
-        item.anchor.position.y = item.baseY + clampedP * 0.14;
-        const fade = 1 - Math.max(0, Math.min(1, (clampedP - 0.42) / 0.56));
-        item.paperMat.opacity = 0.9 * fade;
-        item.inkMat.opacity = 0.65 * fade;
-        if (item.ageSec > 0.55 || (item.spring.atRest && item.spring.p >= 0.96)) {
-          this.fogPeelGroup.remove(item.anchor);
-          item.paperMat.dispose();
-          item.inkMat.dispose();
-          for (const g of item.geometries) {
-            g.dispose();
-          }
-          this.fogPeelItems.splice(i, 1);
-        }
-      }
+      this.overlayCtrl.stepFogPeels(dt);
+      let unitFlapSettled = false;
       for (const [id, spring] of this.unitFlapSprings.entries()) {
         spring.step(dt);
         if (spring.atRest) {
           this.unitFlapSprings.delete(id);
+          unitFlapSettled = true;
         }
       }
+      if (this.fxPool.hasActiveEffects() && this.hiddenUnitSourceMeshes.length > 0) {
+        this.clearStaticUnitBatch();
+        this.unitBatchNeedsRebuild = true;
+      } else if (
+        (unitFlapSettled || this.unitBatchNeedsRebuild) &&
+        this.unitFlapSprings.size === 0 &&
+        !this.fxPool.hasActiveEffects()
+      ) {
+        this.rebuildStaticUnitBatch();
+      }
+      let terrainFlapSettled = false;
       for (const [key, spring] of this.terrainFlapSprings.entries()) {
         spring.step(dt);
         const root = this.terrainRootMap.get(key);
@@ -3261,7 +2906,15 @@ export class SceneRenderer {
         }
         if (spring.atRest) {
           this.terrainFlapSprings.delete(key);
+          terrainFlapSettled = true;
         }
+      }
+      if (terrainFlapSettled && this.terrainFlapSprings.size === 0) {
+        this.terrainBatchNeedsRebuild = true;
+      }
+      if (this.terrainBatchNeedsRebuild && this.terrainFlapSprings.size === 0) {
+        this.rebuildTerrainStaticBatch();
+        this.markShadowDirty();
       }
 
       let hasActiveShadowAnim = this.unitFlapSprings.size > 0 || this.terrainFlapSprings.size > 0;
@@ -3400,27 +3053,28 @@ export class SceneRenderer {
         }
       }
 
-      // 样片及图鉴 / 对战纸艺微动效（林冠随风微摆、雷达慢扫、旗帜轻飘、蒸汽烟云、空军悬浮）
+      // 样片及图鉴 / 对战纸艺微动效与河道波纹按 ~30Hz 节奏步进，视觉等价且削减一半矩阵与 InstancedBuffer 上传开销
       const timeSec = now * 0.001;
-      for (let i = 0; i < this.dioramaAnimItems.length; i++) {
-        stepPaperLifeItem(this.dioramaAnimItems[i]!, timeSec, windMult, ambientFrozen);
-      }
-      for (let i = 0; i < this.terrainAnimItems.length; i++) {
-        stepPaperLifeItem(this.terrainAnimItems[i]!, timeSec, windMult, ambientFrozen);
-      }
+      if (ambientFrozen || now - this.lastAmbientStepMs >= 32) {
+        this.lastAmbientStepMs = now;
+        for (let i = 0; i < this.dioramaAnimItems.length; i++) {
+          stepPaperLifeItem(this.dioramaAnimItems[i]!, timeSec, windMult, ambientFrozen);
+        }
+        for (let i = 0; i < this.terrainAnimItems.length; i++) {
+          stepPaperLifeItem(this.terrainAnimItems[i]!, timeSec, windMult, ambientFrozen);
+        }
 
-      // 水彩河道双 V 波纹顺流漂移 & 扇贝白沫微幅呼吸
-      updateRiverAnimItems(this.riverAnimItems, ambientFrozen ? 0 : timeSec);
+        // 水彩河道双 V 波纹顺流漂移 & 扇贝白沫微幅呼吸
+        updateRiverAnimItems(this.riverAnimItems, ambientFrozen ? 0 : timeSec);
+      }
 
       // 呼吸式明灭高亮（未行动单位 & 可行动建筑底座/模型）+ 实时微距焦点锁定当前操作格
       const readyWave = this.viewMode === 'match' ? 0.5 + 0.5 * Math.sin(now * 0.0046) : 0;
       this.cardstockMats?.updateReadyPulse(this.turnPaused ? 0.5 : readyWave);
       const beaconOpacity = this.turnPaused ? 0.9 : 0.48 + 0.48 * readyWave;
       const beaconScale = this.turnPaused ? 1 : 0.96 + 0.07 * readyWave;
-      for (const mat of Object.values(this.sharedBeaconMats)) {
-        if (mat) {
-          mat.opacity = beaconOpacity;
-        }
+      for (let i = 0; i < this.sharedBeaconMatList.length; i++) {
+        this.sharedBeaconMatList[i]!.opacity = beaconOpacity;
       }
       for (const m of this.readyBeaconMeshes) {
         m.scale.set(beaconScale, 1, beaconScale);
@@ -3458,10 +3112,11 @@ export class SceneRenderer {
 
       this.cardstockMats?.updateCameraPos(this.camera.position);
 
-      if (camMoved || hasActiveShadowAnim || this.fogPeelItems.length > 0) {
+      if (camMoved || hasActiveShadowAnim || this.overlayCtrl.hasActiveFogPeels()) {
         this.macroPost?.markGtaoDirty();
       }
 
+      this.renderer.info.reset();
       if (this.macroPost && this.macroPostEnabled) {
         this.macroPost.render(dt);
       } else {
@@ -3473,6 +3128,56 @@ export class SceneRenderer {
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  public getRenderStats(): {
+    readonly totalCalls: number;
+    readonly totalTriangles: number;
+    readonly geometries: number;
+    readonly textures: number;
+    readonly visibleMeshes: number;
+    readonly instancedMeshes: number;
+    readonly byGroup: Record<string, number>;
+    readonly qualityPreset: QualityPreset;
+    readonly macroPostEnabled: boolean;
+  } {
+    let visibleMeshes = 0;
+    let instancedMeshes = 0;
+    const countVisible = (group: THREE.Object3D): number => {
+      let c = 0;
+      group.traverseVisible((obj) => {
+        if ((obj as THREE.Mesh).isMesh) c += 1;
+      });
+      return c;
+    };
+    this.scene.traverseVisible((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        visibleMeshes += 1;
+        if ((obj as THREE.InstancedMesh).isInstancedMesh) {
+          instancedMeshes += 1;
+        }
+      }
+    });
+    return {
+      totalCalls: this.renderer.info.render.calls,
+      totalTriangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      visibleMeshes,
+      instancedMeshes,
+      byGroup: {
+        stage: countVisible(this.stageGroup),
+        terrain: countVisible(this.terrainGroup),
+        terrainBatch: countVisible(this.terrainBatchGroup),
+        overlay: countVisible(this.overlayCtrl.overlayGroup),
+        units: countVisible(this.unitsGroup),
+        unitsBatch: countVisible(this.unitsBatchGroup),
+        boss: countVisible(this.bossGroup),
+        fx: countVisible(this.fxPool.group)
+      },
+      qualityPreset: this.qualityPreset,
+      macroPostEnabled: this.macroPostEnabled
+    };
   }
 
   public dispose(): void {

@@ -1,4 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { MatchHudSettingsDrawer } from './MatchHudSettingsDrawer';
+import { ProjectedBoardBadges } from './ProjectedBoardBadges';
 import {
   canSwapCoNow,
   canTileBuildNow,
@@ -140,6 +142,7 @@ export interface MatchHudProps {
     gy: number,
     yLayers?: number
   ) => { readonly x: number; readonly y: number };
+  readonly subscribeCameraView?: (cb: () => void) => () => void;
   readonly onRotateStep: (delta: -1 | 1) => void;
   readonly onRecenter: () => void;
   readonly onToggleDrawer: () => void;
@@ -328,8 +331,22 @@ const CHECKLIST_STATUS_GLYPH: Readonly<Record<ChecklistItemStatus, string>> = {
 
 export function MatchHud(props: MatchHudProps) {
   const locale = useLocale();
-  const { state, uiState, scheme, viewportSize, projectGridToScreen } = props;
+  const { state, uiState, scheme, viewportSize, projectGridToScreen, subscribeCameraView } = props;
   const [localChecklistOpen, setLocalChecklistOpen] = useState(false);
+  const [, setAnchoredPopoverTick] = useState(0);
+  const hasAnchoredPopover =
+    uiState.mode === 'action_menu' ||
+    uiState.mode === 'aiming' ||
+    uiState.mode === 'quick_aim_confirm' ||
+    uiState.mode === 'drop_select' ||
+    (uiState.mode === 'unit_selected' && Boolean(uiState.hoverPreview));
+
+  useEffect(() => {
+    if (!subscribeCameraView || !hasAnchoredPopover) return;
+    return subscribeCameraView(() => {
+      setAnchoredPopoverTick((v) => (v + 1) % 100000);
+    });
+  }, [subscribeCameraView, hasAnchoredPopover]);
   const uiScale = computeUiScale(viewportSize.width, viewportSize.height);
   const activePlayer = state.players[state.activePlayer]!;
   const factionName = localizeFactionName(activePlayer.faction, locale);
@@ -506,222 +523,24 @@ export function MatchHud(props: MatchHudProps) {
 
   return (
     <>
-      {/* 屏幕空间置顶模切小标签（可征用建筑、HP 1..9、主将/精英徽标、未行动指示、占领旗、装载箱、油弹告急） */}
+      {/* 屏幕空间置顶模切小标签（Direct-DOM 相机同步层：镜头平移/缩放 0 次 VDOM 重渲染） */}
       {!props.launcherOpen && !props.storyModalOpen && (
-      <div class="projected-layer" aria-hidden="true">
-        {!props.isAiTurn &&
-          state.winner === null &&
-          props.actionableTargets
-            .filter((t) => t.kind === 'building')
-            .map((t) => {
-              const terrain = state.tiles[t.coord.y]?.[t.coord.x]?.terrain ?? 'factory';
-              const proj = projectGridToScreen(
-                t.coord.x,
-                t.coord.y,
-                getTerrainSurfaceLayers(terrain) + 9
-              );
-              return (
-                <span
-                  key={`bldg-${t.coord.x}-${t.coord.y}`}
-                  class={`building-ready-pill ${t.isHqSortie ? 'is-hq' : `faction-border-${activePlayer.faction}`}`}
-                  data-testid={`ready-bldg-${t.coord.x}-${t.coord.y}`}
-                  style={{
-                    transform: `translate3d(${Math.round(proj.x - Math.round(24 * uiScale))}px, ${Math.round(proj.y - Math.round(14 * uiScale))}px, 0)`
-                  }}
-                >
-                  <StampIcon kind="star" className="pip-icon" />
-                  <span>
-                    {t.isHqSortie
-                      ? locale === 'en-US'
-                        ? 'Sortie'
-                        : '可出击'
-                      : locale === 'en-US'
-                        ? 'Build'
-                        : '可征用'}
-                  </span>
-                </span>
-              );
-            })}
-        {state.units.map((u) => {
-          if (u.loadedInId) return null;
-          const pos =
-            pendingOverridePos && pendingOverridePos.unitId === u.id ? pendingOverridePos.pos : u.pos;
-          const tile = state.tiles[pos.y]?.[pos.x];
-          const terrain = tile?.terrain ?? 'plain';
-          const def = UNIT_DEFS[u.type];
-          const vhp = visualHp(u.hp);
-
-          const bottomRight = projectGridToScreen(pos.x, pos.y, getTerrainSurfaceLayers(terrain) + 2);
-          const topCenter = projectGridToScreen(pos.x, pos.y, getUnitBadgeTopLayers(u.type, terrain));
-
-          const showHp = vhp < 10;
-          const showFlag = Boolean(
-            tile && tile.captureProgress > 0 && tile.owner !== u.owner && def.canCapture
-          );
-          const lowSupply =
-            u.fuel <= def.maxFuel * 0.25 ||
-            (def.maxAmmo !== null && u.ammo !== null && u.ammo <= 1);
-          const hasCargo = u.cargoIds.length > 0;
-          const coId = u.isCoVehicle;
-          const isPrimaryCo = Boolean(coId && state.players[u.owner]?.primaryCo === coId);
-          const isPowerChargedCo = Boolean(
-            coId &&
-              u.owner === state.activePlayer &&
-              !props.isAiTurn &&
-              state.winner === null &&
-              ((coId === activePlayer.primaryCo && hasReadyPower) ||
-                (coId === activePlayer.secondaryCo && powerAvail.tagReady))
-          );
-          const isApexElite = !coId && u.type === 'LEV';
-          const isActedUnit = u.owner === state.activePlayer && u.acted;
-          const showReadyPip =
-            u.owner === state.activePlayer &&
-            !u.acted &&
-            !props.isAiTurn &&
-            state.winner === null;
-
-          return (
-            <div key={u.id}>
-              {showHp && (
-                <span
-                  class={`unit-hp-badge faction-${state.players[u.owner]?.faction ?? 'crimson'} ${isActedUnit ? 'is-acted' : ''}`}
-                  style={{
-                    transform: `translate3d(${Math.round(bottomRight.x + 4)}px, ${Math.round(bottomRight.y - 8)}px, 0)`
-                  }}
-                >
-                  {vhp}
-                </span>
-              )}
-              {(coId || isApexElite || showReadyPip || showFlag || lowSupply || hasCargo) && (
-                <div
-                  class={`unit-top-pips ${isActedUnit && !isPowerChargedCo ? 'is-acted' : ''}`}
-                  style={{
-                    transform: `translate3d(${Math.round(topCenter.x - 18)}px, ${Math.round(topCenter.y - 18)}px, 0)`
-                  }}
-                >
-                  {showReadyPip && (
-                    <span
-                      class={`unit-pip is-ready-pip faction-${state.players[u.owner]?.faction ?? 'crimson'}`}
-                      data-testid={`ready-unit-${u.id}`}
-                    >
-                      <i class="ready-pip-dot" />
-                    </span>
-                  )}
-                  {coId && (
-                    <span
-                      class={`unit-pip is-co-crown ${isPrimaryCo ? 'is-primary-co' : 'is-secondary-co'} ${isPowerChargedCo ? 'is-power-charged' : ''} faction-bg-${state.players[u.owner]?.faction ?? 'crimson'}`}
-                      data-testid={isPowerChargedCo ? `co-power-ready-${coId}` : `co-badge-${coId}`}
-                    >
-                      <StampIcon kind="star" className="pip-icon" />
-                      <span>
-                        {isPowerChargedCo
-                          ? isPrimaryCo
-                            ? '主将·满气'
-                            : '副将·满气'
-                          : isPrimaryCo
-                            ? '主将'
-                            : '副将'}
-                      </span>
-                    </span>
-                  )}
-                  {isApexElite && (
-                    <span
-                      class={`unit-pip is-elite-crest faction-bg-${state.players[u.owner]?.faction ?? 'crimson'}`}
-                      data-testid={`elite-badge-${u.id}`}
-                    >
-                      <StampIcon kind="attack" className="pip-icon" />
-                      <span>精英</span>
-                    </span>
-                  )}
-                  {showFlag && (
-                    <span class="unit-capture-pill" data-testid={`unit-capture-pill-${u.id}`}>
-                      <span class="unit-capture-pill-row">
-                        <StampIcon kind="capture" className="pip-icon" />
-                        <span>{tile!.captureProgress}/20</span>
-                      </span>
-                      <span class="unit-capture-track">
-                        <i
-                          class="unit-capture-fill"
-                          style={{
-                            width: `${Math.min(100, (tile!.captureProgress / 20) * 100)}%`
-                          }}
-                        />
-                      </span>
-                    </span>
-                  )}
-                  {hasCargo && (
-                    <span class="unit-pip is-cargo">
-                      <StampIcon kind="load" className="pip-icon" />
-                    </span>
-                  )}
-                  {lowSupply && (
-                    <span class="unit-pip is-warn">
-                      <StampIcon kind="warn" className="pip-icon" />
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {state.boss &&
-          state.boss.parts.map((part) => {
-            const proj = projectGridToScreen(part.headX + 0.5, state.boss!.railRow, 22);
-            const shortName = part.id === 'engine' ? '头' : part.id === 'boiler' ? '锅' : '炮';
-            return (
-              <span
-                key={`boss-car-${part.id}`}
-                class={`boss-car-hp-badge ${part.hp <= 0 ? 'is-wreck' : ''}`}
-                data-testid={`boss-part-hp-${part.id}`}
-                style={{
-                  transform: `translate3d(${Math.round(proj.x - Math.round(18 * uiScale))}px, ${Math.round(proj.y - Math.round(10 * uiScale))}px, 0)`
-                }}
-              >
-                {part.hp <= 0 ? `${shortName} 毁` : `${shortName} ${part.hp}`}
-              </span>
-            );
-          })}
-        {state.boss?.telegraphCenter && (() => {
-          const tProj = projectGridToScreen(
-            state.boss.telegraphCenter.x,
-            state.boss.telegraphCenter.y,
-            10
-          );
-          return (
-            <span
-              class="boss-telegraph-badge"
-              data-testid="boss-telegraph-badge"
-              style={{
-                transform: `translate3d(${Math.round(tProj.x - Math.round(28 * uiScale))}px, ${Math.round(tProj.y - Math.round(26 * uiScale))}px, 0)`
-              }}
-            >
-              下轮轰炸
-            </span>
-          );
-        })()}
-        {props.combatPopups?.map((pop) => {
-          const tile = state.tiles[pop.coord.y]?.[pop.coord.x];
-          const terrain = tile?.terrain ?? 'plain';
-          const proj = projectGridToScreen(
-            pop.coord.x,
-            pop.coord.y,
-            getTerrainSurfaceLayers(terrain) + 11
-          );
-          return (
-            <span
-              key={pop.id}
-              class={`combat-float-tag is-${pop.tone}`}
-              style={{
-                left: `${Math.round(proj.x)}px`,
-                top: `${Math.round(proj.y)}px`,
-                animationDelay: `${pop.delayMs ?? 0}ms`
-              }}
-            >
-              {pop.text}
-            </span>
-          );
-        })}
-      </div>
+        <ProjectedBoardBadges
+          state={state}
+          activePlayerFaction={activePlayer.faction}
+          activePlayerPrimaryCo={activePlayer.primaryCo}
+          activePlayerSecondaryCo={activePlayer.secondaryCo}
+          hasReadyPower={hasReadyPower}
+          tagReady={powerAvail.tagReady}
+          isAiTurn={props.isAiTurn}
+          actionableTargets={props.actionableTargets}
+          pendingOverridePos={pendingOverridePos}
+          combatPopups={props.combatPopups}
+          uiScale={uiScale}
+          locale={locale}
+          projectGridToScreen={projectGridToScreen}
+          subscribeCameraView={subscribeCameraView}
+        />
       )}
 
       {/* 回合切换暂停微暗聚焦遮罩（z-index: 18 处于画布与顶栏控制钮之间） */}
@@ -992,234 +811,39 @@ export function MatchHud(props: MatchHudProps) {
           )}
 
         {props.drawerOpen && (
-          <div class="settings-drawer journal-index-card" data-testid="settings-drawer">
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.display', undefined, locale)}</span>
-              <div class="drawer-seg">
-                <button type="button" class="touch-btn" onClick={props.onCycleZoom}>
-                  {props.zoom}×
-                </button>
-                <button
-                  type="button"
-                  class={`touch-btn ${props.macroPostEnabled ? 'is-active' : ''}`}
-                  data-testid="match-macro-btn"
-                  onClick={props.onToggleMacroPost}
-                >
-                  {t('settings.macro', undefined, locale)}
-                </button>
-                <button
-                  type="button"
-                  class={`touch-btn ${!props.audioMuted ? 'is-active' : ''}`}
-                  data-testid="audio-mute-btn"
-                  onClick={props.onToggleAudioMute}
-                >
-                  {props.audioMuted ? t('title.audioMuted', undefined, locale) : t('title.audioOn', undefined, locale)}
-                </button>
-              </div>
-            </div>
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.quality', undefined, locale)}</span>
-              <div class="drawer-seg">
-                {(
-                  [
-                    ['high', t('settings.qualityHigh', undefined, locale)],
-                    ['standard', t('settings.qualityStandard', undefined, locale)],
-                    ['eco', t('settings.qualityEco', undefined, locale)]
-                  ] as const
-                ).map(([presetId, label]) => (
-                  <button
-                    key={presetId}
-                    type="button"
-                    class={`touch-btn ${props.qualityPreset === presetId ? 'is-active' : ''}`}
-                    data-testid={`quality-${presetId}-btn`}
-                    onClick={() => props.onQualityPresetChange(presetId)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.combatCutaway', undefined, locale)}</span>
-              <div class="drawer-seg">
-                <button
-                  type="button"
-                  class={`touch-btn ${props.combatCutawayEnabled ? 'is-active' : ''}`}
-                  data-testid="combat-cutaway-toggle-btn"
-                  onClick={props.onToggleCombatCutaway}
-                >
-                  {props.combatCutawayEnabled
-                    ? t('settings.cutawayOn', undefined, locale)
-                    : t('settings.cutawayOff', undefined, locale)}
-                </button>
-              </div>
-            </div>
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.language', undefined, locale)}</span>
-              <div class="drawer-seg">
-                <button
-                  type="button"
-                  class={`touch-btn ${locale === 'zh-CN' ? 'is-active' : ''}`}
-                  data-testid="lang-zh-btn"
-                  onClick={() => setLocale('zh-CN')}
-                >
-                  中文
-                </button>
-                <button
-                  type="button"
-                  class={`touch-btn ${locale === 'en-US' ? 'is-active' : ''}`}
-                  data-testid="lang-en-btn"
-                  onClick={() => setLocale('en-US')}
-                >
-                  English
-                </button>
-              </div>
-            </div>
-            <div class="drawer-row drawer-slider-row">
-              <span class="drawer-label">{t('settings.bgm', undefined, locale)}</span>
-              <div class="drawer-slider-wrap">
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round(props.bgmVolume * 100)}
-                  aria-label={t('settings.bgm', undefined, locale)}
-                  data-testid="bgm-volume-slider"
-                  onInput={(ev) =>
-                    props.onBgmVolumeChange(Number((ev.currentTarget as HTMLInputElement).value) / 100)
-                  }
-                />
-                <span class="drawer-slider-val">{Math.round(props.bgmVolume * 100)}%</span>
-              </div>
-            </div>
-            <div class="drawer-row drawer-slider-row">
-              <span class="drawer-label">{t('settings.sfx', undefined, locale)}</span>
-              <div class="drawer-slider-wrap">
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round(props.sfxVolume * 100)}
-                  aria-label={t('settings.sfx', undefined, locale)}
-                  data-testid="sfx-volume-slider"
-                  onInput={(ev) =>
-                    props.onSfxVolumeChange(Number((ev.currentTarget as HTMLInputElement).value) / 100)
-                  }
-                />
-                <span class="drawer-slider-val">{Math.round(props.sfxVolume * 100)}%</span>
-              </div>
-            </div>
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.camera', undefined, locale)}</span>
-              <div class="drawer-seg">
-                <button
-                  type="button"
-                  class={`touch-btn ${props.pitchDeg === 58 ? 'is-active' : ''}`}
-                  onClick={props.onTogglePitch}
-                >
-                  {props.pitchDeg}°
-                </button>
-                <button
-                  type="button"
-                  class="touch-btn"
-                  aria-label={t('settings.recenter', undefined, locale)}
-                  onClick={props.onRecenter}
-                >
-                  {t('settings.recenter', undefined, locale)}
-                </button>
-              </div>
-            </div>
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.controls', undefined, locale)}</span>
-              <div class="drawer-seg">
-                <button
-                  type="button"
-                  class={`touch-btn ${scheme === 'classic' ? 'is-active' : ''}`}
-                  data-testid="scheme-classic-btn"
-                  onClick={() => props.onSetScheme('classic')}
-                >
-                  {t('settings.schemeClassic', undefined, locale)}
-                </button>
-                <button
-                  type="button"
-                  class={`touch-btn ${scheme === 'quick' ? 'is-active' : ''}`}
-                  data-testid="scheme-quick-btn"
-                  onClick={() => props.onSetScheme('quick')}
-                >
-                  {t('settings.schemeQuick', undefined, locale)}
-                </button>
-              </div>
-            </div>
-            <div class="drawer-row">
-              <span class="drawer-label">{t('settings.assist', undefined, locale)}</span>
-              <div class="drawer-seg">
-                <button
-                  type="button"
-                  class={`touch-btn ${props.autoEndTurn ? 'is-active' : ''}`}
-                  data-testid="auto-end-turn-btn"
-                  onClick={props.onToggleAutoEndTurn}
-                >
-                  {props.autoEndTurn ? t('settings.on', undefined, locale) : t('settings.off', undefined, locale)}
-                </button>
-                <button
-                  type="button"
-                  class={`touch-btn ${props.autoFocusEnabled ? 'is-active' : ''}`}
-                  data-testid="auto-focus-btn"
-                  onClick={props.onToggleAutoFocus}
-                >
-                  {props.autoFocusEnabled
-                    ? t('settings.autoFocusOn', undefined, locale)
-                    : t('settings.autoFocusOff', undefined, locale)}
-                </button>
-                <button
-                  type="button"
-                  class={`touch-btn ${props.opponentMode === 'ai' ? 'is-active' : ''}`}
-                  data-testid="opponent-mode-btn"
-                  onClick={props.onToggleOpponentMode}
-                >
-                  {props.opponentMode === 'ai'
-                    ? t('settings.modeAi', undefined, locale)
-                    : t('settings.modeHotseat', undefined, locale)}
-                </button>
-              </div>
-            </div>
-            <div class="drawer-actions">
-              <button type="button" class="touch-btn" onClick={props.onRestartMatch}>
-                {t('settings.restart', undefined, locale)}
-              </button>
-              <button type="button" class="touch-btn" onClick={props.onOpenLauncher}>
-                {t('settings.launcher', undefined, locale)}
-              </button>
-              <button type="button" class="touch-btn" onClick={props.onOpenCodex}>
-                {t('settings.codex', undefined, locale)}
-              </button>
-              <button
-                type="button"
-                class="touch-btn"
-                onClick={() => props.onSwitchShowcase('catalog')}
-              >
-                {t('settings.catalog', undefined, locale)}
-              </button>
-              <button
-                type="button"
-                class="touch-btn"
-                data-testid="drawer-home-btn"
-                onClick={props.onGoHome}
-              >
-                {t('settings.home', undefined, locale)}
-              </button>
-            </div>
-            <div class="drawer-shortcuts" aria-label="Shortcuts">
-              <span><strong>Z</strong> {t('settings.shortcutUndo', undefined, locale)}</span>
-              <span><strong>T</strong> {t('settings.shortcutDanger', undefined, locale)}</span>
-              <span><strong>H</strong> {t('settings.shortcutCodex', undefined, locale)}</span>
-              <span><strong>Q/E</strong> {t('settings.shortcutRotate', undefined, locale)}</span>
-              <span><strong>R</strong> {t('settings.shortcutRecenter', undefined, locale)}</span>
-              <span><strong>Tab</strong> {t('settings.shortcutReady', undefined, locale)}</span>
-            </div>
-          </div>
+          <MatchHudSettingsDrawer
+            locale={locale}
+            scheme={scheme}
+            zoom={props.zoom}
+            pitchDeg={props.pitchDeg}
+            macroPostEnabled={props.macroPostEnabled}
+            audioMuted={props.audioMuted}
+            bgmVolume={props.bgmVolume}
+            sfxVolume={props.sfxVolume}
+            qualityPreset={props.qualityPreset}
+            combatCutawayEnabled={props.combatCutawayEnabled}
+            autoEndTurn={props.autoEndTurn}
+            autoFocusEnabled={props.autoFocusEnabled}
+            opponentMode={props.opponentMode}
+            onCycleZoom={props.onCycleZoom}
+            onToggleMacroPost={props.onToggleMacroPost}
+            onToggleAudioMute={props.onToggleAudioMute}
+            onQualityPresetChange={props.onQualityPresetChange}
+            onToggleCombatCutaway={props.onToggleCombatCutaway}
+            onBgmVolumeChange={props.onBgmVolumeChange}
+            onSfxVolumeChange={props.onSfxVolumeChange}
+            onTogglePitch={props.onTogglePitch}
+            onRecenter={props.onRecenter}
+            onSetScheme={props.onSetScheme}
+            onToggleAutoEndTurn={props.onToggleAutoEndTurn}
+            onToggleAutoFocus={props.onToggleAutoFocus}
+            onToggleOpponentMode={props.onToggleOpponentMode}
+            onRestartMatch={props.onRestartMatch}
+            onOpenLauncher={props.onOpenLauncher}
+            onOpenCodex={props.onOpenCodex}
+            onSwitchShowcase={props.onSwitchShowcase}
+            onGoHome={props.onGoHome}
+          />
         )}
 
         {props.webglContextLost && (

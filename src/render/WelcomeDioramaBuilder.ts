@@ -3,6 +3,7 @@ import {
   CardstockMaterialLibrary,
   type CardstockDisposableBucket
 } from './CardstockMaterial';
+import { mergeStaticMeshesInGroup } from './geometryBatch';
 import {
   buildCardstockTerrainProp,
   buildCardstockUnitModel,
@@ -390,6 +391,12 @@ export function buildWelcomeBookShowcase(
       });
     }
   }
+
+  const terrainAnimSkip = new Set<THREE.Object3D>(animatedItems.map((item) => item.group));
+  mergeStaticMeshesInGroup(terrainGroup, bucket, terrainAnimSkip, {
+    bakePaperColor: true,
+    includeContactDecals: true
+  });
 
   unitPlacements.forEach((u, idx) => {
     const { wx, wz } = hexToWorld(u.gx, u.gy, cols, rows);

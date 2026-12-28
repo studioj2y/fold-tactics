@@ -6,7 +6,9 @@ import {
   computeDepthOfFieldWeight,
   computeEffectivePixelRatio,
   computeSafeMsaaSamples,
-  computeTiltShiftBlurWeight
+  computeTiltShiftBlurWeight,
+  detectRecommendedQualityPreset,
+  isIntegratedOrLowPowerGpu
 } from '../../src/render/MacroPostPipeline';
 import { PAPER_PALETTE } from '../../src/render/palette';
 
@@ -20,6 +22,12 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     expect(computeSafeMsaaSamples(8, false, false, 1920 * 1080)).toBe(2);
     expect(computeSafeMsaaSamples(1, false, false, 1920 * 1080)).toBe(1);
     expect(computeSafeMsaaSamples(8, false, false, 1280 * 720)).toBe(4);
+    expect(isIntegratedOrLowPowerGpu('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)')).toBe(true);
+    expect(isIntegratedOrLowPowerGpu('ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)')).toBe(false);
+    expect(detectRecommendedQualityPreset('SwiftShader Device', false)).toBe('eco');
+    expect(detectRecommendedQualityPreset('ANGLE (Intel, Intel(R) UHD Graphics 620)', false)).toBe('standard');
+    expect(detectRecommendedQualityPreset('ANGLE (NVIDIA, RTX 4070)', false)).toBe('high');
+    expect(detectRecommendedQualityPreset('ANGLE (NVIDIA, RTX 4070)', true)).toBe('standard');
   });
 
   it('caps effective pixel ratio to avoid 4K post-process oversampling on FHD while preserving crisp mobile/720p rendering', () => {
@@ -135,12 +143,25 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     pipeline.render(0.016);
     expect(observedGtaoEnabled[5]).toBe(true);
 
+    // updateFocus only changes macroPass DoF uniforms and must NOT re-trigger costly GTAO pass
     pipeline.updateFocus(12.0, 2, 0.5, 160, 0);
     pipeline.render(0.016);
-    pipeline.updateFocus(12.001, 2, 0.5, 160, 0);
+    pipeline.updateFocus(18.5, 2, 0.5, 160, 0);
     pipeline.render(0.016);
-    expect(observedGtaoEnabled[6]).toBe(true);
+    expect(observedGtaoEnabled[6]).toBe(false);
     expect(observedGtaoEnabled[7]).toBe(false);
+
+    // Motion stride=2 throttles GTAO to every other frame during camera cruise, then flushes on stop
+    pipeline.setGtaoMotionStride(2);
+    pipeline.markGtaoDirty();
+    pipeline.render(0.016);
+    pipeline.markGtaoDirty();
+    pipeline.render(0.016);
+    pipeline.markGtaoDirty();
+    pipeline.render(0.016);
+    pipeline.setGtaoMotionStride(0);
+    pipeline.render(0.016);
+    expect(observedGtaoEnabled.slice(8)).toEqual([true, false, true, true]);
 
     pipeline.dispose();
   });

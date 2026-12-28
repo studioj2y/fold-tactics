@@ -6,6 +6,25 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { computeMacroApertureParams } from './attractTour';
 import { PAPER_PALETTE } from './palette';
 
+export function isIntegratedOrLowPowerGpu(glRendererName: string): boolean {
+  return /intel\(r\)\s*(uhd|hd)\s*graphics|intel\s*(uhd|hd)\s*graphics|mali-g|adreno\s*\(tm\)\s*[456]\d\d/i.test(
+    glRendererName
+  );
+}
+
+export function detectRecommendedQualityPreset(
+  glRendererName: string,
+  isNarrow = false
+): 'high' | 'standard' | 'eco' {
+  if (/swiftshader|llvmpipe|software/i.test(glRendererName)) {
+    return 'eco';
+  }
+  if (isNarrow || isIntegratedOrLowPowerGpu(glRendererName)) {
+    return 'standard';
+  }
+  return 'high';
+}
+
 export function computeSafeMsaaSamples(
   maxSamples: number,
   isNarrowViewport: boolean,
@@ -152,7 +171,7 @@ void main() {
   float safeRamp = max( cocRamp, 0.001 );
   float coc = tiltShiftEnabled * smoothstep( focusDepthRange, focusDepthRange + safeRamp, abs( centerDepth - focalDistance ) );
 
-  // 1) In-Focus 5-Tap Cross Unsharp Sharpen + 8-Tap Rotated Vogel Disc CoC Bokeh
+  // 1) In-Focus 5-Tap Cross Unsharp Sharpen + 6-Tap Rotated Vogel Disc CoC Bokeh
   vec4 col = texture2D( tDiffuse, vUv );
   if ( coc < 0.25 ) {
     vec3 cN = texture2D( tDiffuse, vUv + vec2( 0.0, texel.y ) ).rgb;
@@ -165,20 +184,18 @@ void main() {
   }
   if ( coc > 0.02 ) {
     vec2 radius = ( coc * maxBlurPx ) * texel;
-    vec4 acc = col * 1.4;
-    float wSum = 1.4;
+    vec4 acc = col * 1.35;
+    float wSum = 1.35;
     float phi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
     float bc = cos( phi );
     float bs = sin( phi );
     mat2 bRot = mat2( bc, -bs, bs, bc );
-    accumBokehTap( vUv, vec2(  0.250000,  0.000000 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2( -0.319290,  0.292507 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2(  0.048894, -0.556875 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2(  0.402400,  0.524952 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2( -0.738611, -0.130210 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2(  0.699636, -0.444983 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2( -0.233900,  0.870512 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
-    accumBokehTap( vUv, vec2( -0.453543, -0.855452 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.288675,  0.000000 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2( -0.368684,  0.337758 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.056458, -0.643023 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.464652,  0.606163 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2( -0.852874, -0.150353 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    accumBokehTap( vUv, vec2(  0.605903, -0.713142 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
     vec4 bokehCol = acc / max( wSum, 0.0001 );
     col = mix( col, bokehCol, smoothstep( 0.02, 0.22, coc ) );
   }
@@ -189,30 +206,26 @@ void main() {
   vec3 warmCrevice = clamp( aoTintColor + vec3( 0.38, 0.28, 0.20 ), vec3( 0.0 ), vec3( 1.0 ) );
   col.rgb *= mix( warmCrevice, vec3( 1.0 ), aoFactor );
 
-  // 4) Option B Illustrated Field-Journal Linework + Convex Paper-Core Edge (Lettier G-Buffer)
-  if ( outlineStrength > 0.01 && centerDepth < cameraFar * 0.85 ) {
-    vec2 stepUv = texel * 1.05;
+  // 4) Option B Illustrated Field-Journal Linework + Convex Paper-Core Edge (3-Tap Forward G-Buffer)
+  float focusMask = 1.0 - smoothstep( 0.10, 0.80, coc );
+  if ( outlineStrength > 0.01 && focusMask > 0.02 && centerDepth < cameraFar * 0.85 ) {
+    vec2 stepUv = texel * 1.12;
     vec3 nC = readViewNormal( vUv );
     vec3 nN = readViewNormal( vUv + vec2( 0.0, stepUv.y ) );
-    vec3 nS = readViewNormal( vUv - vec2( 0.0, stepUv.y ) );
     vec3 nE = readViewNormal( vUv + vec2( stepUv.x, 0.0 ) );
-    vec3 nW = readViewNormal( vUv - vec2( stepUv.x, 0.0 ) );
 
     float dN = readLinearDepth( vUv + vec2( 0.0, stepUv.y ) );
-    float dS = readLinearDepth( vUv - vec2( 0.0, stepUv.y ) );
     float dE = readLinearDepth( vUv + vec2( stepUv.x, 0.0 ) );
-    float dW = readLinearDepth( vUv - vec2( stepUv.x, 0.0 ) );
 
-    float maxDepthDiff = max( max( abs( dN - centerDepth ), abs( dS - centerDepth ) ), max( abs( dE - centerDepth ), abs( dW - centerDepth ) ) );
+    float maxDepthDiff = max( abs( dN - centerDepth ), abs( dE - centerDepth ) );
     float graze = clamp( abs( nC.z ), 0.24, 1.0 );
     float relDepth = maxDepthDiff / max( centerDepth * 0.018 / graze, 0.035 );
     float silLine = smoothstep( 0.65, 1.45, relDepth );
 
-    float normJump = max( max( 1.0 - dot( nC, nN ), 1.0 - dot( nC, nS ) ), max( 1.0 - dot( nC, nE ), 1.0 - dot( nC, nW ) ) );
+    float normJump = max( 1.0 - dot( nC, nN ), 1.0 - dot( nC, nE ) );
     float creaseMask = smoothstep( 0.18, 0.52, normJump ) * ( 1.0 - silLine );
-    float curvature = ( nE.x - nW.x ) + ( nN.y - nS.y );
+    float curvature = ( ( nE.x - nC.x ) + ( nN.y - nC.y ) ) * 2.0;
 
-    float focusMask = 1.0 - smoothstep( 0.10, 0.80, coc );
     if ( curvature > 0.04 ) {
       col.rgb = mix( col.rgb, paperCoreColor, clamp( creaseMask * 0.22 * outlineStrength * focusMask, 0.0, 0.22 ) );
     }
@@ -249,16 +262,22 @@ void main() {
 class SkipDecalGtaoPass extends GTAOPass {
   declare normalRenderTarget: THREE.WebGLRenderTarget;
   private readonly hiddenDecals: THREE.Object3D[] = [];
+  public gBufferScale = 0.5;
+  public aoScale = 0.4;
 
   override setSize(width: number, height: number): void {
     const fullW = Math.max(1, Math.floor(width));
     const fullH = Math.max(1, Math.floor(height));
-    const aoW = Math.max(1, Math.floor(fullW * 0.5));
-    const aoH = Math.max(1, Math.floor(fullH * 0.5));
+    const gScale = Math.max(0.4, Math.min(1, this.gBufferScale));
+    const aScale = Math.max(0.3, Math.min(0.75, this.aoScale));
+    const gW = Math.max(1, Math.floor(fullW * gScale));
+    const gH = Math.max(1, Math.floor(fullH * gScale));
+    const aoW = Math.max(1, Math.floor(fullW * aScale));
+    const aoH = Math.max(1, Math.floor(fullH * aScale));
 
     this.width = fullW;
     this.height = fullH;
-    this.normalRenderTarget.setSize(fullW, fullH);
+    this.normalRenderTarget.setSize(gW, gH);
     this.gtaoRenderTarget.setSize(aoW, aoH);
     this.pdRenderTarget.setSize(aoW, aoH);
 
@@ -306,6 +325,8 @@ export class MacroPostPipeline {
   private readonly gtaoPass: SkipDecalGtaoPass;
   private readonly macroPass: ShaderPass;
   private gtaoDirty = true;
+  private gtaoThrottleFrames = 0;
+  private gtaoSkipCounter = 0;
   private enabled: boolean;
   private width: number;
   private height: number;
@@ -328,17 +349,19 @@ export class MacroPostPipeline {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const glRendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
     const isSoftwareRenderer = /swiftshader|llvmpipe|software/i.test(glRendererName);
+    const isIntegratedGpu = isIntegratedOrLowPowerGpu(glRendererName);
 
     const dpr = renderer.getPixelRatio();
     const fullW = Math.max(1, Math.floor(this.width * dpr));
     const fullH = Math.max(1, Math.floor(this.height * dpr));
     const maxSamples = renderer.capabilities.isWebGL2 ? renderer.capabilities.maxSamples : 0;
-    const samples = computeSafeMsaaSamples(
+    const rawSamples = computeSafeMsaaSamples(
       maxSamples,
       this.isNarrow,
       isSoftwareRenderer,
       fullW * fullH
     );
+    const samples = isIntegratedGpu ? Math.min(rawSamples, 2) : rawSamples;
 
     // 使用 CSS 尺寸构建初始 target，再通过 setPixelRatio + setSize 统一缩放，防止 EffectComposer 二次倍率乘算
     const initialTarget = new THREE.WebGLRenderTarget(this.width, this.height, {
@@ -360,7 +383,7 @@ export class MacroPostPipeline {
       distanceExponent: 1.8,
       thickness: 0.72,
       scale: 1.0,
-      samples: isSoftwareRenderer ? 4 : 6
+      samples: isSoftwareRenderer ? 3 : 4
     });
     this.gtaoPass.updatePdMaterial({
       lumaPhi: 10,
@@ -368,7 +391,7 @@ export class MacroPostPipeline {
       normalPhi: 3,
       radius: 5,
       rings: 1,
-      samples: isSoftwareRenderer ? 4 : 6
+      samples: isSoftwareRenderer ? 3 : 4
     });
     this.composer.addPass(this.gtaoPass);
 
@@ -392,6 +415,31 @@ export class MacroPostPipeline {
     return this.gtaoDirty;
   }
 
+  /**
+   * 相机缓慢巡礼/平移期间可将 GTAO G-Buffer 重算节流为隔帧更新（stride=2），停止时自动补满精确帧。
+   */
+  public setGtaoMotionStride(stride: number): void {
+    const clamped = Math.max(0, Math.min(6, Math.floor(stride)));
+    if (clamped === 0 && this.gtaoThrottleFrames > 0) {
+      this.gtaoDirty = true;
+      this.gtaoSkipCounter = 0;
+    }
+    this.gtaoThrottleFrames = clamped;
+  }
+
+  public setGBufferScale(scale: number, aoScale?: number): void {
+    const clamped = Math.max(0.4, Math.min(1, scale));
+    const clampedAo = aoScale !== undefined ? Math.max(0.3, Math.min(0.75, aoScale)) : this.gtaoPass.aoScale;
+    if (
+      Math.abs(this.gtaoPass.gBufferScale - clamped) > 0.01 ||
+      Math.abs(this.gtaoPass.aoScale - clampedAo) > 0.01
+    ) {
+      this.gtaoPass.gBufferScale = clamped;
+      this.gtaoPass.aoScale = clampedAo;
+      this.setSize(this.width, this.height, this.isNarrow);
+    }
+  }
+
   public updateFocus(
     focalDistance: number,
     zoom: number,
@@ -400,11 +448,7 @@ export class MacroPostPipeline {
     attractWeight = 0
   ): void {
     const { focusDepthRange, cocRamp, maxBlurPx } = computeMacroApertureParams(zoom, attractWeight);
-    const prevFocal = this.macroPass.uniforms.focalDistance!.value as number;
-    const prevMaxBlur = this.macroPass.uniforms.maxBlurPx!.value as number;
-    if (Math.abs(focalDistance - prevFocal) > 0.005 || maxBlurPx !== prevMaxBlur) {
-      this.gtaoDirty = true;
-    }
+    // 焦距与散景参数仅作用于 macroPass 后处理，不改变 G-Buffer 法线/深度，绝不应触发昂贵的 GTAO 重绘
     this.macroPass.uniforms.focalDistance!.value = focalDistance;
     this.macroPass.uniforms.focusDepthRange!.value = focusDepthRange;
     this.macroPass.uniforms.cocRamp!.value = cocRamp;
@@ -442,8 +486,17 @@ export class MacroPostPipeline {
       this.renderer.render(this.scene, this.camera);
       return;
     }
-    this.gtaoPass.enabled = this.gtaoDirty;
-    if (this.gtaoDirty) {
+    let runGtao = this.gtaoDirty;
+    if (runGtao && this.gtaoThrottleFrames > 1) {
+      if (this.gtaoSkipCounter > 0) {
+        runGtao = false;
+        this.gtaoSkipCounter -= 1;
+      } else {
+        this.gtaoSkipCounter = this.gtaoThrottleFrames - 1;
+      }
+    }
+    this.gtaoPass.enabled = runGtao;
+    if (runGtao) {
       this.gtaoPass.gtaoMaterial.uniforms.cameraProjectionMatrix!.value.copy(this.camera.projectionMatrix);
       this.gtaoPass.gtaoMaterial.uniforms.cameraProjectionMatrixInverse!.value.copy(
         this.camera.projectionMatrixInverse
@@ -451,9 +504,9 @@ export class MacroPostPipeline {
       this.gtaoPass.pdMaterial.uniforms.cameraProjectionMatrixInverse!.value.copy(
         this.camera.projectionMatrixInverse
       );
+      this.gtaoDirty = false;
     }
     this.composer.render(dt);
-    this.gtaoDirty = false;
   }
 
   public dispose(): void {
