@@ -2399,6 +2399,8 @@ export class SceneRenderer {
     if (mode !== 'match') {
       this.zoom = 1;
     } else {
+      this.parallaxX = 0;
+      this.parallaxY = 0;
       const logical = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
       const isNarrow = logical.width < 960 || logical.height < 500;
       this.zoom = isNarrow ? 1 : 2;
@@ -2682,6 +2684,15 @@ export class SceneRenderer {
   }
 
   public setPointerParallax(nx: number, ny: number): void {
+    // 战局模式禁用鼠标镜头微晃，避免悬停选格期间每帧唤醒 G-Buffer/GTAO 重绘与 2D 血条全量重投影
+    if (this.viewMode === 'match') {
+      if (this.parallaxX !== 0 || this.parallaxY !== 0) {
+        this.parallaxX = 0;
+        this.parallaxY = 0;
+        this.cameraDirty = true;
+      }
+      return;
+    }
     const cx = Math.max(-1, Math.min(1, nx));
     const cy = Math.max(-1, Math.min(1, ny));
     if (Math.abs(cx - this.parallaxX) > 0.012 || Math.abs(cy - this.parallaxY) > 0.012) {
@@ -2831,7 +2842,7 @@ export class SceneRenderer {
       return;
     }
 
-    const parallaxScale = this.attractActive ? 0.35 : 1.0;
+    const parallaxScale = this.viewMode === 'match' ? 0 : this.attractActive ? 0.35 : 1.0;
     const effPitchDeg = this.currentPitchDeg + this.parallaxY * 1.4 * parallaxScale;
     const effYawDeg = this.currentPeekYawDeg + this.parallaxX * 2.4 * parallaxScale;
     const pitchRad = (effPitchDeg * Math.PI) / 180;

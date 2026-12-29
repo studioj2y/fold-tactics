@@ -1681,7 +1681,11 @@ export function App() {
         setDrawerOpen(false);
         setCodexOpen((v) => !v);
       },
-      onPointerMoveNorm: (nx, ny) => renderer.setPointerParallax(nx, ny),
+      onPointerMoveNorm: (nx, ny) => {
+        if (latestRef.current.viewMode !== 'match' || latestRef.current.titleOpen) {
+          renderer.setPointerParallax(nx, ny);
+        }
+      },
       onPan: (dx, dy) => {
         if (latestRef.current.isTurnBannerPaused) {
           return;
