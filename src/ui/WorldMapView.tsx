@@ -23,6 +23,11 @@ import {
 } from '../data/worldAtlas';
 import { hexToRgba, PAPER_PALETTE } from '../render/palette';
 import {
+  isCampaignMapAllowedInBuild,
+  isInterludeAllowedInBuild,
+  isWebDemoBuild
+} from '../platform/buildTarget';
+import {
   getNextCampaignFrontierId,
   isArielIdentityRevealed,
   isCampaignMapUnlocked,
@@ -68,22 +73,21 @@ export function buildWorldMapNodeViewModels(
   progress: CampaignProgressMap,
   forceUnlockAll = false
 ): readonly WorldMapNodeViewModel[] {
+  const demo = isWebDemoBuild();
   const frontierId = getNextCampaignFrontierId(progress, ORDERED_CAMPAIGN_IDS);
   return WORLD_ATLAS_NODES.map((node) => {
     const spec = getBuiltinMap(node.mapId);
     const bestRecord = progress[node.mapId] ?? null;
     const cleared = Boolean(bestRecord);
-    const unlocked = isCampaignMapUnlocked(
-      node.mapId,
-      progress,
-      ORDERED_CAMPAIGN_IDS,
-      forceUnlockAll
-    );
+    const allowedInBuild = isCampaignMapAllowedInBuild(node.mapId, demo);
+    const unlocked =
+      allowedInBuild &&
+      isCampaignMapUnlocked(node.mapId, progress, ORDERED_CAMPAIGN_IDS, forceUnlockAll);
     return {
       node,
       unlocked,
       cleared,
-      isFrontier: node.mapId === frontierId && !cleared,
+      isFrontier: allowedInBuild && node.mapId === frontierId && !cleared,
       bestRecord,
       objectiveSummary: spec.campaign?.objectiveSummary ?? '',
       parDays: spec.campaign?.parDays ?? 6,
@@ -206,6 +210,7 @@ export function WorldMapView(props: WorldMapViewProps) {
       const spec = getInterludeBeforeMap(b.node.mapId);
       if (!spec) continue;
       if (
+        !isInterludeAllowedInBuild(spec.id) ||
         !isInterludeUnlocked(
           spec,
           props.campaignProgress,

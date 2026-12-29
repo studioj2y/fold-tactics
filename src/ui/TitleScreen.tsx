@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localizeMapName, t, toggleLocale, useLocale } from '../i18n';
+import { isWebDemoBuild } from '../platform/buildTarget';
 import type { SavedMatchSession } from './matchSessionSave';
 import { StampIcon } from './StampIcons';
 import { WelcomeEmblem } from './WelcomeEmblem';
@@ -8,6 +9,8 @@ export interface TitleScreenProps {
   readonly welcomeOpen: boolean;
   readonly completedCampaignCount: number;
   readonly totalCampaignCount: number;
+  readonly activeSlotIndex?: number;
+  readonly unlockedAchievementCount?: number;
   readonly savedSession?: SavedMatchSession | null;
   readonly audioMuted: boolean;
   readonly onEnterFromWelcome: () => void;
@@ -18,6 +21,7 @@ export interface TitleScreenProps {
   readonly onOpenCatalog: () => void;
   readonly onOpenArchive: () => void;
   readonly onOpenPrologue: () => void;
+  readonly onOpenProfileSlots?: (tab?: 'slots' | 'achievements') => void;
   readonly onToggleAudioMute: () => void;
 }
 
@@ -140,6 +144,11 @@ export function TitleScreen(props: TitleScreenProps) {
             <div class="title-stamp-row">
               <span class="badge">FOLDOUT</span>
               <span class="title-en">FOLDOUT TACTICS</span>
+              {isWebDemoBuild() && (
+                <span class="demo-ribbon-badge" data-testid="web-demo-badge">
+                  {locale === 'en-US' ? 'FREE WEB DEMO' : '免费试玩版 DEMO'}
+                </span>
+              )}
             </div>
             <h1 class="title-heading">{t('brand.title', undefined, locale)}</h1>
             <p class="title-tagline">{t('brand.subtitle', undefined, locale)}</p>
@@ -228,6 +237,34 @@ export function TitleScreen(props: TitleScreenProps) {
                   <span>{t('title.prologue', undefined, locale)}</span>
                 </button>
               </div>
+              {props.onOpenProfileSlots && (
+                <div class="title-sub-row">
+                  <button
+                    type="button"
+                    class="touch-btn title-sub-btn"
+                    data-testid="title-slots-btn"
+                    onClick={() => props.onOpenProfileSlots?.('slots')}
+                  >
+                    <span>
+                      {locale === 'en-US'
+                        ? `Save Slot #${props.activeSlotIndex ?? 1}`
+                        : `存档槽 #${props.activeSlotIndex ?? 1}`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="touch-btn title-sub-btn"
+                    data-testid="title-achievements-btn"
+                    onClick={() => props.onOpenProfileSlots?.('achievements')}
+                  >
+                    <span>
+                      {locale === 'en-US'
+                        ? `Stamps ${props.unlockedAchievementCount ?? 0}/30`
+                        : `印章成就 ${props.unlockedAchievementCount ?? 0}/30`}
+                    </span>
+                  </button>
+                </div>
+              )}
             </nav>
           </div>
         </>

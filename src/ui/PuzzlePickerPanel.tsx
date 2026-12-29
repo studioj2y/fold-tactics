@@ -1,5 +1,6 @@
 import { PUZZLE_ENTRIES } from '../data/puzzles';
 import { localizePuzzleMeta, useLocale, useNarrativePack } from '../i18n';
+import { isPuzzleAllowedInBuild, isWebDemoBuild } from '../platform/buildTarget';
 import type { PuzzleProgressMap } from './puzzleProgress';
 
 export interface PuzzlePickerPanelProps {
@@ -51,25 +52,35 @@ export function PuzzlePickerPanel({ progress, onStartPuzzle }: PuzzlePickerPanel
                   );
                   const meta = localized.meta;
                   const solved = Boolean(progress[entry.spec.id]);
+                  const demoLocked = isWebDemoBuild() && !isPuzzleAllowedInBuild(entry.spec.id, true);
                   return (
                     <button
                       key={entry.spec.id}
                       type="button"
-                      class={`touch-btn puzzle-card-btn ${solved ? 'is-solved' : ''}`}
+                      disabled={demoLocked}
+                      class={`touch-btn puzzle-card-btn ${solved ? 'is-solved' : ''} ${demoLocked ? 'is-locked' : ''}`}
                       data-testid={`start-${entry.spec.id}`}
-                      onClick={() => onStartPuzzle(entry.spec.id)}
+                      onClick={() => !demoLocked && onStartPuzzle(entry.spec.id)}
                     >
                       <div class="puzzle-card-top">
                         <span class="badge faction-bg-crimson">{meta.code}</span>
-                        <span class="puzzle-tag">{meta.mechanicTag}</span>
-                        <span class={`puzzle-status ${solved ? 'is-done' : ''}`}>
-                          {solved
+                        <span class="puzzle-tag">
+                          {demoLocked
                             ? locale === 'en-US'
-                              ? '★ Solved'
-                              : '★ 已破局'
-                            : locale === 'en-US'
-                              ? `${meta.turnLimit}T`
-                              : `${meta.turnLimit} 回合`}
+                              ? 'Full Edition'
+                              : '完整版开放'
+                            : meta.mechanicTag}
+                        </span>
+                        <span class={`puzzle-status ${solved ? 'is-done' : ''}`}>
+                          {demoLocked
+                            ? '🔒'
+                            : solved
+                              ? locale === 'en-US'
+                                ? '★ Solved'
+                                : '★ 已破局'
+                              : locale === 'en-US'
+                                ? `${meta.turnLimit}T`
+                                : `${meta.turnLimit} 回合`}
                         </span>
                       </div>
                       <strong>{localized.name}</strong>

@@ -1,0 +1,392 @@
+/* R3: 独立端档案槽、30 项橡胶印章成就、Web Demo 切片徽章、原生手柄提示与 Steam Deck 1280×800 校准（零 #000000） */
+
+.profile-modal-card {
+  width: min(880px, 94vw);
+  max-height: min(86vh, 720px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-tab-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-tab-bar .touch-btn.is-active,
+.profile-tab-bar .touch-btn.is-active:hover,
+.achievements-filter-bar .touch-btn.is-active,
+.achievements-filter-bar .touch-btn.is-active:hover {
+  background: var(--paper-kraft);
+  border-color: var(--paper-ink);
+  color: var(--paper-ink);
+  box-shadow: inset 0 -2.5px 0 var(--paper-stamp-red);
+}
+
+.puzzle-card-btn.is-locked {
+  opacity: 0.62;
+  background: rgba(232, 220, 200, 0.78);
+  cursor: not-allowed;
+}
+
+.profile-status-banner {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1.5px solid rgba(58, 42, 30, 0.25);
+}
+
+.profile-status-banner.is-ok {
+  background: rgba(58, 122, 74, 0.14);
+  color: #254f31;
+}
+
+.profile-status-banner.is-err {
+  background: rgba(184, 52, 42, 0.14);
+  color: #7c221b;
+}
+
+.profile-slots-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.profile-slot-card {
+  background: rgba(249, 243, 232, 0.94);
+  border: 2px solid rgba(58, 42, 30, 0.22);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-slot-card.is-active {
+  border-color: #b8342a;
+  box-shadow: 0 4px 12px rgba(58, 42, 30, 0.14);
+}
+
+.profile-slot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-slot-title {
+  margin-left: 8px;
+  font-size: 15px;
+  color: #2f231b;
+}
+
+.profile-active-chip {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f9f3e8;
+  background: #b8342a;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.profile-slot-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4b3a2e;
+}
+
+.profile-slot-time {
+  font-size: 11px;
+  color: #766152;
+}
+
+.profile-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-foldsave-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #5c493d;
+  line-height: 1.5;
+}
+
+/* 30 Rubber-Stamp Achievements Shelf */
+.achievements-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+
+.achievements-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 4px;
+  max-height: 52vh;
+}
+
+.achievement-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(58, 42, 30, 0.22);
+  background: rgba(249, 243, 232, 0.92);
+}
+
+.achievement-card.is-locked {
+  opacity: 0.62;
+  background: rgba(232, 220, 200, 0.72);
+}
+
+.achievement-seal-disc {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f9f3e8;
+  background: #6c594b;
+  border: 2px dashed rgba(249, 243, 232, 0.55);
+}
+
+.achievement-card.is-earned .achievement-seal-disc.tone-crimson {
+  background: #b8342a;
+}
+
+.achievement-card.is-earned .achievement-seal-disc.tone-gold {
+  background: #c2871f;
+}
+
+.achievement-card.is-earned .achievement-seal-disc.tone-azure {
+  background: #2f6ea4;
+}
+
+.achievement-card.is-earned .achievement-seal-disc.tone-verdant {
+  background: #3a7a4a;
+}
+
+.achievement-card.is-earned .achievement-seal-disc.tone-soot {
+  background: #5b4968;
+}
+
+.achievement-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.achievement-copy strong {
+  font-size: 13px;
+  color: #2f231b;
+}
+
+.achievement-copy small {
+  font-size: 11px;
+  color: #5c493d;
+  line-height: 1.35;
+}
+
+/* Unlock Toast */
+.achievement-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 18px;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  max-width: min(360px, 88vw);
+  text-align: left;
+  cursor: pointer;
+  background: #f9f3e8;
+  color: #2f231b;
+  border: 2px solid #b8342a;
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(58, 42, 30, 0.28);
+  animation: ach-toast-in 260ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+@keyframes ach-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) rotate(2deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+.achievement-toast-seal {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f9f3e8;
+  background: #c2871f;
+  border: 2px dashed rgba(249, 243, 232, 0.65);
+}
+
+.achievement-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.achievement-toast-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #b8342a;
+}
+
+.achievement-toast-body strong {
+  font-size: 14px;
+}
+
+.achievement-toast-body small {
+  font-size: 12px;
+  color: #5c493d;
+}
+
+/* Demo Badge & Conversion Modal */
+.demo-ribbon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #c2871f;
+  color: #f9f3e8;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.demo-complete-card {
+  width: min(640px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.demo-complete-ribbon {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.demo-complete-title {
+  margin: 0;
+  font-size: 22px;
+  color: #2f231b;
+}
+
+.demo-complete-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4b3a2e;
+}
+
+.demo-feature-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(232, 220, 200, 0.52);
+  border-radius: 7px;
+  border: 1.5px dashed rgba(58, 42, 30, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: #2f231b;
+}
+
+.demo-feature-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.demo-complete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Dynamic Gamepad / Deck Input Glyph Strip */
+.gamepad-glyph-strip {
+  position: fixed;
+  right: 12px;
+  bottom: 10px;
+  z-index: 21;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgba(249, 243, 232, 0.92);
+  border: 1.5px solid rgba(58, 42, 30, 0.28);
+  box-shadow: 0 3px 10px rgba(58, 42, 30, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #3a2a1e;
+  pointer-events: none;
+}
+
+.gamepad-glyph-strip kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #3a2a1e;
+  color: #f9f3e8;
+  font-size: 10px;
+  font-weight: 800;
+  margin-right: 3px;
+}
+
+/* Steam Deck 1280x800 (16:10) & 720p Ergonomic Calibration */
+@media (max-width: 1320px) and (min-height: 740px) and (max-height: 840px) {
+  .title-card {
+    max-width: 470px;
+    padding: 20px 24px;
+  }
+
+  .hud-top {
+    padding: 8px 12px;
+  }
+
+  .info-card.journal-dossier {
+    max-width: min(560px, 52vw);
+  }
+}

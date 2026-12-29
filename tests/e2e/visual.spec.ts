@@ -2528,4 +2528,57 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('r3-steamdeck-1280x800-slots-achievements-and-web-demo-slice', async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. Steam Deck 1280x800 Title + 3 Save Slots + 30 Stamp Achievements (EN)
+    await page.goto('/?lang=en&skip_welcome=1&instant_story=1');
+    await expect(page.getByTestId('title-screen')).toBeVisible();
+    await expect(page.getByTestId('title-slots-btn')).toBeVisible();
+    await expect(page.getByTestId('title-achievements-btn')).toBeVisible();
+    await waitForFrames(page, 2, 60_000);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r3-deck-title-1280x800.png') });
+
+    // Open Save Slots modal -> verify 3 slots + switch slot_2 + verify 30 achievements
+    await page.getByTestId('title-slots-btn').click();
+    await expect(page.getByTestId('profile-slots-modal')).toBeVisible();
+    await expect(page.getByTestId('save-slot-card-slot_1')).toBeVisible();
+    await expect(page.getByTestId('save-slot-card-slot_2')).toBeVisible();
+    await expect(page.getByTestId('save-slot-card-slot_3')).toBeVisible();
+    await page.getByTestId('switch-slot-slot_2').click();
+    await expect(page.getByTestId('profile-status-banner')).toContainText('Slot 2');
+
+    await page.getByTestId('profile-tab-achievements').click();
+    await expect(page.getByTestId('achievements-panel')).toBeVisible();
+    await expect(page.locator('[data-testid^="achievement-item-"]')).toHaveCount(30);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r3-deck-profile-1280x800.png') });
+    await page.getByTestId('profile-modal-close-btn').click();
+    await expect(page.getByTestId('profile-slots-modal')).toBeHidden();
+
+    // 2. Web Free Demo Slice (?demo=1) boundaries & badges
+    await page.goto('/?demo=1&lang=en&skip_welcome=1&unlock_all=1&instant_story=1');
+    await expect(page.getByTestId('web-demo-badge')).toBeVisible();
+    await page.getByTestId('title-campaign-btn').click();
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+    await expect(page.getByTestId('world-node-prologue_0_1')).toBeEnabled();
+    await expect(page.getByTestId('world-node-prologue_0_3')).toBeEnabled();
+    await expect(page.getByTestId('world-node-campaign_1_1')).toBeDisabled();
+
+    // Skirmish & Puzzles demo gating
+    await page.getByTestId('launcher-tab-skirmish').click();
+    await expect(page.getByTestId('start-rivet_outpost')).toBeEnabled();
+    await expect(page.getByTestId('start-twin_crossings')).toBeEnabled();
+    await expect(page.getByTestId('start-thunder_mesa')).toBeDisabled();
+
+    await page.getByTestId('launcher-tab-puzzles').click();
+    await expect(page.getByTestId('start-puzzle_01')).toBeEnabled();
+    await expect(page.getByTestId('start-puzzle_03')).toBeEnabled();
+    await expect(page.getByTestId('start-puzzle_04')).toBeDisabled();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r3-web-demo-slice-1280x800.png') });
+
+    expect(errors).toEqual([]);
+  });
 });

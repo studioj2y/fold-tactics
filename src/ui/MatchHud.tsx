@@ -79,6 +79,15 @@ import {
   useNarrativePack,
   type LocaleId
 } from '../i18n';
+import {
+  getGlyphPromptMap,
+  type InputDeviceGlyph
+} from '../input/GamepadController';
+import {
+  isCampaignMapAllowedInBuild,
+  isSkirmishMapAllowedInBuild,
+  isWebDemoBuild
+} from '../platform/buildTarget';
 import type { QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
 import { CoPortraitSlot } from './CoPortraitSlot';
@@ -126,6 +135,7 @@ export interface MatchHudProps {
   readonly autoEndingSoon: boolean;
   readonly autoFocusEnabled: boolean;
   readonly opponentMode: OpponentMode;
+  readonly activeInputGlyph?: InputDeviceGlyph;
   readonly difficulty?: DifficultyId;
   readonly onSetDifficulty?: (difficulty: DifficultyId) => void;
   readonly isAiTurn: boolean;
@@ -2183,27 +2193,36 @@ export function MatchHud(props: MatchHudProps) {
                     />
                   )}
                   <div class="launcher-list">
-                    {SKIRMISH_MAPS.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        class="touch-btn launcher-map-btn"
-                        data-testid={`start-${m.id}`}
-                        onClick={() => props.onStartMatch(m.id)}
-                      >
-                        <span>{localizeMapName(m.id, m.name, locale)}</span>
-                        <span class="launcher-tag">
-                          {m.size[0]}×{m.size[1]} ·{' '}
-                          {(m.units?.length ?? 0) > 0
-                            ? locale === 'en-US'
-                              ? 'Pre-deployed'
-                              : '预设兵力'
-                            : locale === 'en-US'
-                              ? 'Fresh Start'
-                              : '部署开局'}
-                        </span>
-                      </button>
-                    ))}
+                    {SKIRMISH_MAPS.map((m) => {
+                      const demoLocked = isWebDemoBuild() && !isSkirmishMapAllowedInBuild(m.id, true);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={demoLocked}
+                          class={`touch-btn launcher-map-btn ${demoLocked ? 'is-locked' : ''}`}
+                          data-testid={`start-${m.id}`}
+                          onClick={() => !demoLocked && props.onStartMatch(m.id)}
+                        >
+                          <span>{localizeMapName(m.id, m.name, locale)}</span>
+                          <span class="launcher-tag">
+                            {demoLocked
+                              ? isEn
+                                ? '🔒 Full Edition'
+                                : '🔒 独立完整版开放'
+                              : `${m.size[0]}×${m.size[1]} · ${
+                                  (m.units?.length ?? 0) > 0
+                                    ? locale === 'en-US'
+                                      ? 'Pre-deployed'
+                                      : '预设兵力'
+                                    : locale === 'en-US'
+                                      ? 'Fresh Start'
+                                      : '部署开局'
+                                }`}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -2256,12 +2275,15 @@ export function MatchHud(props: MatchHudProps) {
                     const orderedCampaignIds = CAMPAIGN_MAPS.map((cm) => cm.id);
                     return CAMPAIGN_MAPS.map((m) => {
                       const rec = props.campaignProgress[m.id];
-                      const unlocked = isCampaignMapUnlocked(
-                        m.id,
-                        props.campaignProgress,
-                        orderedCampaignIds,
-                        props.forceUnlockAllCos
-                      );
+                      const demoLocked = isWebDemoBuild() && !isCampaignMapAllowedInBuild(m.id, true);
+                      const unlocked =
+                        !demoLocked &&
+                        isCampaignMapUnlocked(
+                          m.id,
+                          props.campaignProgress,
+                          orderedCampaignIds,
+                          props.forceUnlockAllCos
+                        );
                       const locCamp = localizeCampaignSpec(m.id, m.campaign, locale, narrativePack);
                       const mapTitle = localizeMapName(m.id, m.name, locale);
                       return (
@@ -2272,13 +2294,17 @@ export function MatchHud(props: MatchHudProps) {
                           class={`touch-btn launcher-map-btn is-campaign ${unlocked ? '' : 'is-locked'}`}
                           data-testid={`start-${m.id}`}
                           title={
-                            unlocked
-                              ? mapTitle
-                              : isEn
-                                ? `Clear previous mission to unlock ${mapTitle}`
-                                : `通关前置关卡后解锁 ${m.name}`
+                            demoLocked
+                              ? isEn
+                                ? 'Available in Volume I Standalone Edition'
+                                : '第一卷独立正式版开放'
+                              : unlocked
+                                ? mapTitle
+                                : isEn
+                                  ? `Clear previous mission to unlock ${mapTitle}`
+                                  : `通关前置关卡后解锁 ${m.name}`
                           }
-                          onClick={() => props.onStartMatch(m.id)}
+                          onClick={() => unlocked && props.onStartMatch(m.id)}
                         >
                           <span class="campaign-map-left">
                             <span class="badge faction-bg-crimson">{m.campaign?.code}</span>
@@ -2297,17 +2323,21 @@ export function MatchHud(props: MatchHudProps) {
                             class={`campaign-rank-pill ${rec ? `rank-${rec.bestRank.toLowerCase()}` : ''}`}
                             data-testid={`campaign-rank-${m.id}`}
                           >
-                            {!unlocked
+                            {demoLocked
                               ? isEn
-                                ? 'Locked'
-                                : '未解锁'
-                              : rec
+                                ? 'Full Edition'
+                                : '正式版开放'
+                              : !unlocked
                                 ? isEn
-                                  ? `Rank ${rec.bestRank} · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
-                                  : `${rec.bestRank} 级 · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
-                                : isEn
-                                  ? 'Ready'
-                                  : '待出击'}
+                                  ? 'Locked'
+                                  : '未解锁'
+                                : rec
+                                  ? isEn
+                                    ? `Rank ${rec.bestRank} · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
+                                    : `${rec.bestRank} 级 · ${rec.bestScore}${rec.bonusStampEarned ? ' ★' : ''}`
+                                  : isEn
+                                    ? 'Ready'
+                                    : '待出击'}
                           </span>
                         </button>
                       );
@@ -2358,6 +2388,45 @@ export function MatchHud(props: MatchHudProps) {
       {props.cutInBanner && (
         <PowerCutInBanner banner={props.cutInBanner} onDismiss={props.onDismissCutIn} />
       )}
+
+      {/* 动态手柄 / Steam Deck 按键图标条（检测到手柄输入时自动出现） */}
+      {props.activeInputGlyph &&
+        props.activeInputGlyph !== 'kbm' &&
+        props.activeInputGlyph !== 'touch' &&
+        !props.launcherOpen &&
+        state.winner === null &&
+        (() => {
+          const gp = getGlyphPromptMap(props.activeInputGlyph, locale);
+          return (
+            <div class="gamepad-glyph-strip" data-testid="gamepad-glyph-strip">
+              <span>{gp.deviceLabel}</span>
+              <span>
+                <kbd>{gp.confirm}</kbd>
+                {isEn ? 'Select' : '确认'}
+              </span>
+              <span>
+                <kbd>{gp.cancel}</kbd>
+                {isEn ? 'Back' : '取消'}
+              </span>
+              <span>
+                <kbd>{gp.nextReady}</kbd>
+                {isEn ? 'Ready' : '待命'}
+              </span>
+              <span>
+                <kbd>{gp.dangerZone}</kbd>
+                {isEn ? 'Threat' : '威胁'}
+              </span>
+              <span>
+                <kbd>{gp.codex}</kbd>
+                {isEn ? 'Codex' : '速查'}
+              </span>
+              <span>
+                <kbd>{gp.peek}</kbd>
+                {isEn ? 'Peek' : '探视'}
+              </span>
+            </div>
+          );
+        })()}
 
       {/* 战地录像回放控制条 */}
       {props.activeReplay && !props.launcherOpen && (

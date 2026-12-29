@@ -1,0 +1,30 @@
+[package]
+name = "foldout-tactics"
+version = "1.0.0"
+description = "Foldout Tactics — Tabletop Papercraft Hex Tactics (Volume I)"
+authors = ["studioj2y"]
+edition = "2021"
+
+[lib]
+name = "foldout_tactics_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+steamworks = []
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

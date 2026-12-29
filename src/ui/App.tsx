@@ -134,6 +134,31 @@ import {
   useLocale,
   useNarrativePack
 } from '../i18n';
+import {
+  evaluateNewAchievements,
+  type AchievementId
+} from '../core/achievements';
+import {
+  GamepadController,
+  snapHexNeighborByVector,
+  type InputDeviceGlyph
+} from '../input/GamepadController';
+import { shouldShowDemoCompletionModal } from '../platform/buildTarget';
+import {
+  getActiveSaveSlotId,
+  importFoldSaveIntoSlot,
+  loadAllSaveSlots,
+  loadSaveSlot,
+  notifyPlatformAchievementUnlocked,
+  resetSaveSlot,
+  saveSlotData,
+  switchActiveSaveSlot,
+  type ProfileSlotData,
+  type SaveSlotId
+} from '../platform/platformBridge';
+import { AchievementToast } from './AchievementToast';
+import { DemoCompleteModal } from './DemoCompleteModal';
+import { ProfileSlotsModal } from './ProfileSlotsModal';
 import { attachInputListeners } from '../input';
 import { hexToWorld } from '../render/hexGeometry';
 import { PAPER_PALETTE } from '../render/palette';
@@ -287,6 +312,14 @@ export function App() {
   const [undoStack, setUndoStack] = useState<readonly UndoEntry[]>([]);
   const [dangerZoneActive, setDangerZoneActive] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
+  const [activeInputGlyph, setActiveInputGlyph] = useState<InputDeviceGlyph>('kbm');
+  const [activeSlotId, setActiveSlotId] = useState<SaveSlotId>(() => getActiveSaveSlotId());
+  const [saveSlots, setSaveSlots] = useState<readonly ProfileSlotData[]>(() => loadAllSaveSlots());
+  const [profileModalTab, setProfileModalTab] = useState<'slots' | 'achievements' | null>(null);
+  const [achievementToastId, setAchievementToastId] = useState<AchievementId | null>(null);
+  const achievementToastTimerRef = useRef<number | null>(null);
+  const [demoCompleteOpen, setDemoCompleteOpen] = useState(false);
+  const gamepadRef = useRef<GamepadController | null>(null);
   const [webglContextLost, setWebglContextLost] = useState(false);
   const [opponentMode, setOpponentMode] = useState<OpponentMode>(readInitialOpponentMode);
   const [aiSpeed, setAiSpeed] = useState<1 | 2.5>(1);
@@ -556,6 +589,8 @@ export function App() {
     undoStack,
     opponentMode,
     hoveredCoord,
+    cursorCoord,
+    yawDeg,
     autoFocusEnabled,
     autoFocusLatched,
     isAiTurn,
@@ -589,6 +624,8 @@ export function App() {
     undoStack,
     opponentMode,
     hoveredCoord,
+    cursorCoord,
+    yawDeg,
     autoFocusEnabled,
     autoFocusLatched,
     isAiTurn,
@@ -2248,13 +2285,242 @@ export function App() {
     matchState.height
   ]);
 
+  const activeProfileSlot = useMemo(
+    () => saveSlots.find((s) => s.slotId === activeSlotId) ?? saveSlots[0]!,
+    [saveSlots, activeSlotId]
+  );
+
+  const showAchievementToast = useCallback((id: AchievementId): void => {
+    setAchievementToastId(id);
+    if (achievementToastTimerRef.current !== null) {
+      window.clearTimeout(achievementToastTimerRef.current);
+    }
+    achievementToastTimerRef.current = window.setTimeout(() => {
+      achievementToastTimerRef.current = null;
+      setAchievementToastId(null);
+    }, 4200);
+  }, []);
+
+  const syncActiveSlotAndEvaluateAchievements = useCallback(
+    (
+      patch?: Partial<ProfileSlotData>,
+      extra?: {
+        readonly latestMatch?: Parameters<typeof evaluateNewAchievements>[0]['latestMatch'];
+        readonly recentAction?: Parameters<typeof evaluateNewAchievements>[0]['recentAction'];
+      }
+    ): void => {
+      const slotId = getActiveSaveSlotId();
+      const base = loadSaveSlot(slotId);
+      const merged: ProfileSlotData = {
+        ...base,
+        campaignProgress: patch?.campaignProgress ?? loadCampaignProgress(),
+        puzzleProgress: patch?.puzzleProgress ?? loadPuzzleProgress(),
+        seenInterludes: patch?.seenInterludes ?? loadSeenInterludes(),
+        interludeChoices: patch?.interludeChoices ?? loadInterludeChoices(),
+        skirmishWonMapIds: patch?.skirmishWonMapIds ?? base.skirmishWonMapIds,
+        customRulesWonCount: patch?.customRulesWonCount ?? base.customRulesWonCount,
+        archiveOpened: patch?.archiveOpened ?? base.archiveOpened,
+        replayWatched: patch?.replayWatched ?? base.replayWatched,
+        polaroidExported: patch?.polaroidExported ?? base.polaroidExported
+      };
+      const newlyUnlocked = evaluateNewAchievements(
+        {
+          campaignProgress: merged.campaignProgress,
+          solvedPuzzleIds: Object.keys(merged.puzzleProgress),
+          skirmishWonMapIds: merged.skirmishWonMapIds,
+          customRulesWonCount: merged.customRulesWonCount,
+          seenInterludeCount: merged.seenInterludes.length,
+          archiveOpened: merged.archiveOpened,
+          replayWatched: merged.replayWatched,
+          polaroidExported: merged.polaroidExported,
+          latestMatch: extra?.latestMatch,
+          recentAction: extra?.recentAction
+        },
+        merged.achievements
+      );
+      const nextSlot: ProfileSlotData =
+        newlyUnlocked.length > 0
+          ? { ...merged, achievements: [...merged.achievements, ...newlyUnlocked] }
+          : merged;
+      saveSlotData(nextSlot, undefined, false);
+      setSaveSlots(loadAllSaveSlots());
+      if (newlyUnlocked.length > 0) {
+        for (const achId of newlyUnlocked) {
+          notifyPlatformAchievementUnlocked(achId);
+        }
+        soundBankRef.current?.play('ui_stamp');
+        gamepadRef.current?.rumble('stamp');
+        showAchievementToast(newlyUnlocked[0]!);
+      }
+    },
+    [showAchievementToast]
+  );
+
+  const handleSwitchSaveSlot = (nextSlotId: SaveSlotId): void => {
+    soundBankRef.current?.play('paper_flap');
+    const loaded = switchActiveSaveSlot(nextSlotId);
+    setActiveSlotId(nextSlotId);
+    setCampaignProgress(loaded.campaignProgress);
+    setPuzzleProgress(loaded.puzzleProgress);
+    setSeenInterludes(loaded.seenInterludes);
+    setInterludeChoices(loaded.interludeChoices);
+    setSaveSlots(loadAllSaveSlots());
+  };
+
+  const handleResetSaveSlot = (targetSlotId: SaveSlotId): void => {
+    soundBankRef.current?.play('washi_tear');
+    const cleared = resetSaveSlot(targetSlotId);
+    setSaveSlots(loadAllSaveSlots());
+    if (targetSlotId === activeSlotId) {
+      setCampaignProgress(cleared.campaignProgress);
+      setPuzzleProgress(cleared.puzzleProgress);
+      setSeenInterludes(cleared.seenInterludes);
+      setInterludeChoices(cleared.interludeChoices);
+    }
+  };
+
+  const handleImportFoldSave = (
+    rawJson: string,
+    targetSlotId: SaveSlotId
+  ): { readonly ok: boolean; readonly error?: string } => {
+    const res = importFoldSaveIntoSlot(rawJson, targetSlotId);
+    if (!res.ok || !res.slot) {
+      return { ok: false, error: res.error };
+    }
+    soundBankRef.current?.play('ui_stamp');
+    setSaveSlots(loadAllSaveSlots());
+    if (targetSlotId === activeSlotId) {
+      setCampaignProgress(res.slot.campaignProgress);
+      setPuzzleProgress(res.slot.puzzleProgress);
+      setSeenInterludes(res.slot.seenInterludes);
+      setInterludeChoices(res.slot.interludeChoices);
+    }
+    return { ok: true };
+  };
+
+  useEffect(() => {
+    const gp = new GamepadController({
+      onGlyphChange: (glyph) => setActiveInputGlyph(glyph),
+      onRightStickPan: (dxPx, dyPx) => {
+        rendererRef.current?.panByPixels(dxPx, dyPx);
+      },
+      onStepHex: (dirX, dirY) => {
+        const cur = latestRef.current;
+        if (
+          cur.viewMode !== 'match' ||
+          cur.titleOpen ||
+          cur.launcherOpen ||
+          cur.storyModalOpen ||
+          cur.hotseatHandoffOpen ||
+          cur.isAiTurn
+        ) {
+          return;
+        }
+        const state = cur.viewState;
+        const base = cur.cursorCoord ?? {
+          x: Math.floor(state.width / 2),
+          y: Math.floor(state.height / 2)
+        };
+        const next = snapHexNeighborByVector(
+          base,
+          dirX,
+          dirY,
+          state.width,
+          state.height,
+          cur.yawDeg
+        );
+        if (next) {
+          setCursorCoord(next);
+          setHoveredCoord(next);
+          const wp = hexToWorld(next.x, next.y, state.width, state.height);
+          rendererRef.current?.focusWorldPoint(wp.wx, wp.wz, null);
+          soundBankRef.current?.play('ui_tap');
+        }
+      },
+      onAction: (action) => {
+        const cur = latestRef.current;
+        if (cur.welcomeOpen) {
+          if (action === 'confirm' || action === 'pause') {
+            enterMenuFromWelcome();
+          }
+          return;
+        }
+        if (action === 'cancel') {
+          if (cur.codexOpen) {
+            setCodexOpen(false);
+            return;
+          }
+          if (cur.drawerOpen) {
+            setDrawerOpen(false);
+            return;
+          }
+          setUiState(initialUiSelectionState());
+          return;
+        }
+        if (cur.viewMode !== 'match' || cur.titleOpen || cur.launcherOpen || cur.storyModalOpen) {
+          return;
+        }
+        if (action === 'pause') {
+          setDrawerOpen((v) => !v);
+          return;
+        }
+        if (action === 'codex') {
+          setCodexOpen((v) => !v);
+          return;
+        }
+        if (action === 'danger_zone') {
+          setDangerZoneActive((v) => !v);
+          return;
+        }
+        if (action === 'peek_left') {
+          rendererRef.current?.rotateStep(-1);
+          return;
+        }
+        if (action === 'peek_right') {
+          rendererRef.current?.rotateStep(1);
+          return;
+        }
+        if (action === 'cycle_next' || action === 'cycle_prev') {
+          cycleNextReadyTarget();
+          return;
+        }
+        if (action === 'undo') {
+          handleUndoMove();
+          return;
+        }
+        if (action === 'confirm' && !cur.isAiTurn) {
+          const coord = cur.cursorCoord ?? {
+            x: Math.floor(cur.viewState.width / 2),
+            y: Math.floor(cur.viewState.height / 2)
+          };
+          dispatchInteraction({ type: 'TileClick', coord });
+          gp.rumble('tap');
+        }
+      }
+    });
+    gamepadRef.current = gp;
+    gp.start();
+    const onKb = (): void => gp.setActiveGlyph('kbm');
+    const onTouch = (): void => gp.setActiveGlyph('touch');
+    window.addEventListener('keydown', onKb, { passive: true });
+    window.addEventListener('touchstart', onTouch, { passive: true });
+    return () => {
+      window.removeEventListener('keydown', onKb);
+      window.removeEventListener('touchstart', onTouch);
+      gp.stop();
+      gamepadRef.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     if (matchState.winner === null || activeReplay !== null) {
       return;
     }
     const summary = evaluateMatchScore(matchState, 0);
+    let nextPuzzleProg: PuzzleProgressMap | undefined;
     if (matchState.winner === 0 && matchState.mode === 'puzzle') {
-      setPuzzleProgress(recordPuzzleSolved(matchState.mapId, matchState.day));
+      nextPuzzleProg = recordPuzzleSolved(matchState.mapId, matchState.day);
+      setPuzzleProgress(nextPuzzleProg);
     }
     if (!matchLaunchMetaRef.current.savedReplayDone && matchCommandsRef.current.length > 0) {
       matchLaunchMetaRef.current.savedReplayDone = true;
@@ -2278,18 +2544,58 @@ export function App() {
         })
       );
     }
+    let nextCampaignProg: CampaignProgressMap | undefined;
     if (matchState.winner === 0 && matchState.mode === 'campaign') {
       const prevProgress = loadCampaignProgress();
       const wasArielUnlocked = isCoUnlocked('ariel', prevProgress, false);
       const wasCinderUnlocked = isCoUnlocked('cinder', prevProgress, false);
-      const nextProgress = recordMissionVictory(matchState.mapId, summary);
-      setCampaignProgress(nextProgress);
-      if (!wasArielUnlocked && isCoUnlocked('ariel', nextProgress, false)) {
+      nextCampaignProg = recordMissionVictory(matchState.mapId, summary);
+      setCampaignProgress(nextCampaignProg);
+      if (!wasArielUnlocked && isCoUnlocked('ariel', nextCampaignProg, false)) {
         setJustUnlockedAriel(true);
       }
-      if (!wasCinderUnlocked && isCoUnlocked('cinder', nextProgress, false)) {
+      if (!wasCinderUnlocked && isCoUnlocked('cinder', nextCampaignProg, false)) {
         setJustUnlockedVillains(true);
       }
+      if (shouldShowDemoCompletionModal(matchState.mapId, matchState.winner)) {
+        setDemoCompleteOpen(true);
+      }
+    }
+    const baseSlot = loadSaveSlot(getActiveSaveSlotId());
+    const isSkirmishWin = matchState.winner === 0 && matchState.mode === 'skirmish';
+    const nextSkirmishWins =
+      isSkirmishWin && !baseSlot.skirmishWonMapIds.includes(matchState.mapId)
+        ? [...baseSlot.skirmishWonMapIds, matchState.mapId]
+        : baseSlot.skirmishWonMapIds;
+    const hasCustomRules = Boolean(
+      matchLaunchMetaRef.current.rules &&
+        Object.keys(matchLaunchMetaRef.current.rules).length > 0
+    );
+    const nextCustomRulesWins =
+      isSkirmishWin && hasCustomRules
+        ? baseSlot.customRulesWonCount + 1
+        : baseSlot.customRulesWonCount;
+    const bossAllDestroyed = Boolean(
+      matchState.boss && matchState.boss.parts.every((p) => p.hp <= 0)
+    );
+    syncActiveSlotAndEvaluateAchievements(
+      {
+        ...(nextCampaignProg ? { campaignProgress: nextCampaignProg } : {}),
+        ...(nextPuzzleProg ? { puzzleProgress: nextPuzzleProg } : {}),
+        skirmishWonMapIds: nextSkirmishWins,
+        customRulesWonCount: nextCustomRulesWins
+      },
+      {
+        latestMatch: {
+          winner: matchState.winner,
+          winReason: matchState.winReason,
+          score: summary,
+          unitsLost: matchState.stats[0]?.unitsLost ?? 0,
+          bossAllPartsDestroyed: bossAllDestroyed
+        }
+      }
+    );
+    if (matchState.winner === 0 && matchState.mode === 'campaign') {
       if (!outroShownForMatchRef.current) {
         outroShownForMatchRef.current = true;
         const skipOutroDebug =
@@ -3064,6 +3370,7 @@ export function App() {
     soundBankRef.current?.play('ui_tap');
     setArchiveFocusCoId(focusCoId ?? null);
     setArchiveOpen(true);
+    syncActiveSlotAndEvaluateAchievements({ archiveOpened: true });
   };
 
   const closeArchiveModal = (): void => {
@@ -3306,6 +3613,8 @@ export function App() {
           welcomeOpen={welcomeOpen}
           completedCampaignCount={Object.keys(campaignProgress).length}
           totalCampaignCount={CAMPAIGN_MAPS.length}
+          activeSlotIndex={activeSlotId === 'slot_1' ? 1 : activeSlotId === 'slot_2' ? 2 : 3}
+          unlockedAchievementCount={activeProfileSlot.achievements.length}
           savedSession={savedSession}
           audioMuted={audioMuted}
           onEnterFromWelcome={enterMenuFromWelcome}
@@ -3316,6 +3625,10 @@ export function App() {
           onOpenCatalog={() => openShowcaseFromTitle('catalog')}
           onOpenArchive={() => openArchiveModal()}
           onOpenPrologue={openPrologueManual}
+          onOpenProfileSlots={(tab) => {
+            soundBankRef.current?.play('ui_tap');
+            setProfileModalTab(tab ?? 'slots');
+          }}
           onToggleAudioMute={toggleAudioMute}
         />
       ) : (
@@ -3336,6 +3649,7 @@ export function App() {
           autoEndingSoon={autoEndingSoon}
           autoFocusEnabled={autoFocusEnabled}
           opponentMode={opponentMode}
+          activeInputGlyph={activeInputGlyph}
           difficulty={difficulty}
           onSetDifficulty={(next) => {
             soundBankRef.current?.play('ui_tap');
@@ -3502,7 +3816,9 @@ export function App() {
               commands: [...matchCommandsRef.current]
             };
             const canvas = canvasRef.current;
-            downloadPolaroidCard(rec, canvas);
+            if (downloadPolaroidCard(rec, canvas)) {
+              syncActiveSlotAndEvaluateAchievements({ polaroidExported: true });
+            }
           }}
           activeReplay={
             activeReplay
@@ -3692,6 +4008,37 @@ export function App() {
           onClose={closePrologue}
           onDeployMission={deployMissionFromPrologue}
           onOpenArchive={openArchiveFromPrologue}
+        />
+      )}
+
+      {profileModalTab !== null && (
+        <ProfileSlotsModal
+          openTab={profileModalTab}
+          activeSlotId={activeSlotId}
+          slots={saveSlots}
+          onSwitchSlot={handleSwitchSaveSlot}
+          onResetSlot={handleResetSaveSlot}
+          onImportFoldSave={handleImportFoldSave}
+          onClose={() => setProfileModalTab(null)}
+        />
+      )}
+
+      {demoCompleteOpen && (
+        <DemoCompleteModal
+          activeSlot={activeProfileSlot}
+          onPlayDemoSkirmish={() => {
+            setDemoCompleteOpen(false);
+            setLauncherTab('skirmish');
+            setLauncherOpen(true);
+          }}
+          onClose={() => setDemoCompleteOpen(false)}
+        />
+      )}
+
+      {achievementToastId && (
+        <AchievementToast
+          achievementId={achievementToastId}
+          onDismiss={() => setAchievementToastId(null)}
         />
       )}
 
