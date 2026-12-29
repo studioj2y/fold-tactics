@@ -114,5 +114,21 @@ describe('R2.2 & R2.3 HeroModelLoader (Batch 1 + Batch 2) + Visual Damage / Capt
     });
     expect(captured.captureFlag).not.toBeNull();
     expect(captured.animatedParts).toContain(captured.captureFlag);
+
+    // Factory smoke cutout discs must stagger along Z to prevent coplanar Z-fighting and skip GTAO/shadow flicker
+    const factory = buildCardstockTerrainProp('factory', 'crimson', mats, bucket);
+    const smokeGroups = factory.animatedParts.filter((g) => g.userData.animKind === 'smoke_drift');
+    expect(smokeGroups.length).toBeGreaterThanOrEqual(1);
+    for (const grp of smokeGroups) {
+      expect(grp.userData.skipGtao).toBe(true);
+      const puffs = grp.children as THREE.Mesh[];
+      expect(puffs.length).toBe(3);
+      expect(puffs[0]!.position.z).not.toBe(puffs[1]!.position.z);
+      expect(puffs[1]!.position.z).not.toBe(puffs[2]!.position.z);
+      for (const p of puffs) {
+        expect(p.castShadow).toBe(false);
+        expect(p.receiveShadow).toBe(false);
+      }
+    }
   });
 });

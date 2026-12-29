@@ -262,7 +262,7 @@ void main() {
 class SkipDecalGtaoPass extends GTAOPass {
   declare normalRenderTarget: THREE.WebGLRenderTarget;
   private readonly hiddenDecals: THREE.Object3D[] = [];
-  public gBufferScale = 0.5;
+  public gBufferScale = 0.75;
   public aoScale = 0.4;
 
   override setSize(width: number, height: number): void {

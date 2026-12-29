@@ -557,20 +557,23 @@ export function buildCardstockTerrainProp(
       ventStack.position.set(0, 0.42, -0.02);
 
       const steamGroup = new THREE.Group();
-      steamGroup.position.set(0, 0.54, -0.02);
+      steamGroup.position.set(0, 0.57, -0.02);
       steamGroup.userData.animKind = 'smoke_drift';
+      steamGroup.userData.skipGtao = true;
       coreGroup.add(steamGroup);
       animatedParts.push(steamGroup);
-      for (const [sx, sy, sr] of [
-        [0, 0, 0.055],
-        [0.05, 0.07, 0.07],
-        [-0.04, 0.13, 0.05]
+      for (const [sx, sy, sz, sr] of [
+        [0, 0, -0.008, 0.052],
+        [0.05, 0.07, 0.008, 0.066],
+        [-0.04, 0.13, -0.006, 0.048]
       ] as const) {
         const puff = addPart(steamGroup, new THREE.SphereGeometry(sr, 8, 6), steamLight, bucket, {
           minAo: 0.9,
+          cast: false,
+          receive: false,
           toneJitter: partToneJitter(207, 0.02)
         });
-        puff.position.set(sx, sy, 0);
+        puff.position.set(sx, sy, sz);
       }
     }
 
@@ -1319,23 +1322,27 @@ export function buildCardstockTerrainProp(
       ring.position.set(cx, 0.48 + ch - 0.015, cz);
 
       const cloudGroup = new THREE.Group();
-      cloudGroup.position.set(cx + 0.08, 0.54 + ch, cz);
+      cloudGroup.position.set(cx + 0.08, 0.60 + ch, cz);
       cloudGroup.userData.animKind = 'smoke_drift';
+      cloudGroup.userData.skipGtao = true;
       bldgBody.add(cloudGroup);
       animatedParts.push(cloudGroup);
 
-      for (const [px, py, pr, alt] of [
-        [0, 0, 0.075, 0],
-        [0.09, 0.07, 0.095, 1],
-        [0.18, 0.14, 0.08, 0]
+      // 剪纸叠层烟团严格错开 Z 平面（层厚 0.016、层间距 0.024）且关闭阴影投射/接收与 GTAO，彻底根除共面 Z-fighting 与阴影闪烁
+      for (const [px, py, pz, pr, alt] of [
+        [0, 0, -0.016, 0.068, 0],
+        [0.09, 0.07, 0.008, 0.088, 1],
+        [0.18, 0.14, -0.016, 0.072, 0]
       ] as const) {
-        const puffGeo = new THREE.CylinderGeometry(pr, pr, 0.022, 10);
+        const puffGeo = new THREE.CylinderGeometry(pr, pr, 0.016, 10);
         puffGeo.rotateX(Math.PI * 0.5);
         const puff = addPart(cloudGroup, puffGeo, alt ? smokeLight : smokeDark, bucket, {
           minAo: 0.9,
+          cast: false,
+          receive: false,
           toneJitter: alt ? partToneJitter(705, 0.02) : partToneJitter(704, 0.025)
         });
-        puff.position.set(px, py, 0);
+        puff.position.set(px, py, pz);
       }
     }
     if (occupied) buildOccupiedForecourt();
@@ -3119,14 +3126,15 @@ export function buildCardstockBossCarModel(
     for (const pIdx of [0, 1]) {
       const puffGroup = new THREE.Group();
       puffGroup.userData.bossAnimKind = 'smoke_puff';
+      puffGroup.userData.skipGtao = true;
       puffGroup.userData.phase = pIdx * 0.5;
-      puffGroup.position.set(-0.34, 0.72 + pIdx * 0.12, 0);
+      puffGroup.position.set(-0.34, 0.78 + pIdx * 0.12, 0);
       addBossPart(
         puffGroup,
-        new THREE.DodecahedronGeometry(0.08 - pIdx * 0.015, 0),
+        new THREE.DodecahedronGeometry(0.076 - pIdx * 0.014, 0),
         smokePuffMat,
         bucket,
-        { minAo: 0.90 }
+        { minAo: 0.90, cast: false, receive: false }
       );
       bodyPivot.add(puffGroup);
       animatedParts.push(puffGroup);

@@ -2544,7 +2544,7 @@ export class SceneRenderer {
     this.qualityPreset = preset;
     this.setMacroPostEnabled(preset !== 'eco');
     this.macroPost?.setGBufferScale(
-      preset === 'standard' ? 0.45 : 0.5,
+      preset === 'standard' ? 0.65 : 0.75,
       preset === 'standard' ? 0.35 : 0.4
     );
     if (this.keyLight) {
@@ -2921,7 +2921,8 @@ export class SceneRenderer {
         this.updateCameraTransform();
       }
 
-      this.macroPost?.setGtaoMotionStride(this.attractActive ? 4 : camMoved ? 3 : 0);
+      // 镜头移动时必须逐帧同步更新 G-Buffer（tNormal/tDepth/tGtao），避免纸芯白边/描边/AO 滞后 1–3 帧形成刷新率不同步般的白边拖尾
+      this.macroPost?.setGtaoMotionStride(0);
 
       // 对战静置智能节能：无镜头运动/粒子/翻雾/跳格且超过 450ms 无交互时优雅节流至 30 FPS，任意操作当帧恢复满帧
       const isMatchIdle =
@@ -3154,7 +3155,7 @@ export class SceneRenderer {
             if (animPart.userData.bossAnimKind === 'smoke_puff') {
               const phase = Number(animPart.userData.phase ?? 0);
               const s = (((bossAnimNow * 0.0008 + phase) % 1) + 1) % 1;
-              animPart.position.y = 0.70 + s * 0.24;
+              animPart.position.y = 0.76 + s * 0.24;
               const sc = 0.75 + Math.sin(s * Math.PI) * 0.45;
               animPart.scale.set(sc, sc, sc);
             } else if (animPart.userData.bossAnimKind === 'valve_pulse') {
