@@ -836,10 +836,12 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('victory-score-breakdown')).toContainText('速度');
     await expect(page.getByTestId('victory-score-breakdown')).toContainText('战力');
     await expect(page.getByTestId('victory-score-breakdown')).toContainText('技术');
-    await expect(page.getByTestId('victory-next-mission-btn')).toContainText('0-3');
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'm3a-victory-receipt-1280x720.png') });
-    await page.getByTestId('victory-open-launcher-btn').dispatchEvent('click');
+    await page.getByTestId('victory-continue-btn').dispatchEvent('click');
+    await expect(page.getByTestId('endgame-co-speech')).toBeVisible();
+    await expect(page.getByTestId('speech-next-mission-btn')).toContainText('0-3');
+    await page.getByTestId('speech-launcher-btn').dispatchEvent('click');
     await expect(page.getByTestId('launcher-modal')).toBeVisible();
     await expect(page.getByTestId('world-map-view')).toBeVisible();
     await expect(page.getByTestId('world-node-rank-prologue_0_2')).toHaveText('S');
@@ -2618,8 +2620,8 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
     await page.getByTestId('end-turn-btn').dispatchEvent('click');
     await expect(page.getByTestId('victory-modal')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('victory-co-speech-btn')).toBeVisible();
-    await page.getByTestId('victory-co-speech-btn').click();
+    await expect(page.getByTestId('victory-continue-btn')).toBeVisible();
+    await page.getByTestId('victory-continue-btn').click();
     await expect(page.getByTestId('endgame-co-speech')).toBeVisible();
     await expect(page.getByTestId('endgame-co-speech-text')).not.toBeEmpty();
     const speechImg = page.locator('[data-testid="endgame-co-speech"] img.story-portrait-img');
@@ -2631,6 +2633,8 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.waitForTimeout(450);
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'endgame-co-speech-1280x720.png') });
+    await page.getByTestId('speech-launcher-btn').click();
+    await expect(page.getByTestId('launcher-modal')).toBeVisible();
 
     expect(errors).toEqual([]);
   });

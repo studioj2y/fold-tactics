@@ -595,6 +595,30 @@ export function MatchHud(props: MatchHudProps) {
     props.onReopenChecklist?.();
   };
 
+  const isReceiptShowing =
+    state.winner !== null &&
+    !props.launcherOpen &&
+    !props.storyModalOpen &&
+    !props.activeReplay &&
+    props.endgameReceiptVisible !== false;
+
+  useEffect(() => {
+    if (!isReceiptShowing || !props.onOpenEndgameSpeech) {
+      return;
+    }
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
+        const target = ev.target as HTMLElement | null;
+        if (target?.closest('button, [role="button"]')) return;
+        ev.preventDefault();
+        props.onOpenEndgameSpeech?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isReceiptShowing, props.onOpenEndgameSpeech]);
+
   return (
     <>
       {/* 屏幕空间置顶模切小标签（Direct-DOM 相机同步层：镜头平移/缩放 0 次 VDOM 重渲染） */}
@@ -2436,11 +2460,8 @@ export function MatchHud(props: MatchHudProps) {
       )}
 
       {/* 锯齿边缘战情结案收据 */}
-      {state.winner !== null &&
-        !props.launcherOpen &&
-        !props.storyModalOpen &&
-        !props.activeReplay &&
-        props.endgameReceiptVisible !== false && (() => {
+      {isReceiptShowing && (() => {
+        const winnerIndex = state.winner!;
         const score = evaluateMatchScore(state, 0);
         const p0Stats = state.stats[0] ?? {
           attacksMade: 0,
@@ -2474,19 +2495,24 @@ export function MatchHud(props: MatchHudProps) {
                     : isEn
                       ? 'All Enemy Forces Routed'
                       : '全歼敌军';
-        const nextMapId = state.winner === 0 ? state.campaign?.nextMapId : undefined;
-        const nextMissionCode = nextMapId ? getBuiltinMap(nextMapId).campaign?.code : undefined;
-
         return (
-          <div class="modal-backdrop" data-testid="victory-modal">
+          <div
+            class="modal-backdrop"
+            data-testid="victory-modal"
+            onClick={(ev) => {
+              if (ev.target === ev.currentTarget && props.onOpenEndgameSpeech) {
+                props.onOpenEndgameSpeech();
+              }
+            }}
+          >
             <div class="modal-card victory-card receipt-card">
-              <span class={`badge faction-bg-${state.players[state.winner]?.faction ?? 'crimson'}`}>
+              <span class={`badge faction-bg-${state.players[winnerIndex]?.faction ?? 'crimson'}`}>
                 {isEn ? 'After-Action Seal' : '作战结案章'}
               </span>
               <h2 class="victory-title">
                 {locale === 'en-US'
-                  ? `${localizeFactionName(state.players[state.winner]?.faction ?? 'crimson', locale)} Wins!`
-                  : `${localizeFactionName(state.players[state.winner]?.faction ?? 'crimson', locale)} 获胜！`}
+                  ? `${localizeFactionName(state.players[winnerIndex]?.faction ?? 'crimson', locale)} Wins!`
+                  : `${localizeFactionName(state.players[winnerIndex]?.faction ?? 'crimson', locale)} 获胜！`}
               </h2>
               <p class="victory-desc">
                 {isEn
@@ -2580,78 +2606,17 @@ export function MatchHud(props: MatchHudProps) {
                 })()}
               </div>
               <div class="launcher-footer">
-                {props.onOpenEndgameSpeech && (
-                  <button
-                    type="button"
-                    class="touch-btn is-active"
-                    data-testid="victory-co-speech-btn"
-                    onClick={props.onOpenEndgameSpeech}
-                  >
-                    {isEn ? "Commander's Remarks →" : '听取指挥官感言 →'}
-                  </button>
-                )}
-                {nextMapId && (
-                  <button
-                    type="button"
-                    class={`touch-btn ${props.onOpenEndgameSpeech ? '' : 'is-active'}`}
-                    data-testid="victory-next-mission-btn"
-                    onClick={() =>
-                      props.onAdvanceNextMission
-                        ? props.onAdvanceNextMission(nextMapId)
-                        : props.onStartMatch(nextMapId)
-                    }
-                  >
-                    {isEn
-                      ? `Next · ${nextMissionCode ?? 'Continue'}`
-                      : `下一关 · ${nextMissionCode ?? '继续'}`}
-                  </button>
-                )}
-                {!nextMapId &&
-                  state.winner === 0 &&
-                  state.mapId === 'campaign_2_4' &&
-                  props.onOpenEpilogue && (
-                    <button
-                      type="button"
-                      class="touch-btn is-active"
-                      data-testid="victory-epilogue-btn"
-                      onClick={props.onOpenEpilogue}
-                    >
-                      {isEn ? 'Epilogue · A Toast' : '终幕手记 · 干杯'}
-                    </button>
-                  )}
-                {props.onExportPolaroid && (
-                  <button
-                    type="button"
-                    class="touch-btn"
-                    data-testid="victory-polaroid-btn"
-                    onClick={() => props.onExportPolaroid?.()}
-                  >
-                    {isEn ? 'Polaroid' : '拍立得纪念卡'}
-                  </button>
-                )}
                 <button
                   type="button"
-                  class={`touch-btn ${nextMapId ? '' : 'is-active'}`}
-                  data-testid="victory-restart-btn"
-                  onClick={props.onRestartMatch}
+                  class="touch-btn is-active"
+                  data-testid="victory-continue-btn"
+                  onClick={() =>
+                    props.onOpenEndgameSpeech
+                      ? props.onOpenEndgameSpeech()
+                      : props.onOpenLauncher()
+                  }
                 >
-                  {isEn ? 'Replay' : '再来一局'}
-                </button>
-                <button
-                  type="button"
-                  class="touch-btn"
-                  data-testid="victory-open-launcher-btn"
-                  onClick={props.onOpenLauncher}
-                >
-                  {isEn ? 'Missions' : '选关'}
-                </button>
-                <button
-                  type="button"
-                  class="touch-btn"
-                  data-testid="victory-home-btn"
-                  onClick={props.onGoHome}
-                >
-                  {isEn ? 'Home' : '首页'}
+                  {isEn ? 'Continue →' : '继续 →'}
                 </button>
               </div>
             </div>

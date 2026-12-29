@@ -39,19 +39,25 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
   const mapTitle = localizeMapName(state.mapId, state.mapId, locale);
 
   useEffect(() => {
-    if (stage !== 'banner') {
+    if (stage !== 'banner' && stage !== 'co_speech') {
       return;
     }
     const onKeyDown = (ev: KeyboardEvent): void => {
       if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar' || ev.key === 'Escape') {
+        const target = ev.target as HTMLElement | null;
+        if (stage === 'co_speech' && target?.closest('button, [role="button"]')) return;
         ev.preventDefault();
-        props.onAdvanceFromBanner();
+        if (stage === 'banner') {
+          props.onAdvanceFromBanner();
+        } else {
+          props.onOpenLauncher();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stage, props.onAdvanceFromBanner]);
+  }, [stage, props.onAdvanceFromBanner, props.onOpenLauncher]);
 
   if (stage === 'banner') {
     const headline = isVictory
@@ -137,15 +143,28 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
               <span class="endgame-speech-role">· {coLoc.title}</span>
             </div>
 
-            <blockquote class="endgame-speech-quote" data-testid="endgame-co-speech-text">
+            <blockquote
+              class="endgame-speech-quote"
+              data-testid="endgame-co-speech-text"
+              style={{ cursor: 'pointer' }}
+              onClick={props.onOpenLauncher}
+            >
               「{speech.text}」
             </blockquote>
 
             <div class="endgame-speech-actions">
+              <button
+                type="button"
+                class="touch-btn is-active"
+                data-testid="speech-launcher-btn"
+                onClick={props.onOpenLauncher}
+              >
+                {isEn ? 'Continue to Menu →' : '进入菜单 →'}
+              </button>
               {nextMapId && (
                 <button
                   type="button"
-                  class="touch-btn is-active"
+                  class="touch-btn"
                   data-testid="speech-next-mission-btn"
                   onClick={() =>
                     props.onAdvanceNextMission
@@ -164,21 +183,13 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
                 props.onOpenEpilogue && (
                   <button
                     type="button"
-                    class="touch-btn is-active"
+                    class="touch-btn"
                     data-testid="speech-epilogue-btn"
                     onClick={props.onOpenEpilogue}
                   >
                     {isEn ? 'Epilogue · A Toast' : '终幕手记 · 干杯'}
                   </button>
                 )}
-              <button
-                type="button"
-                class="touch-btn"
-                data-testid="speech-back-receipt-btn"
-                onClick={props.onBackToReceipt}
-              >
-                {isEn ? 'Score Ledger' : '回看战报'}
-              </button>
               {props.onExportPolaroid && (
                 <button
                   type="button"
@@ -191,19 +202,11 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
               )}
               <button
                 type="button"
-                class={`touch-btn ${nextMapId ? '' : 'is-active'}`}
+                class="touch-btn"
                 data-testid="speech-restart-btn"
                 onClick={props.onRestartMatch}
               >
                 {isEn ? 'Replay' : '再来一局'}
-              </button>
-              <button
-                type="button"
-                class="touch-btn"
-                data-testid="speech-launcher-btn"
-                onClick={props.onOpenLauncher}
-              >
-                {isEn ? 'Missions' : '选关'}
               </button>
               <button
                 type="button"
