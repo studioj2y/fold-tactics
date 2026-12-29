@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type {
   CoId,
+  CoPortraitVariant,
   MapSpec,
-  StoryDialogueExpression,
   StoryDialogueLine,
   StoryDialogueMood
 } from '../core/types';
@@ -24,7 +24,7 @@ import {
   getMissionBriefing,
   getMissionHazardTags
 } from './missionBriefing';
-import { resolveCoPortraitUrl } from './portraitResolver';
+import { resolveCoCutoutPortraitUrl, resolveCoPortraitUrl } from './portraitResolver';
 
 const TYPEWRITER_CHAR_MS = 20;
 
@@ -198,34 +198,52 @@ function formatCoList(cos: readonly CoId[], locale: LocaleId): string {
 export function TheaterPortrait({
   coId,
   expression,
-  mood
+  mood,
+  variant = 'card'
 }: {
   readonly coId: CoId;
-  readonly expression?: StoryDialogueExpression;
+  readonly expression?: CoPortraitVariant;
   readonly mood?: StoryDialogueMood;
+  readonly variant?: 'card' | 'papercut';
 }) {
   const co = CO_DEFS[coId];
   const ramp = PAPER_PALETTE.factions[co.faction];
-  const portraitUrl = resolveCoPortraitUrl(coId, expression ?? 'default');
+  const cutoutUrl =
+    variant === 'papercut' ? resolveCoCutoutPortraitUrl(coId, expression ?? 'default') : null;
+  const fallbackUrl = resolveCoPortraitUrl(coId, expression ?? 'default');
+  const [cutoutFailed, setCutoutFailed] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
+    setCutoutFailed(false);
     setImgFailed(false);
-  }, [portraitUrl]);
+  }, [cutoutUrl, fallbackUrl]);
 
-  const slotStateClass = `is-speaking is-mood-${mood ?? 'calm'}`;
+  const activeUrl = variant === 'papercut' && cutoutUrl && !cutoutFailed ? cutoutUrl : fallbackUrl;
+  const isPapercut = variant === 'papercut' && Boolean(cutoutUrl && !cutoutFailed);
+  const slotStateClass = `is-speaking is-mood-${mood ?? 'calm'}${
+    variant === 'papercut' ? ' is-papercut' : ''
+  }`;
 
   return (
     <div
-      class={`story-portrait-slot story-stage-portrait faction-border-${co.faction} ${slotStateClass}`}
+      class={`story-portrait-slot story-stage-portrait ${
+        isPapercut ? `faction-accent-${co.faction}` : `faction-border-${co.faction}`
+      } ${slotStateClass}`}
     >
-      {portraitUrl && !imgFailed ? (
+      {activeUrl && !imgFailed ? (
         <img
-          src={portraitUrl}
+          src={activeUrl}
           alt={co.name}
-          class="story-portrait-img"
+          class={isPapercut ? 'story-portrait-img is-papercut-img' : 'story-portrait-img'}
           decoding="async"
-          onError={() => setImgFailed(true)}
+          onError={() => {
+            if (variant === 'papercut' && !cutoutFailed && fallbackUrl && activeUrl !== fallbackUrl) {
+              setCutoutFailed(true);
+            } else {
+              setImgFailed(true);
+            }
+          }}
         />
       ) : (
         <svg class="story-portrait-img" viewBox="0 0 72 72" aria-hidden="true">

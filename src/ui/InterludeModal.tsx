@@ -72,6 +72,7 @@ export interface InterludeBacklogItem {
 export interface InterludeModalProps {
   readonly spec: InterludeSpec;
   readonly instantText?: boolean;
+  readonly exitLabel?: string;
   readonly onChoice?: (interludeId: string, optionId: string) => void;
   readonly onPlayCue?: (cue: 'paper_flap' | 'ui_tap' | 'ui_stamp') => void;
   readonly onFinish: () => void;
@@ -653,13 +654,14 @@ export function InterludeModal(props: InterludeModalProps) {
   const visibleText = isRevealed ? fullText : fullText.slice(0, revealedChars);
   const backlogItems = backlogOpen ? collectInterludeBacklog(spec, cursor) : [];
   const nextLabel = content.isLastStep
-    ? spec.id === 'interlude_epilogue'
-      ? isEn
-        ? 'Close Journal'
-        : '合上手记'
-      : isEn
-        ? 'To Theater'
-        : '前往战区'
+    ? props.exitLabel ??
+      (spec.id === 'interlude_epilogue'
+        ? isEn
+          ? 'Close Journal'
+          : '合上手记'
+        : isEn
+          ? 'To Briefing'
+          : '进入备战')
     : isEn
       ? 'Next'
       : '继续';
@@ -714,6 +716,7 @@ export function InterludeModal(props: InterludeModalProps) {
                       coId={content.line.speakerCo}
                       expression={content.line.expression}
                       mood={content.line.mood}
+                      variant="papercut"
                     />
                   )}
                 </div>
@@ -723,6 +726,7 @@ export function InterludeModal(props: InterludeModalProps) {
                       coId={content.line.speakerCo}
                       expression={content.line.expression}
                       mood={content.line.mood}
+                      variant="papercut"
                     />
                   )}
                 </div>

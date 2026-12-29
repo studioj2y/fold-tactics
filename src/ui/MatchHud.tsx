@@ -252,6 +252,8 @@ export interface MatchHudProps {
   readonly onStartMatch: (mapId: string) => void;
   readonly onAdvanceNextMission?: (nextMapId: string) => void;
   readonly onOpenEpilogue?: () => void;
+  readonly endgameReceiptVisible?: boolean;
+  readonly onOpenEndgameSpeech?: () => void;
   readonly onRestartMatch: () => void;
   readonly onOpenLauncher: () => void;
   readonly hasStartedMatch: boolean;
@@ -2434,7 +2436,11 @@ export function MatchHud(props: MatchHudProps) {
       )}
 
       {/* 锯齿边缘战情结案收据 */}
-      {state.winner !== null && !props.launcherOpen && !props.storyModalOpen && !props.activeReplay && (() => {
+      {state.winner !== null &&
+        !props.launcherOpen &&
+        !props.storyModalOpen &&
+        !props.activeReplay &&
+        props.endgameReceiptVisible !== false && (() => {
         const score = evaluateMatchScore(state, 0);
         const p0Stats = state.stats[0] ?? {
           attacksMade: 0,
@@ -2574,10 +2580,20 @@ export function MatchHud(props: MatchHudProps) {
                 })()}
               </div>
               <div class="launcher-footer">
-                {nextMapId && (
+                {props.onOpenEndgameSpeech && (
                   <button
                     type="button"
                     class="touch-btn is-active"
+                    data-testid="victory-co-speech-btn"
+                    onClick={props.onOpenEndgameSpeech}
+                  >
+                    {isEn ? "Commander's Remarks →" : '听取指挥官感言 →'}
+                  </button>
+                )}
+                {nextMapId && (
+                  <button
+                    type="button"
+                    class={`touch-btn ${props.onOpenEndgameSpeech ? '' : 'is-active'}`}
                     data-testid="victory-next-mission-btn"
                     onClick={() =>
                       props.onAdvanceNextMission

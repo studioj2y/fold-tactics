@@ -40,15 +40,23 @@ export function CombatCutawayOverlay(props: CombatCutawayOverlayProps) {
       return;
     }
     setPhase('enter');
+    const impactDelay =
+      ev.impactAtMs !== undefined
+        ? Math.max(90, ev.impactAtMs)
+        : Math.max(110, Math.min(260, ev.delayMs + 90));
     const impactTimer = window.setTimeout(() => {
       setPhase('impact');
-    }, Math.max(110, Math.min(260, ev.delayMs + 90)));
+    }, impactDelay);
 
     let counterTimer: number | null = null;
     if (ev.counterDamage > 0) {
+      const counterDelay =
+        ev.counterAtMs !== undefined && ev.counterAtMs !== null
+          ? Math.max(impactDelay + 180, ev.counterAtMs)
+          : Math.max(460, Math.min(680, ev.delayMs + 460));
       counterTimer = window.setTimeout(() => {
         setPhase('counter');
-      }, Math.max(460, Math.min(680, ev.delayMs + 460)));
+      }, counterDelay);
     }
     return () => {
       window.clearTimeout(impactTimer);

@@ -33,6 +33,23 @@ export function resolveCoPortraitUrl(
 }
 
 /**
+ * 解析透明剪纸立牌版 WebP URL（去除了牛皮纸方底，保留模切白边）；
+ * 若缺失则可由组件 onError 自动回退至 resolveCoPortraitUrl。
+ */
+export function resolveCoCutoutPortraitUrl(
+  coId: CoId,
+  variant: CoPortraitVariant,
+  manifestVariants: Readonly<Record<string, readonly CoPortraitVariant[]>> = AVAILABLE_CO_PORTRAIT_VARIANTS,
+  basePortraits: readonly string[] = AVAILABLE_CO_PORTRAITS
+): string | null {
+  const raw = resolveCoPortraitUrl(coId, variant, manifestVariants, basePortraits);
+  if (!raw) {
+    return null;
+  }
+  return raw.replace('/assets/portraits/', '/assets/portraits_cutout/');
+}
+
+/**
  * 返回指定指挥官在当前清单中实际可用的立绘状态列表（按规范顺序排列）。
  */
 export function getAvailableVariantsForCo(

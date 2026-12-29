@@ -30,6 +30,8 @@ export interface CombatCutawayEvent {
   readonly stampTag: 'KO!' | 'CRIT!' | 'BOOM!' | 'BANG!';
   readonly isIndirect: boolean;
   readonly delayMs: number;
+  readonly impactAtMs?: number;
+  readonly counterAtMs?: number | null;
   readonly durationMs: number;
 }
 
@@ -77,7 +79,13 @@ export function buildCombatCutawayEvent(
   target: Coord,
   events: readonly DomainEvent[],
   seqId: number,
-  options?: { readonly fastAi?: boolean; readonly moveDelayMs?: number }
+  options?: {
+    readonly fastAi?: boolean;
+    readonly moveDelayMs?: number;
+    readonly impactAtMs?: number;
+    readonly counterAtMs?: number | null;
+    readonly totalDurationMs?: number;
+  }
 ): CombatCutawayEvent | null {
   const prevAtk = prevState.units.find((u) => u.id === unitId);
   if (!prevAtk) {
@@ -205,8 +213,15 @@ export function buildCombatCutawayEvent(
 
   const dist = Math.abs(attackerPos.x - target.x) + Math.abs(attackerPos.y - target.y);
   const fastAi = Boolean(options?.fastAi);
-  const delayMs = Math.max(0, Math.min(480, Math.round(options?.moveDelayMs ?? 0)));
-  const durationMs = fastAi ? 950 : counterDamage > 0 ? 2400 : 2100;
+  const delayMs = Math.max(0, Math.min(700, Math.round(options?.moveDelayMs ?? 0)));
+  const durationMs =
+    options?.totalDurationMs !== undefined
+      ? Math.max(700, Math.round(options.totalDurationMs))
+      : fastAi
+        ? 950
+        : counterDamage > 0
+          ? 2400
+          : 2100;
 
   return {
     id: seqId,
@@ -217,6 +232,8 @@ export function buildCombatCutawayEvent(
     stampTag: resolveStampTag(damageDealt, defenderSide.destroyed),
     isIndirect: dist > 1,
     delayMs,
+    impactAtMs: options?.impactAtMs,
+    counterAtMs: options?.counterAtMs,
     durationMs
   };
 }

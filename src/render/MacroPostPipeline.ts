@@ -7,7 +7,7 @@ import { computeMacroApertureParams } from './attractTour';
 import { PAPER_PALETTE } from './palette';
 
 export function isIntegratedOrLowPowerGpu(glRendererName: string): boolean {
-  return /intel\(r\)\s*(uhd|hd)\s*graphics|intel\s*(uhd|hd)\s*graphics|mali-g|adreno\s*\(tm\)\s*[456]\d\d/i.test(
+  return /intel\(r\)\s*(uhd|hd|iris)|intel\s*(uhd|hd|iris)|radeon\(tm\)\s*graphics|vega\s*[3-9]\b|mali-g|adreno\s*\(tm\)\s*[456]\d\d|powervr/i.test(
     glRendererName
   );
 }
@@ -15,14 +15,14 @@ export function isIntegratedOrLowPowerGpu(glRendererName: string): boolean {
 export function detectRecommendedQualityPreset(
   glRendererName: string,
   isNarrow = false
-): 'high' | 'standard' | 'eco' {
+): 'extra' | 'standard' | 'eco' {
   if (/swiftshader|llvmpipe|software/i.test(glRendererName)) {
     return 'eco';
   }
   if (isNarrow || isIntegratedOrLowPowerGpu(glRendererName)) {
     return 'standard';
   }
-  return 'high';
+  return 'extra';
 }
 
 export function computeSafeMsaaSamples(
@@ -113,7 +113,8 @@ export const MACRO_TABLETOP_SHADER = {
     aoTintColor: { value: new THREE.Color(PAPER_PALETTE.ink) },
     paperCoreColor: { value: new THREE.Color(PAPER_PALETTE.ivory) },
     aoStrength: { value: 0.38 },
-    tiltShiftEnabled: { value: 1.0 }
+    tiltShiftEnabled: { value: 1.0 },
+    extraDetail: { value: 1.0 }
   },
   vertexShader: /* glsl */ `
 varying vec2 vUv;
@@ -145,6 +146,7 @@ uniform vec3 aoTintColor;
 uniform vec3 paperCoreColor;
 uniform float aoStrength;
 uniform float tiltShiftEnabled;
+uniform float extraDetail;
 varying vec2 vUv;
 
 float readLinearDepth( vec2 uv ) {
@@ -196,6 +198,10 @@ void main() {
     accumBokehTap( vUv, vec2(  0.464652,  0.606163 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
     accumBokehTap( vUv, vec2( -0.852874, -0.150353 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
     accumBokehTap( vUv, vec2(  0.605903, -0.713142 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    if ( extraDetail > 0.5 ) {
+      accumBokehTap( vUv, vec2( -0.184221,  0.945112 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+      accumBokehTap( vUv, vec2( -0.681904, -0.692115 ), bRot, radius, centerDepth, safeRamp, acc, wSum );
+    }
     vec4 bokehCol = acc / max( wSum, 0.0001 );
     col = mix( col, bokehCol, smoothstep( 0.02, 0.22, coc ) );
   }
@@ -206,10 +212,11 @@ void main() {
   vec3 warmCrevice = clamp( aoTintColor + vec3( 0.38, 0.28, 0.20 ), vec3( 0.0 ), vec3( 1.0 ) );
   col.rgb *= mix( warmCrevice, vec3( 1.0 ), aoFactor );
 
-  // 4) Option B Illustrated Field-Journal Linework + Convex Paper-Core Edge (3-Tap Forward G-Buffer)
+  // 4) Illustrated Field-Journal Linework + Convex Paper-Core Edge
+  // Extra 档启用对称 4-邻域中心差分（N/S/E/W），消除单向偏移并增加折纸纸芯柔晕与冷压纸纤维微浮雕
   float focusMask = 1.0 - smoothstep( 0.10, 0.80, coc );
   if ( outlineStrength > 0.01 && focusMask > 0.02 && centerDepth < cameraFar * 0.85 ) {
-    vec2 stepUv = texel * 1.12;
+    vec2 stepUv = texel * ( extraDetail > 0.5 ? 1.05 : 1.12 );
     vec3 nC = readViewNormal( vUv );
     vec3 nN = readViewNormal( vUv + vec2( 0.0, stepUv.y ) );
     vec3 nE = readViewNormal( vUv + vec2( stepUv.x, 0.0 ) );
@@ -218,29 +225,51 @@ void main() {
     float dE = readLinearDepth( vUv + vec2( stepUv.x, 0.0 ) );
 
     float maxDepthDiff = max( abs( dN - centerDepth ), abs( dE - centerDepth ) );
+    float normJump = max( 1.0 - dot( nC, nN ), 1.0 - dot( nC, nE ) );
+    float curvature = ( ( nE.x - nC.x ) + ( nN.y - nC.y ) ) * 2.0;
+
+    if ( extraDetail > 0.5 ) {
+      vec3 nS = readViewNormal( vUv - vec2( 0.0, stepUv.y ) );
+      vec3 nW = readViewNormal( vUv - vec2( stepUv.x, 0.0 ) );
+      float dS = readLinearDepth( vUv - vec2( 0.0, stepUv.y ) );
+      float dW = readLinearDepth( vUv - vec2( stepUv.x, 0.0 ) );
+      maxDepthDiff = max( maxDepthDiff, max( abs( dS - centerDepth ), abs( dW - centerDepth ) ) );
+      normJump = max( normJump, max( 1.0 - dot( nC, nS ), 1.0 - dot( nC, nW ) ) );
+      curvature = ( ( nE.x - nW.x ) + ( nN.y - nS.y ) ) * 1.15;
+    }
+
     float graze = clamp( abs( nC.z ), 0.24, 1.0 );
     float relDepth = maxDepthDiff / max( centerDepth * 0.018 / graze, 0.035 );
     float silLine = smoothstep( 0.65, 1.45, relDepth );
 
-    float normJump = max( 1.0 - dot( nC, nN ), 1.0 - dot( nC, nE ) );
     float creaseMask = smoothstep( 0.18, 0.52, normJump ) * ( 1.0 - silLine );
-    float curvature = ( ( nE.x - nC.x ) + ( nN.y - nC.y ) ) * 2.0;
 
     if ( curvature > 0.04 ) {
-      col.rgb = mix( col.rgb, paperCoreColor, clamp( creaseMask * 0.22 * outlineStrength * focusMask, 0.0, 0.22 ) );
+      float coreWeight = extraDetail > 0.5 ? 0.26 : 0.22;
+      col.rgb = mix( col.rgb, paperCoreColor, clamp( creaseMask * coreWeight * outlineStrength * focusMask, 0.0, 0.26 ) );
     }
     float tooth = 0.80 + 0.20 * fract( sin( dot( floor( vUv * resolution * 0.85 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
     float inkWeight = silLine * 0.44 + creaseMask * ( curvature <= 0.04 ? 0.24 : 0.0 );
     float inkAlpha = clamp( inkWeight * outlineStrength * tooth * focusMask, 0.0, 0.76 );
     vec3 penInkColor = clamp( aoTintColor + vec3( 0.032, 0.020, 0.014 ), 0.0, 1.0 );
     col.rgb = mix( col.rgb, col.rgb * 0.22 + penInkColor * 0.78, inkAlpha );
+
+    // Extra 专属：冷压水彩纸双尺度交织纤维微浮雕（焦内克制增质感，非噪点）
+    if ( extraDetail > 0.5 ) {
+      vec2 paperCoord = vUv * resolution * 0.34;
+      float weaveA = sin( paperCoord.x * 1.25 + paperCoord.y * 0.42 );
+      float weaveB = sin( paperCoord.y * 1.18 - paperCoord.x * 0.36 );
+      float toothRelief = ( weaveA * weaveB ) * 0.011 * focusMask * smoothstep( 0.22, 0.85, aoFactor );
+      col.rgb = max( vec3( 0.0 ), col.rgb + vec3( toothRelief * 1.06, toothRelief * 0.98, toothRelief * 0.86 ) );
+    }
   }
 
   // 5) Studio Gobo Vignetted Pool + Lettier Subtle Warm LUT Vibrance + Oak Vignette
   vec2 goboDelta = ( vUv - vec2( 0.44, 0.54 ) ) * vec2( 1.0, 0.88 );
   float goboEdge = smoothstep( 0.16, 0.72, length( goboDelta ) );
   float goboDir = clamp( ( vUv.x - 0.44 ) * 1.35 - ( vUv.y - 0.54 ) * 0.55, -1.0, 1.0 );
-  col.rgb *= ( 1.0 - goboStrength * goboEdge ) * vec3( 1.0 - goboTint * 0.45 * goboDir, 1.0, 1.0 + goboTint * 0.75 * goboDir );
+  float effectiveGobo = goboStrength + ( extraDetail > 0.5 ? 0.045 : 0.0 );
+  col.rgb *= ( 1.0 - effectiveGobo * goboEdge ) * vec3( 1.0 - goboTint * 0.45 * goboDir, 1.0, 1.0 + goboTint * 0.75 * goboDir );
 
   float luma = dot( col.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
   col.rgb = max( vec3( 0.0 ), mix( vec3( luma ), col.rgb, 1.09 ) );
@@ -438,6 +467,21 @@ export class MacroPostPipeline {
       this.gtaoPass.aoScale = clampedAo;
       this.setSize(this.width, this.height, this.isNarrow);
     }
+  }
+
+  public setExtraDetail(isExtra: boolean): void {
+    const nextVal = isExtra ? 1.0 : 0.0;
+    if (this.macroPass.uniforms.extraDetail!.value !== nextVal) {
+      this.macroPass.uniforms.extraDetail!.value = nextVal;
+    }
+    this.gtaoPass.updateGtaoMaterial({
+      samples: isExtra ? 8 : 4
+    });
+    this.gtaoPass.updatePdMaterial({
+      rings: isExtra ? 2 : 1,
+      samples: isExtra ? 6 : 4
+    });
+    this.gtaoDirty = true;
   }
 
   public updateFocus(

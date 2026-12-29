@@ -48,7 +48,7 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'settings.display': 'View',
   'settings.macro': 'DoF',
   'settings.quality': 'Qual',
-  'settings.qualityHigh': 'High',
+  'settings.qualityHigh': 'Extra',
   'settings.qualityStandard': 'Med',
   'settings.qualityEco': 'Eco',
   'settings.combatCutaway': 'FX',

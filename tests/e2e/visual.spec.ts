@@ -2017,9 +2017,8 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     await page.goto('/?skip_welcome=1');
     await expect(page.getByTestId('title-campaign-btn')).toBeVisible({ timeout: 30_000 });
+    // 战役模式默认先进入未观看的前置幕间剧情，跳过/完成后进入备战菜单（world-map-view）
     await page.getByTestId('title-campaign-btn').click();
-    await expect(page.getByTestId('world-map-view')).toBeVisible();
-    await page.getByTestId('world-deploy-btn').click();
 
     await expect(page.getByTestId('interlude-modal')).toBeVisible();
     await expect(page.getByTestId('interlude-backdrop-command_tent')).toBeVisible();
@@ -2045,7 +2044,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.getByTestId('interlude-backlog-btn').click();
     await expect(page.getByTestId('interlude-backlog-drawer')).toBeHidden();
 
-    // 切到下一拍立绘对白，截图验收立绘与幕间舞台排版
+    // 切到下一拍立绘对白，截图验收放大剪纸立绘与幕间舞台排版
     await page.getByTestId('interlude-next-btn').click();
     await page.waitForTimeout(300);
     const hasPortrait = (await page.locator('.interlude-portrait-stage .story-portrait-slot').count()) > 0;
@@ -2056,9 +2055,11 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'interlude-i0-1280x720.png') });
 
-    // 跳过幕间 -> 自动进入 0-1 战前卷宗（story-theater-modal）并校验 seen/choices 持久化
+    // 跳过幕间 -> 进入战役备战菜单（world-map-view），点击出击进入 0-1 战前卷宗（story-theater-modal）
     await page.getByTestId('interlude-skip-btn').click();
     await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+    await page.getByTestId('world-deploy-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeVisible();
 
     const stored = await page.evaluate(() => ({
@@ -2559,7 +2560,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('profile-slots-modal')).toBeHidden();
 
     // 2. Web Free Demo Slice (?demo=1) boundaries & badges
-    await page.goto('/?demo=1&lang=en&skip_welcome=1&unlock_all=1&instant_story=1');
+    await page.goto('/?demo=1&lang=en&skip_welcome=1&skip_interlude=1&unlock_all=1&instant_story=1');
     await expect(page.getByTestId('web-demo-badge')).toBeVisible();
     await page.getByTestId('title-campaign-btn').click();
     await expect(page.getByTestId('world-map-view')).toBeVisible();
@@ -2578,6 +2579,58 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await expect(page.getByTestId('start-puzzle_03')).toBeEnabled();
     await expect(page.getByTestId('start-puzzle_04')).toBeDisabled();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r3-web-demo-slice-1280x800.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('cinematic-turn-banner-extra-quality-and-endgame-co-speech', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1. 进入 0-1 战局（跳欢迎与幕间），验证全屏开局/回合标识动效 + Extra 画质按钮
+    await page.goto('/?skip_welcome=1&skip_interlude=1&instant_story=1&hold_turn_banner=1');
+    await expect(page.getByTestId('title-campaign-btn')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('title-campaign-btn').click();
+    await expect(page.getByTestId('world-map-view')).toBeVisible();
+    await page.getByTestId('world-deploy-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeVisible();
+    await page.getByTestId('story-skip-btn').click();
+    await expect(page.getByTestId('story-theater-modal')).toBeHidden();
+
+    // 捕获全屏开局/回合标识动效（镜头拉远 + 全屏横幅）
+    const turnToast = page.getByTestId('turn-toast');
+    await expect(turnToast).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'cinematic-turn-banner-1280x720.png') });
+    await turnToast.click();
+    await expect(turnToast).toBeHidden({ timeout: 10_000 });
+
+    // 验证设置抽屉中画质档已升级为 Extra / 标准 / 省电
+    await page.getByTestId('settings-btn').click();
+    await expect(page.getByTestId('quality-extra-btn')).toBeVisible();
+    await page.getByTestId('settings-btn').click();
+
+    // 2. 验证终局结算 -> 我方参战 CO 超大剪纸立绘随机感言
+    await page.goto('/?map=prologue_0_2&autostart=1&e2e_m3a=win');
+    await waitForFrames(page, 2, 60_000);
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
+    await expect(page.getByTestId('end-turn-btn')).toHaveText('确认结束?');
+    await page.getByTestId('end-turn-btn').dispatchEvent('click');
+    await expect(page.getByTestId('victory-modal')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('victory-co-speech-btn')).toBeVisible();
+    await page.getByTestId('victory-co-speech-btn').click();
+    await expect(page.getByTestId('endgame-co-speech')).toBeVisible();
+    await expect(page.getByTestId('endgame-co-speech-text')).not.toBeEmpty();
+    const speechImg = page.locator('[data-testid="endgame-co-speech"] img.story-portrait-img');
+    await expect(speechImg).toBeVisible();
+    const box = await speechImg.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(150);
+    expect(box!.height).toBeGreaterThan(220);
+    await page.waitForTimeout(450);
+    expect(await collectButtonOverflows(page)).toEqual([]);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'endgame-co-speech-1280x720.png') });
 
     expect(errors).toEqual([]);
   });

@@ -107,7 +107,11 @@ import {
   hexToWorld,
   sampleMildBookArchY
 } from './hexGeometry';
-import { MacroPostPipeline, computeEffectivePixelRatio } from './MacroPostPipeline';
+import {
+  MacroPostPipeline,
+  computeEffectivePixelRatio,
+  detectRecommendedQualityPreset
+} from './MacroPostPipeline';
 import { sharedHeroModelLibrary } from './HeroModelLoader';
 import { FlapSpring, flapProgressToRad } from './flapSpring';
 import {
@@ -242,7 +246,7 @@ export class SceneRenderer {
   private cardstockMats: CardstockMaterialLibrary | null = null;
   private macroPost: MacroPostPipeline | null = null;
   private macroPostEnabled = true;
-  private qualityPreset: QualityPreset = 'high';
+  private qualityPreset: QualityPreset = 'extra';
   private contextLost = false;
   private renderPaused = false;
   private onContextStatusChange?: (lost: boolean) => void;
@@ -470,6 +474,16 @@ export class SceneRenderer {
       width,
       height,
       this.macroPostEnabled
+    );
+    this.macroPost.setGBufferScale(
+      this.qualityPreset === 'standard' ? 0.65 : 0.85,
+      this.qualityPreset === 'standard' ? 0.35 : 0.5
+    );
+    this.macroPost.setExtraDetail(this.qualityPreset === 'extra');
+    this.fxPool.setExtraSunMotesEnabled(
+      this.qualityPreset === 'extra',
+      this.boardCols,
+      this.boardRows
     );
   }
 
@@ -1694,13 +1708,17 @@ export class SceneRenderer {
     this.recordedHopUnits.clear();
   }
 
-  public recordUnitMovePath(unitId: string, path: readonly Coord[]): void {
+  public recordUnitMovePath(
+    unitId: string,
+    path: readonly Coord[],
+    stepDurationSec?: number
+  ): void {
     this.updateUnitOrientationSilent(unitId, path);
     if (path.length < 2) {
       return;
     }
     this.recordedHopUnits.add(unitId);
-    this.fxPool.triggerMoveHop(unitId, path);
+    this.fxPool.triggerMoveHop(unitId, path, stepDurationSec);
   }
 
   public updateUnitOrientationSilent(
@@ -2169,6 +2187,10 @@ export class SceneRenderer {
       readonly damage?: number;
       readonly counterDamage?: number;
       readonly moveDelaySec?: number;
+      readonly attackerFireSec?: number;
+      readonly defenderHitSec?: number;
+      readonly counterFireSec?: number | null;
+      readonly attackerHitSec?: number | null;
       readonly destroyedTargetUnit?: UnitState | null;
       readonly destroyedAttackerUnit?: UnitState | null;
     }
@@ -2177,7 +2199,12 @@ export class SceneRenderer {
     const tgtW = hexToWorld(targetCoord.x, targetCoord.y, this.boardCols, this.boardRows);
     const dx = tgtW.wx - atkW.wx;
     const dz = tgtW.wz - atkW.wz;
-    const moveDelay = Math.max(0, impactMeta?.moveDelaySec ?? 0);
+    const atkFireSec = Math.max(0, impactMeta?.attackerFireSec ?? impactMeta?.moveDelaySec ?? 0);
+    const defHitSec = Math.max(
+      atkFireSec + 0.075,
+      impactMeta?.defenderHitSec ?? atkFireSec + 0.16
+    );
+    const atkImpactOffset = Math.max(0.075, defHitSec - atkFireSec);
     if (attackerUnitId && Math.hypot(dx, dz) > 1e-4) {
       const aimYaw = Math.atan2(dx, dz);
       this.unitOrientations.set(attackerUnitId, {
@@ -2200,10 +2227,19 @@ export class SceneRenderer {
         defenderUnitId: impactMeta?.defenderUnitId ?? null,
         targetSurfaceY: tgtY,
         damage: impactMeta?.damage,
-        delaySec: moveDelay
+        delaySec: atkFireSec,
+        impactDelayOffsetSec: atkImpactOffset
       }
     );
-    if ((impactMeta?.counterDamage ?? 0) > 0) {
+    const counterFireSec =
+      (impactMeta?.counterDamage ?? 0) > 0
+        ? Math.max(defHitSec + 0.12, impactMeta?.counterFireSec ?? defHitSec + 0.36)
+        : null;
+    const atkHitSec =
+      counterFireSec !== null
+        ? Math.max(counterFireSec + 0.075, impactMeta?.attackerHitSec ?? counterFireSec + 0.18)
+        : null;
+    if (counterFireSec !== null && atkHitSec !== null) {
       const defUnitId = impactMeta?.defenderUnitId ?? null;
       if (defUnitId && Math.hypot(dx, dz) > 1e-4) {
         const counterYaw = Math.atan2(-dx, -dz);
@@ -2223,35 +2259,34 @@ export class SceneRenderer {
           defenderUnitId: attackerUnitId,
           targetSurfaceY: atkY,
           damage: impactMeta?.counterDamage,
-          delaySec: moveDelay + 0.16
+          delaySec: counterFireSec,
+          impactDelayOffsetSec: Math.max(0.075, atkHitSec - counterFireSec)
         }
       );
     }
     const isHeavy =
       Boolean(destroyedTarget || destroyedAttacker) || (impactMeta?.damage ?? 0) >= 45;
-    this.triggerScreenShake(isHeavy ? 0.115 : 0.065, isHeavy ? 0.25 : 0.18, moveDelay + 0.075);
+    this.triggerScreenShake(isHeavy ? 0.115 : 0.065, isHeavy ? 0.25 : 0.18, defHitSec);
     if (destroyedTarget) {
-      const tgtDeathDelay = moveDelay + 0.075;
       this.fxPool.triggerDestroyConfetti(
         destroyedTarget.coord,
         destroyedTarget.faction,
         this.boardCols,
         this.boardRows,
         tgtSurf?.baseY,
-        tgtDeathDelay
+        defHitSec
       );
       if (impactMeta?.destroyedTargetUnit) {
         this.spawnDyingUnitStandIn(
           impactMeta.destroyedTargetUnit,
           destroyedTarget.faction,
           destroyedTarget.coord,
-          tgtDeathDelay + 0.005
+          defHitSec + 0.005
         );
       }
     }
     if (destroyedAttacker) {
-      const atkDeathDelay =
-        (impactMeta?.counterDamage ?? 0) > 0 ? moveDelay + 0.235 : moveDelay + 0.075;
+      const atkDeathDelay = atkHitSec ?? defHitSec;
       this.fxPool.triggerDestroyConfetti(
         destroyedAttacker.coord,
         destroyedAttacker.faction,
@@ -2435,6 +2470,53 @@ export class SceneRenderer {
     this.turnPaused = paused;
   }
 
+  /**
+   * 演出镜头平滑拉远至整张立体书全局（用于开局、回合转换、胜负终局仪式感）。
+   */
+  public beginOverviewPullback(opts?: {
+    readonly zoomFactor?: number;
+    readonly pitchDeg?: CameraPitch;
+    readonly rate?: number;
+  }): void {
+    if (this.attractActive || this.viewMode !== 'match') {
+      return;
+    }
+    this.autoFocusActive = false;
+    this.targetZoomFactor = Math.max(0.76, Math.min(1.05, opts?.zoomFactor ?? 0.84));
+    this.targetPanOffsetX = 0;
+    this.targetPanOffsetZ = 0;
+    this.targetPeekYawDeg = DEFAULT_YAW_DEG;
+    if (opts?.pitchDeg) {
+      this.targetPitchDeg = opts.pitchDeg;
+    }
+    this.transitionCamRateOverride = opts?.rate ?? 4.8;
+    this.cameraDirty = true;
+  }
+
+  /**
+   * 从全局拉远镜头平滑重新推近并聚焦到指定世界坐标上的行动单位。
+   */
+  public focusActiveUnitAfterPullback(
+    panX: number,
+    panZ: number,
+    zoomFactorOverride?: number | null,
+    rate = 5.8
+  ): void {
+    if (this.attractActive || this.viewMode !== 'match') {
+      return;
+    }
+    const targetZoom =
+      zoomFactorOverride !== undefined && zoomFactorOverride !== null
+        ? Math.max(1, Math.min(3, zoomFactorOverride))
+        : this.zoom;
+    this.targetZoomFactor = targetZoom;
+    this.targetPanOffsetX = Math.max(-this.maxPanOffset, Math.min(this.maxPanOffset, panX));
+    this.targetPanOffsetZ = Math.max(-this.maxPanOffset, Math.min(this.maxPanOffset, panZ));
+    this.targetPitchDeg = DEFAULT_PITCH_DEG;
+    this.transitionCamRateOverride = rate;
+    this.cameraDirty = true;
+  }
+
   public getViewMode(): SceneViewMode {
     return this.viewMode;
   }
@@ -2533,20 +2615,31 @@ export class SceneRenderer {
   private getPixelBudget(): number {
     if (this.qualityPreset === 'eco') return 921_600;
     if (this.qualityPreset === 'standard') return 1_150_000;
-    return 1_650_000;
+    return 2_050_000;
   }
 
   private getShadowMapSize(): number {
-    return this.qualityPreset === 'high' ? 1536 : 1024;
+    return this.qualityPreset === 'extra' ? 2048 : 1024;
+  }
+
+  public detectHardwareRecommendedPreset(): QualityPreset {
+    const gl = this.renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const glRendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+    const parent = this.canvas.parentElement;
+    const width = Math.max(1, parent?.clientWidth ?? window.innerWidth);
+    return detectRecommendedQualityPreset(glRendererName, width < 960);
   }
 
   public setQualityPreset(preset: QualityPreset): void {
     this.qualityPreset = preset;
     this.setMacroPostEnabled(preset !== 'eco');
     this.macroPost?.setGBufferScale(
-      preset === 'standard' ? 0.65 : 0.75,
-      preset === 'standard' ? 0.35 : 0.4
+      preset === 'standard' ? 0.65 : 0.85,
+      preset === 'standard' ? 0.35 : 0.5
     );
+    this.macroPost?.setExtraDetail(preset === 'extra');
+    this.fxPool.setExtraSunMotesEnabled(preset === 'extra', this.boardCols, this.boardRows);
     if (this.keyLight) {
       const targetSize = this.getShadowMapSize();
       if (this.keyLight.shadow.mapSize.x !== targetSize) {
@@ -2946,6 +3039,9 @@ export class SceneRenderer {
       const ambientFrozen = dt > 0.1 || isRuntimeAmbientMotionDisabled();
       const windMult = computePaperLifeWindMultiplier(activeWeather);
       this.fxPool.updateWeather(activeWeather, this.boardCols, this.boardRows, dt);
+      if (!ambientFrozen) {
+        this.fxPool.updateSunMotes(dt);
+      }
 
       // 去滤镜纸艺天气光照色温插值（收敛后自动短路跳过每帧灯光遍历）
       if (activeWeather !== this.lastWeatherKind) {

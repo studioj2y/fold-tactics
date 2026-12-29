@@ -78,8 +78,8 @@ describe('PaperFxPool combat impact visuals', () => {
     ];
     const hopDuration = computeMoveHopDurationSec(path.length);
     const attackDelay = computeAttackStartDelaySec(path.length);
-    expect(hopDuration).toBeCloseTo(0.17, 5);
-    expect(attackDelay).toBeCloseTo(0.21, 5);
+    expect(hopDuration).toBeCloseTo(0.20, 5);
+    expect(attackDelay).toBeCloseTo(0.36, 5);
 
     pool.triggerMoveHop('atk-1', path);
     pool.triggerAttack('atk-1', { x: 2, y: 3 }, { x: 3, y: 3 }, 10, 8, 0.2, {
@@ -90,7 +90,7 @@ describe('PaperFxPool combat impact visuals', () => {
     });
     pool.triggerDestroyConfetti({ x: 3, y: 3 }, 'soot', 10, 8, 0.2, attackDelay + 0.075);
 
-    // During walk (t = 0.08s < 0.17s): moving & rotating along hop path, all combat FX hidden
+    // During walk (t = 0.08s < 0.20s): moving & rotating along hop path, all combat FX hidden
     pool.update(0.08);
     const midHop = pool.sampleUnitTransform('atk-1', 10, 8);
     expect(midHop).not.toBeNull();
@@ -100,8 +100,8 @@ describe('PaperFxPool combat impact visuals', () => {
     expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
     expect(pool.group.children.every((child) => !child.visible)).toBe(true);
 
-    // After arriving adjacent and firing (t = 0.23s > 0.21s, before impact at 0.285s)
-    pool.update(0.15);
+    // After arriving adjacent and firing (t = 0.38s > 0.36s, before impact at 0.435s)
+    pool.update(0.30);
     const arrivedFire = pool.sampleUnitTransform('atk-1', 10, 8);
     expect(arrivedFire).not.toBeNull();
     expect(arrivedFire!.hasHop).toBe(false);
@@ -109,7 +109,7 @@ describe('PaperFxPool combat impact visuals', () => {
     expect(pool.group.children.some((child) => child.visible)).toBe(true);
     expect(pool.sampleUnitTransform('def-1', 10, 8)).toBeNull();
 
-    // After tracer impact (t = 0.31s > 0.285s): defender jolts + impact/confetti become visible
+    // After tracer impact (t = 0.46s > 0.435s): defender jolts + impact/confetti become visible
     pool.update(0.08);
     const defHit = pool.sampleUnitTransform('def-1', 10, 8);
     expect(defHit).not.toBeNull();

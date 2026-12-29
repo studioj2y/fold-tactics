@@ -26,8 +26,10 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     expect(isIntegratedOrLowPowerGpu('ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)')).toBe(false);
     expect(detectRecommendedQualityPreset('SwiftShader Device', false)).toBe('eco');
     expect(detectRecommendedQualityPreset('ANGLE (Intel, Intel(R) UHD Graphics 620)', false)).toBe('standard');
-    expect(detectRecommendedQualityPreset('ANGLE (NVIDIA, RTX 4070)', false)).toBe('high');
+    expect(detectRecommendedQualityPreset('ANGLE (NVIDIA, RTX 4070)', false)).toBe('extra');
     expect(detectRecommendedQualityPreset('ANGLE (NVIDIA, RTX 4070)', true)).toBe('standard');
+    expect(isIntegratedOrLowPowerGpu('ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)')).toBe(true);
+    expect(detectRecommendedQualityPreset('ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)', false)).toBe('standard');
   });
 
   it('caps effective pixel ratio to avoid 4K post-process oversampling on FHD while preserving crisp mobile/720p rendering', () => {
@@ -86,6 +88,7 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     expect(MACRO_TABLETOP_SHADER.uniforms.goboStrength.value).toBeCloseTo(0.0, 4);
     expect(MACRO_TABLETOP_SHADER.uniforms.goboTint.value).toBeCloseTo(0.03, 4);
     expect(MACRO_TABLETOP_SHADER.uniforms.aoStrength.value).toBeCloseTo(0.38, 4);
+    expect(MACRO_TABLETOP_SHADER.uniforms.extraDetail.value).toBe(1.0);
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('curvature > 0.04');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('goboStrength');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('tGtao');

@@ -2,7 +2,7 @@ import type { DifficultyId } from '../core/types';
 
 export const USER_PREFS_STORAGE_KEY = 'fold-tactics.prefs.v1';
 
-export type QualityPreset = 'high' | 'standard' | 'eco';
+export type QualityPreset = 'extra' | 'standard' | 'eco';
 
 export interface UserPreferences {
   readonly bgmVolume: number; // 0..1
@@ -17,9 +17,27 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   bgmVolume: 0.72,
   sfxVolume: 0.80,
   audioMuted: false,
-  qualityPreset: 'high',
+  qualityPreset: 'extra',
   combatCutaway: true
 };
+
+export function hasSavedQualityPreset(storage: Storage | null = defaultStorage()): boolean {
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(USER_PREFS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<{ qualityPreset: string }> | null;
+    return Boolean(
+      parsed &&
+        (parsed.qualityPreset === 'extra' ||
+          parsed.qualityPreset === 'high' ||
+          parsed.qualityPreset === 'standard' ||
+          parsed.qualityPreset === 'eco')
+    );
+  } catch {
+    return false;
+  }
+}
 
 function clamp01(val: number): number {
   if (!Number.isFinite(val)) return 0.75;
@@ -41,12 +59,13 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
     if (!raw) return DEFAULT_USER_PREFERENCES;
     const parsed = JSON.parse(raw) as Partial<UserPreferences> | null;
     if (!parsed || typeof parsed !== 'object') return DEFAULT_USER_PREFERENCES;
+    const rawPreset = (parsed as { qualityPreset?: string }).qualityPreset;
     const qualityPreset: QualityPreset =
-      parsed.qualityPreset === 'high' ||
-      parsed.qualityPreset === 'standard' ||
-      parsed.qualityPreset === 'eco'
-        ? parsed.qualityPreset
-        : DEFAULT_USER_PREFERENCES.qualityPreset;
+      rawPreset === 'extra' || rawPreset === 'high'
+        ? 'extra'
+        : rawPreset === 'standard' || rawPreset === 'eco'
+          ? rawPreset
+          : DEFAULT_USER_PREFERENCES.qualityPreset;
     const difficulty: DifficultyId | undefined =
       parsed.difficulty === 'story' ||
       parsed.difficulty === 'standard' ||

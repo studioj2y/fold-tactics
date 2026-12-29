@@ -72,7 +72,7 @@ export function MatchHudSettingsDrawer(props: MatchHudSettingsDrawerProps) {
         <div class="drawer-seg">
           {(
             [
-              ['high', t('settings.qualityHigh', undefined, locale)],
+              ['extra', t('settings.qualityHigh', undefined, locale)],
               ['standard', t('settings.qualityStandard', undefined, locale)],
               ['eco', t('settings.qualityEco', undefined, locale)]
             ] as const

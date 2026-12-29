@@ -46,7 +46,7 @@ export const ZH_CN_MESSAGES = {
   'settings.display': '画面',
   'settings.macro': '微距',
   'settings.quality': '画质',
-  'settings.qualityHigh': '高',
+  'settings.qualityHigh': 'Extra',
   'settings.qualityStandard': '标准',
   'settings.qualityEco': '省电',
   'settings.combatCutaway': '特写',

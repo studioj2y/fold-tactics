@@ -5,9 +5,11 @@ import { useLocale } from '../i18n';
 
 export interface TurnBannerPayload {
   readonly id: number;
+  readonly kind?: 'match_start' | 'turn_start';
   readonly day: number;
   readonly faction: FactionId;
   readonly factionName: string;
+  readonly missionTitle?: string;
   readonly primaryCo: CoId;
   readonly coName: string;
   readonly isAi: boolean;
@@ -21,26 +23,43 @@ export interface TurnTransitionBannerProps {
 }
 
 /**
- * 精炼回合切换纸艺折页横幅（短暂暂停游戏，点击任意处或按 Enter/Space 可提前恢复）：
- * 展示第 X 回合、当前行动势力、主将名与立绘徽章。
+ * 全屏纸艺折页横幅（开局打响 & 回合转换专用）：
+ * 配合 3D 镜头先拉远全局、横幅展开停顿、随后重新聚焦行动单位。
  */
 export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
   const { banner } = props;
   const isEn = useLocale() === 'en-US';
   const hasPortrait = AVAILABLE_CO_PORTRAITS.includes(banner.primaryCo);
+  const isMatchStart = banner.kind === 'match_start';
+  const eyebrowText = isMatchStart
+    ? isEn
+      ? 'BATTLE START'
+      : '作战打响'
+    : isEn
+      ? `DAY ${banner.day} · ${banner.isAi ? 'ENEMY PHASE' : 'PLAYER PHASE'}`
+      : `第 ${banner.day} 回合 · ${banner.isAi ? '敌军行动' : '我军行动'}`;
+  const headlineText = isMatchStart
+    ? banner.missionTitle || (isEn ? 'Deploy Forces!' : '全军出击！')
+    : isEn
+      ? `${banner.factionName} Turn`
+      : `${banner.factionName} 行动`;
 
   return (
     <div
       key={banner.id}
-      class={`turn-transition-wrap faction-${banner.faction}`}
+      class={`turn-transition-wrap is-fullscreen-cinematic faction-${banner.faction}${
+        isMatchStart ? ' is-match-start' : ''
+      }`}
       style={{ '--turn-banner-ms': `${banner.durationMs}ms` } as JSX.CSSProperties}
       data-testid="turn-toast"
       data-turn-banner="true"
+      data-banner-kind={banner.kind ?? 'turn_start'}
       role="button"
       tabIndex={0}
       aria-live="polite"
       onClick={props.onDismiss}
     >
+      <div class={`turn-fullscreen-ribbon faction-bg-${banner.faction}`} aria-hidden="true" />
       <div class={`turn-transition-card faction-border-${banner.faction}`}>
         <span class={`turn-wing is-left faction-bg-${banner.faction}`} aria-hidden="true" />
         <div class="turn-card-main">
@@ -60,18 +79,18 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
           </div>
           <div class="turn-copy">
             <div class="turn-eyebrow">
-              <span class={`badge faction-bg-${banner.faction}`}>
-                {isEn ? `Day ${banner.day}` : `第 ${banner.day} 回合`}
-              </span>
+              <span class={`badge faction-bg-${banner.faction}`}>{eyebrowText}</span>
               {banner.isTagExtraTurn && (
                 <span class="turn-phase-tag is-tag">{isEn ? 'Dual Tag' : '双重轰鸣'}</span>
               )}
             </div>
             <div class="turn-headline-row">
-              <strong class="turn-headline">
-                {isEn ? `${banner.factionName} Turn` : `${banner.factionName} 行动`}
-              </strong>
-              <span class="turn-subline">{banner.coName}</span>
+              <strong class="turn-headline">{headlineText}</strong>
+              <span class="turn-subline">
+                {isMatchStart
+                  ? `${banner.factionName} · ${banner.coName}`
+                  : banner.coName}
+              </span>
             </div>
           </div>
         </div>

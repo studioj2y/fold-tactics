@@ -1,0 +1,187 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { applyCommand, createInitialStateFromMap } from '../../src/core/engine';
+import type { CoId, Command, MapSpec } from '../../src/core/types';
+import { CO_DEFS } from '../../src/data/cos';
+import { pickCoEndgameSpeech } from '../../src/data/coEndgameSpeeches';
+import {
+  buildStagedVisualState,
+  computeBattleTimeline
+} from '../../src/render/battlePacing';
+import {
+  detectRecommendedQualityPreset,
+  isIntegratedOrLowPowerGpu
+} from '../../src/render/MacroPostPipeline';
+import {
+  DEFAULT_USER_PREFERENCES,
+  hasSavedQualityPreset,
+  loadUserPreferences,
+  USER_PREFS_STORAGE_KEY
+} from '../../src/ui/userPreferences';
+import { resolveCoCutoutPortraitUrl } from '../../src/ui/portraitResolver';
+
+function makeDuelMap(): MapSpec {
+  return {
+    id: 'test_duel_pacing',
+    name: 'Test Duel',
+    mode: 'skirmish',
+    size: [6, 4],
+    rows: ['......', '......', '......', '......'],
+    players: [
+      { faction: 'crimson', cos: ['blaze', 'claudia'], funds: 1000, ai: null },
+      { faction: 'soot', cos: ['cinder'], funds: 1000, ai: 'dionysus_v2' }
+    ],
+    units: [
+      { owner: 0, type: 'LT', pos: [1, 1], hp: 100 },
+      { owner: 1, type: 'LT', pos: [3, 1], hp: 100 }
+    ]
+  };
+}
+
+describe('Battle pacing staged visual state machine', () => {
+  it('separates moving, attacker_fire, defender_hit, defender_counter, attacker_hit, and settle strictly', () => {
+    const prev = createInitialStateFromMap(makeDuelMap(), 1234, { fixedZeroLuck: true });
+    const atk = prev.units.find((u) => u.owner === 0)!;
+    const def = prev.units.find((u) => u.owner === 1)!;
+    const cmd: Command = {
+      type: 'Attack',
+      unitId: atk.id,
+      path: [
+        { x: 1, y: 1 },
+        { x: 2, y: 1 }
+      ],
+      target: { x: 3, y: 1 }
+    };
+    const { state: next, events } = applyCommand(prev, cmd);
+    const timeline = computeBattleTimeline(prev, next, cmd, events, false);
+    expect(timeline).not.toBeNull();
+    expect(timeline!.isAttack).toBe(true);
+    expect(timeline!.hasMove).toBe(true);
+    expect(timeline!.hasCounter).toBe(true);
+    expect(timeline!.attackerFireMs).toBeGreaterThan(0);
+    expect(timeline!.defenderHitMs).toBeGreaterThan(timeline!.attackerFireMs);
+    expect(timeline!.defenderCounterFireMs!).toBeGreaterThan(timeline!.defenderHitMs);
+    expect(timeline!.attackerHitMs!).toBeGreaterThan(timeline!.defenderCounterFireMs!);
+    expect(timeline!.settleMs).toBeGreaterThan(timeline!.attackerHitMs!);
+    expect(timeline!.totalMs).toBeGreaterThan(timeline!.settleMs);
+
+    // 1) moving: attacker stays colorful (acted=false) & pre-hit HP; defender stays pre-hit HP
+    const sMoving = buildStagedVisualState(prev, next, timeline!, 'moving');
+    expect(sMoving.units.find((u) => u.id === atk.id)?.acted).toBe(false);
+    expect(sMoving.units.find((u) => u.id === atk.id)?.hp).toBe(100);
+    expect(sMoving.units.find((u) => u.id === def.id)?.hp).toBe(100);
+
+    // 2) attacker_fire: still pre-hit HP on both sides, attacker still colorful
+    const sFire = buildStagedVisualState(prev, next, timeline!, 'attacker_fire');
+    expect(sFire.units.find((u) => u.id === def.id)?.hp).toBe(100);
+    expect(sFire.units.find((u) => u.id === atk.id)?.acted).toBe(false);
+
+    // 3) defender_hit: defender drops HP immediately, attacker still pre-counter HP & colorful
+    const sDefHit = buildStagedVisualState(prev, next, timeline!, 'defender_hit');
+    const nextDefHp = next.units.find((u) => u.id === def.id)!.hp;
+    expect(nextDefHp).toBeLessThan(100);
+    expect(sDefHit.units.find((u) => u.id === def.id)?.hp).toBe(nextDefHp);
+    expect(sDefHit.units.find((u) => u.id === atk.id)?.hp).toBe(100);
+    expect(sDefHit.units.find((u) => u.id === atk.id)?.acted).toBe(false);
+
+    // 4) attacker_hit: attacker drops counter HP, still colorful until settle
+    const sAtkHit = buildStagedVisualState(prev, next, timeline!, 'attacker_hit');
+    const nextAtkHp = next.units.find((u) => u.id === atk.id)!.hp;
+    expect(nextAtkHp).toBeLessThan(100);
+    expect(sAtkHit.units.find((u) => u.id === atk.id)?.hp).toBe(nextAtkHp);
+    expect(sAtkHit.units.find((u) => u.id === atk.id)?.acted).toBe(false);
+
+    // 5) settle: attacker finally grays out (acted=true)
+    const sSettle = buildStagedVisualState(prev, next, timeline!, 'settle');
+    expect(sSettle.units.find((u) => u.id === atk.id)?.acted).toBe(true);
+  });
+
+  it('keeps moving non-attack units colorful until settle', () => {
+    const prev = createInitialStateFromMap(makeDuelMap(), 1234, { fixedZeroLuck: true });
+    const atk = prev.units.find((u) => u.owner === 0)!;
+    const cmd: Command = {
+      type: 'Wait',
+      unitId: atk.id,
+      path: [
+        { x: 1, y: 1 },
+        { x: 1, y: 2 }
+      ]
+    };
+    const { state: next, events } = applyCommand(prev, cmd);
+    const timeline = computeBattleTimeline(prev, next, cmd, events, false);
+    expect(timeline).not.toBeNull();
+    expect(timeline!.isAttack).toBe(false);
+    const sMoving = buildStagedVisualState(prev, next, timeline!, 'moving');
+    expect(sMoving.units.find((u) => u.id === atk.id)?.acted).toBe(false);
+    const sSettle = buildStagedVisualState(prev, next, timeline!, 'settle');
+    expect(sSettle.units.find((u) => u.id === atk.id)?.acted).toBe(true);
+  });
+});
+
+describe('Quality preset migration, Extra tier & low-end auto-detection', () => {
+  it('migrates legacy high quality preference to extra and detects saved preference flag', () => {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      }
+    } as unknown as Storage;
+
+    expect(DEFAULT_USER_PREFERENCES.qualityPreset).toBe('extra');
+    expect(hasSavedQualityPreset(mockStorage)).toBe(false);
+
+    store.set(USER_PREFS_STORAGE_KEY, JSON.stringify({ qualityPreset: 'high' }));
+    expect(hasSavedQualityPreset(mockStorage)).toBe(true);
+    expect(loadUserPreferences(mockStorage).qualityPreset).toBe('extra');
+
+    expect(isIntegratedOrLowPowerGpu('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics)')).toBe(true);
+    expect(detectRecommendedQualityPreset('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics)', false)).toBe('standard');
+    expect(detectRecommendedQualityPreset('ANGLE (NVIDIA, GeForce RTX 4080)', false)).toBe('extra');
+    expect(detectRecommendedQualityPreset('Google SwiftShader', false)).toBe('eco');
+  });
+});
+
+describe('Participating CO endgame speeches & papercut cutout portraits', () => {
+  it('covers all 12 COs with distinct bilingual victory and defeat speeches and adheres to anti-spoiler rules', () => {
+    const allCos = Object.keys(CO_DEFS) as CoId[];
+    expect(allCos).toHaveLength(12);
+
+    for (const coId of allCos) {
+      for (const locale of ['zh-CN', 'en-US'] as const) {
+        const winLine = pickCoEndgameSpeech([coId], true, locale, 0.13);
+        const loseLine = pickCoEndgameSpeech([coId], false, locale, 0.41);
+        expect(winLine.coId).toBe(coId);
+        expect(loseLine.coId).toBe(coId);
+        expect(winLine.text.length).toBeGreaterThan(10);
+        expect(loseLine.text.length).toBeGreaterThan(10);
+        // Zero CJK leaks in English speeches
+        if (locale === 'en-US') {
+          expect(/[\u4e00-\u9fff]/.test(winLine.text)).toBe(false);
+          expect(/[\u4e00-\u9fff]/.test(loseLine.text)).toBe(false);
+        }
+        // Anti-spoiler: Ariel speech never leaks Syndicate / Boss / Zero codename
+        if (coId === 'ariel') {
+          expect(/辛迪加|灰烬男爵|齿轮夫人|零号|Syndicate|Zero/i.test(winLine.text)).toBe(false);
+          expect(/辛迪加|灰烬男爵|齿轮夫人|零号|Syndicate|Zero/i.test(loseLine.text)).toBe(false);
+        }
+        // Voice discipline: only Cog uses "小家伙" / "little one"
+        if (coId !== 'cog') {
+          expect(winLine.text).not.toContain('小家伙');
+          expect(loseLine.text).not.toContain('小家伙');
+          expect(winLine.text.toLowerCase()).not.toContain('little one');
+          expect(loseLine.text.toLowerCase()).not.toContain('little one');
+        }
+      }
+    }
+  });
+
+  it('ships all 60 transparent papercut cutout portraits on disk and resolves clean URLs', () => {
+    const cutoutDir = path.resolve(process.cwd(), 'public', 'assets', 'portraits_cutout');
+    const files = fs.readdirSync(cutoutDir).filter((f) => f.endsWith('.webp'));
+    expect(files.length).toBe(60);
+    expect(resolveCoCutoutPortraitUrl('ariel', 'happy')).toBe('/assets/portraits_cutout/ariel_happy.webp');
+    expect(resolveCoCutoutPortraitUrl('blaze', 'default')).toBe('/assets/portraits_cutout/blaze.webp');
+  });
+});

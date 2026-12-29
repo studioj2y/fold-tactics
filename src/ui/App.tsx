@@ -105,6 +105,7 @@ import {
 } from './replayStorage';
 import { downloadPolaroidCard } from './polaroidExport';
 import {
+  getNextCampaignFrontierId,
   hasForceUnlockParam,
   isCampaignMapUnlocked,
   isCoUnlocked,
@@ -119,6 +120,7 @@ import {
   type SavedMatchSession
 } from './matchSessionSave';
 import {
+  hasSavedQualityPreset,
   loadUserPreferences,
   saveUserPreferences,
   type QualityPreset
@@ -130,6 +132,7 @@ import {
   localizeCampaignSpec,
   localizeCoInfo,
   localizeFactionName,
+  localizeMapName,
   t,
   useLocale,
   useNarrativePack
@@ -158,7 +161,15 @@ import {
 } from '../platform/platformBridge';
 import { AchievementToast } from './AchievementToast';
 import { DemoCompleteModal } from './DemoCompleteModal';
+import { EndgameCinematicOverlay, type EndgameStage } from './EndgameCinematicOverlay';
 import { ProfileSlotsModal } from './ProfileSlotsModal';
+import { pickCoEndgameSpeech, type CoEndgameSpeech } from '../data/coEndgameSpeeches';
+import {
+  BATTLE_MOVE_STEP_MS,
+  buildStagedVisualState,
+  computeBattleTimeline,
+  type BattleTimeline
+} from '../render/battlePacing';
 import { attachInputListeners } from '../input';
 import { hexToWorld } from '../render/hexGeometry';
 import { PAPER_PALETTE } from '../render/palette';
@@ -285,10 +296,14 @@ export function App() {
     readonly spec: InterludeSpec;
     readonly pendingMapId: string | null;
     readonly cos: readonly [CoId, CoId];
+    readonly afterAction?: 'start_match' | 'open_campaign_menu';
   } | null>(null);
   const [activeHint, setActiveHint] = useState<CampaignHintSpec | null>(null);
   const [hintDismissed, setHintDismissed] = useState<boolean>(false);
   const [matchState, setMatchState] = useState<GameState>(createInitialAppState);
+  const [stagedVisualState, setStagedVisualState] = useState<GameState | null>(null);
+  const [endgameStage, setEndgameStage] = useState<EndgameStage | null>(null);
+  const [endgameSpeech, setEndgameSpeech] = useState<CoEndgameSpeech | null>(null);
   const [uiState, setUiState] = useState<UiSelectionState>(initialUiSelectionState);
   const [scheme, setScheme] = useState<ControlScheme>('classic');
   const [hoveredCoord, setHoveredCoord] = useState<Coord | null>(null);
@@ -366,6 +381,11 @@ export function App() {
   const turnBannerSeqRef = useRef(1);
   const combatPopupSeqRef = useRef(1);
   const turnBannerTimerRef = useRef<number | null>(null);
+  const turnRefocusTimerRef = useRef<number | null>(null);
+  const pendingTurnRefocusStateRef = useRef<GameState | null>(null);
+  const battleStageTimersRef = useRef<Set<number>>(new Set());
+  const endgameBannerTimerRef = useRef<number | null>(null);
+  const endgameHandledRef = useRef<boolean>(false);
   const pendingAudioTimersRef = useRef<Set<number>>(new Set());
   const pendingPopupTimersRef = useRef<Set<number>>(new Set());
   const readyCycleIndexRef = useRef(0);
@@ -397,10 +417,60 @@ export function App() {
     }
   };
 
+  const clearBattleStaging = (): void => {
+    for (const id of battleStageTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    battleStageTimersRef.current.clear();
+    setStagedVisualState(null);
+  };
+
+  const clearEndgameTimers = (): void => {
+    if (endgameBannerTimerRef.current !== null) {
+      window.clearTimeout(endgameBannerTimerRef.current);
+      endgameBannerTimerRef.current = null;
+    }
+  };
+
+  const refocusTurnActiveUnit = (targetState: GameState): void => {
+    const renderer = rendererRef.current;
+    if (!renderer) {
+      return;
+    }
+    const activePlayer = targetState.activePlayer;
+    const focusCoord =
+      findNextActionableFocusCoord(targetState, activePlayer, null) ??
+      targetState.units.find((u) => u.owner === activePlayer && !u.loadedInId)?.pos ??
+      null;
+    if (focusCoord) {
+      const { panX, panZ } = computeDesktopActionFocusPan(
+        focusCoord,
+        targetState.width,
+        targetState.height,
+        0.62
+      );
+      renderer.focusActiveUnitAfterPullback(panX, panZ, null, 5.8);
+      if (activePlayer === 0 || latestRef.current.opponentMode === 'hotseat') {
+        setCursorCoord(focusCoord);
+      }
+    } else {
+      renderer.focusActiveUnitAfterPullback(0, 0, null, 5.8);
+    }
+  };
+
   const dismissTurnBanner = (): void => {
     if (turnBannerTimerRef.current !== null) {
       window.clearTimeout(turnBannerTimerRef.current);
       turnBannerTimerRef.current = null;
+    }
+    if (turnRefocusTimerRef.current !== null) {
+      window.clearTimeout(turnRefocusTimerRef.current);
+      turnRefocusTimerRef.current = null;
+    }
+    const pendingState = pendingTurnRefocusStateRef.current;
+    pendingTurnRefocusStateRef.current = null;
+    if (pendingState) {
+      refocusTurnActiveUnit(pendingState);
     }
     setTurnBanner(null);
   };
@@ -506,23 +576,24 @@ export function App() {
     !hotseatHandoffOpen &&
     matchState.winner === null;
 
+  const presentedMatchState = stagedVisualState ?? matchState;
   const viewerOwner = opponentMode === 'hotseat' ? matchState.activePlayer : 0;
   const replayGodView = Boolean(activeReplay?.godView);
   const vision = useMemo(
     () =>
       replayGodView
         ? { fogActive: false, visibleTileKeys: new Set<string>() }
-        : computeVisionState(matchState, viewerOwner),
-    [matchState, viewerOwner, replayGodView]
+        : computeVisionState(presentedMatchState, viewerOwner),
+    [presentedMatchState, viewerOwner, replayGodView]
   );
   const viewState = useMemo(
     () =>
       replayGodView
-        ? matchState
+        ? presentedMatchState
         : hotseatHandoffOpen
-          ? { ...matchState, units: [] }
-          : maskStateForViewer(matchState, viewerOwner),
-    [matchState, viewerOwner, hotseatHandoffOpen, replayGodView]
+          ? { ...presentedMatchState, units: [] }
+          : maskStateForViewer(presentedMatchState, viewerOwner),
+    [presentedMatchState, viewerOwner, hotseatHandoffOpen, replayGodView]
   );
   const actionableTargets = useMemo(
     () => (isAiTurn || hotseatHandoffOpen ? [] : listActionableTargets(matchState, matchState.activePlayer)),
@@ -600,6 +671,7 @@ export function App() {
     turnBanner,
     cutInBanner,
     isTurnBannerPaused,
+    isBattleStaging: stagedVisualState !== null,
     validPickTargetKeys,
     actionableTargets
   });
@@ -635,6 +707,7 @@ export function App() {
     turnBanner,
     cutInBanner,
     isTurnBannerPaused,
+    isBattleStaging: stagedVisualState !== null,
     validPickTargetKeys,
     actionableTargets
   };
@@ -656,6 +729,44 @@ export function App() {
       window.clearTimeout(id);
     }
     pendingPopupTimersRef.current.clear();
+    clearBattleStaging();
+    clearEndgameTimers();
+    if (turnRefocusTimerRef.current !== null) {
+      window.clearTimeout(turnRefocusTimerRef.current);
+      turnRefocusTimerRef.current = null;
+    }
+    pendingTurnRefocusStateRef.current = null;
+  };
+
+  const startBattleStaging = (
+    prevState: GameState,
+    nextState: GameState,
+    cmd: Command,
+    events: readonly DomainEvent[],
+    isFastAi = false
+  ): BattleTimeline | null => {
+    clearBattleStaging();
+    const timeline = computeBattleTimeline(prevState, nextState, cmd, events, isFastAi);
+    if (!timeline || timeline.stages.length === 0) {
+      return null;
+    }
+    setStagedVisualState(
+      buildStagedVisualState(prevState, nextState, timeline, timeline.stages[0]!.stage)
+    );
+    for (let i = 1; i < timeline.stages.length; i++) {
+      const step = timeline.stages[i]!;
+      const tid = window.setTimeout(() => {
+        battleStageTimersRef.current.delete(tid);
+        setStagedVisualState(buildStagedVisualState(prevState, nextState, timeline, step.stage));
+      }, step.atMs);
+      battleStageTimersRef.current.add(tid);
+    }
+    const endId = window.setTimeout(() => {
+      battleStageTimersRef.current.delete(endId);
+      setStagedVisualState(null);
+    }, timeline.totalMs);
+    battleStageTimersRef.current.add(endId);
+    return timeline;
   };
 
   const pushCombatPopups = (items: ReadonlyArray<Omit<CombatFloatPopup, 'id'>>): void => {
@@ -691,7 +802,8 @@ export function App() {
     path: readonly Coord[],
     target: Coord,
     events: readonly DomainEvent[],
-    isFastAi = false
+    isFastAi = false,
+    timeline?: BattleTimeline | null
   ): void => {
     const prevAtk = prevState.units.find((u) => u.id === unitId);
     const attackerFrom = path[path.length - 1] ?? prevAtk?.pos ?? target;
@@ -724,7 +836,16 @@ export function App() {
             ? seamEv.damage
             : 35;
     const counterDamage = atkEv?.type === 'UnitAttacked' ? atkEv.counterDamage : 0;
-    const moveDelaySec = computeAttackStartDelaySec(path.length);
+    const moveDelaySec = timeline
+      ? timeline.attackerFireMs / 1000
+      : computeAttackStartDelaySec(path.length);
+    const defenderHitSec = timeline ? timeline.defenderHitMs / 1000 : moveDelaySec + 0.16;
+    const counterFireSec =
+      timeline && timeline.defenderCounterFireMs !== null
+        ? timeline.defenderCounterFireMs / 1000
+        : null;
+    const attackerHitSec =
+      timeline && timeline.attackerHitMs !== null ? timeline.attackerHitMs / 1000 : null;
     rendererRef.current?.triggerCombatFx(
       unitId,
       attackerFrom,
@@ -736,6 +857,10 @@ export function App() {
         damage,
         counterDamage,
         moveDelaySec,
+        attackerFireSec: moveDelaySec,
+        defenderHitSec,
+        counterFireSec,
+        attackerHitSec,
         destroyedTargetUnit: prevDef && (!nextDef || nextDef.id !== prevDef.id) ? prevDef : null,
         destroyedAttackerUnit: destroyedAttacker && prevAtk ? prevAtk : null
       }
@@ -749,7 +874,13 @@ export function App() {
         target,
         events,
         combatCutawaySeqRef.current++,
-        { fastAi: isFastAi, moveDelayMs: Math.round(moveDelaySec * 1000) }
+        {
+          fastAi: isFastAi,
+          moveDelayMs: timeline ? timeline.attackerFireMs : Math.round(moveDelaySec * 1000),
+          impactAtMs: timeline ? timeline.defenderHitMs : undefined,
+          counterAtMs: timeline ? timeline.attackerHitMs : undefined,
+          totalDurationMs: timeline ? timeline.totalMs + (isFastAi ? 120 : 280) : undefined
+        }
       );
       if (cutaway) {
         if (combatCutawayTimerRef.current !== null) {
@@ -801,7 +932,8 @@ export function App() {
 
   const triggerPresentationEvents = (
     events: readonly DomainEvent[],
-    isFastAi = false
+    isFastAi = false,
+    timeline?: BattleTimeline | null
   ): void => {
     const bank = soundBankRef.current;
     const curMatchState = latestRef.current.matchState;
@@ -957,10 +1089,14 @@ export function App() {
     const canSeePopup = (coord: Coord): boolean =>
       !curVision.fogActive || curVision.visibleTileKeys.has(coordKey(coord));
     const movedEv = events.find((e) => e.type === 'UnitMoved');
-    const attackDelayMs =
-      movedEv && movedEv.type === 'UnitMoved'
+    const attackDelayMs = timeline
+      ? timeline.attackerFireMs
+      : movedEv && movedEv.type === 'UnitMoved'
         ? Math.round(computeAttackStartDelaySec(movedEv.path.length) * 1000)
         : 0;
+    const defPopupDelayMs = timeline ? timeline.defenderHitMs : attackDelayMs > 0 ? attackDelayMs + 75 : 65;
+    const counterPopupDelayMs =
+      timeline && timeline.attackerHitMs !== null ? timeline.attackerHitMs : attackDelayMs + 235;
     const popups: Array<Omit<CombatFloatPopup, 'id'>> = [];
     const isEnPopup = getLocale() === 'en-US';
     for (const ev of events) {
@@ -975,7 +1111,7 @@ export function App() {
                 : `-${ev.damage}% 击破!`
               : `-${ev.damage}%`,
             tone: defKilled ? 'kill' : 'hit',
-            delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
+            delayMs: defPopupDelayMs
           });
         }
         if (ev.counterDamage > 0 && canSeePopup(ev.attackerPos)) {
@@ -990,7 +1126,7 @@ export function App() {
                 ? `Counter -${ev.counterDamage}%`
                 : `反击 -${ev.counterDamage}%`,
             tone: atkKilled ? 'kill' : 'counter',
-            delayMs: attackDelayMs + 235
+            delayMs: counterPopupDelayMs
           });
         }
       } else if (ev.type === 'SplashDamaged') {
@@ -999,7 +1135,7 @@ export function App() {
             coord: ev.pos,
             text: `-${ev.damage}%`,
             tone: 'hit',
-            delayMs: attackDelayMs + 135
+            delayMs: defPopupDelayMs + 60
           });
         }
       } else if (ev.type === 'PipeSeamDamaged') {
@@ -1013,7 +1149,7 @@ export function App() {
                   : `-${ev.damage}% 击破!`
                 : `-${ev.damage}%`,
             tone: seamDestroyed || ev.remainingHp <= 0 ? 'kill' : 'hit',
-            delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
+            delayMs: defPopupDelayMs
           });
         }
       } else if (ev.type === 'BossDamaged') {
@@ -1026,7 +1162,7 @@ export function App() {
               : `-${ev.damage} 瘫痪!`
             : `-${ev.damage}`,
           tone: partDown ? 'kill' : 'hit',
-          delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
+          delayMs: defPopupDelayMs
         });
       } else if (ev.type === 'BossUnitRammed') {
         const ramCoord = ev.to ?? ev.from;
@@ -1056,7 +1192,8 @@ export function App() {
     prevState: GameState,
     nextState: GameState,
     cmd: Command,
-    events: readonly DomainEvent[] = []
+    events: readonly DomainEvent[] = [],
+    timeline?: BattleTimeline | null
   ): void => {
     const bank = soundBankRef.current;
     if (!bank) {
@@ -1085,32 +1222,43 @@ export function App() {
     }
     if (cmd.type === 'Attack') {
       const atk = prevState.units.find((u) => u.id === cmd.unitId);
-      const moveDelayMs = Math.round(computeAttackStartDelaySec(cmd.path.length) * 1000);
+      const fireDelayMs = timeline
+        ? timeline.attackerFireMs
+        : Math.round(computeAttackStartDelaySec(cmd.path.length) * 1000);
+      const defHitDelayMs = timeline ? timeline.defenderHitMs : fireDelayMs + 80;
+      const counterFireDelayMs =
+        timeline && timeline.defenderCounterFireMs !== null
+          ? timeline.defenderCounterFireMs
+          : fireDelayMs + 165;
+      const atkHitDelayMs =
+        timeline && timeline.attackerHitMs !== null
+          ? timeline.attackerHitMs
+          : fireDelayMs + 240;
       if (cmd.path.length >= 2 && atk) {
         bank.play(mapMoveTypeToCue(UNIT_DEFS[atk.type].moveType));
       }
       if (atk) {
         const fireCue = mapAttackToCue(atk.type, atk.ammo);
-        if (moveDelayMs <= 0) {
+        if (fireDelayMs <= 0) {
           bank.play(fireCue);
         } else {
-          scheduleAudioTimeout(() => soundBankRef.current?.play(fireCue), moveDelayMs);
+          scheduleAudioTimeout(() => soundBankRef.current?.play(fireCue), fireDelayMs);
         }
       }
       const atkEv = events.find((e) => e.type === 'UnitAttacked');
       const hasHitDamage =
         Boolean(atkEv) || events.some((e) => e.type === 'PipeSeamDamaged' || e.type === 'BossDamaged');
       if (hasHitDamage) {
-        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 80);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), defHitDelayMs);
       }
       const hasCounter = Boolean(atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0);
       if (hasCounter) {
         const def = getUnitAt(prevState, cmd.target);
         if (def) {
           const counterCue = mapAttackToCue(def.type, def.ammo);
-          scheduleAudioTimeout(() => soundBankRef.current?.play(counterCue), moveDelayMs + 165);
+          scheduleAudioTimeout(() => soundBankRef.current?.play(counterCue), counterFireDelayMs);
         }
-        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), moveDelayMs + 240);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), atkHitDelayMs);
       }
       const prevDef = getUnitAt(prevState, cmd.target);
       const nextDef = getUnitAt(nextState, cmd.target);
@@ -1121,13 +1269,15 @@ export function App() {
         nextState.tiles[cmd.target.y]?.[cmd.target.x]?.terrain !== 'pipe_seam';
       const bossPartDestroyed = events.some((e) => e.type === 'BossPartDestroyed');
       if (targetDead || seamDestroyed || bossPartDestroyed) {
-        scheduleAudioTimeout(() => soundBankRef.current?.play('explode'), moveDelayMs + 130);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('explode'), defHitDelayMs + 45);
       } else if (prevDef && nextDef && prevDef.hp > 50 && nextDef.hp <= 50) {
-        scheduleAudioTimeout(() => soundBankRef.current?.play('damage_creak'), moveDelayMs + 135);
+        scheduleAudioTimeout(() => soundBankRef.current?.play('damage_creak'), defHitDelayMs + 50);
       }
       if (attackerDead) {
-        const atkExplodeDelay = hasCounter ? moveDelayMs + 285 : moveDelayMs + 130;
+        const atkExplodeDelay = hasCounter ? atkHitDelayMs + 45 : defHitDelayMs + 45;
         scheduleAudioTimeout(() => soundBankRef.current?.play('explode'), atkExplodeDelay);
+      } else if (timeline) {
+        scheduleAudioTimeout(() => soundBankRef.current?.play('ui_tap'), timeline.settleMs);
       }
     } else {
       if ('path' in cmd && cmd.path.length >= 2) {
@@ -1183,6 +1333,7 @@ export function App() {
       cur.storyModalOpen ||
       cur.hotseatHandoffOpen ||
       cur.isTurnBannerPaused ||
+      cur.isBattleStaging ||
       cur.isAiTurn
     ) {
       return;
@@ -1226,15 +1377,28 @@ export function App() {
       latestRef.current.hoveredCoord = null;
       setHoveredCoord(null);
       const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
+      const timeline = startBattleStaging(
+        cur.matchState,
+        nextState,
+        commandToDispatch,
+        nextEvents,
+        false
+      );
       const moveMs =
-        movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2
+        timeline?.moveDurationMs ??
+        (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2
           ? Math.round(computeMoveHopDurationSec(movedEv.path.length) * 1000)
-          : 0;
+          : 0);
       if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
-        rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
+        rendererRef.current?.recordUnitMovePath(
+          movedEv.unitId,
+          movedEv.path,
+          BATTLE_MOVE_STEP_MS / 1000
+        );
       }
-      lastActionAnimUntilRef.current =
-        performance.now() + moveMs + (commandToDispatch.type === 'Attack' ? 420 : 120);
+      const totalActionMs =
+        timeline?.totalMs ?? (moveMs + (commandToDispatch.type === 'Attack' ? 420 : 120));
+      lastActionAnimUntilRef.current = performance.now() + totalActionMs;
       const viewerForUndo = cur.opponentMode === 'hotseat' ? cur.matchState.activePlayer : 0;
       const undoEval = evaluateCommandForUndo(
         cur.matchState,
@@ -1252,8 +1416,8 @@ export function App() {
       if (commandToDispatch.type !== 'SwapCo') {
         setActedThisTurn(commandToDispatch.type !== 'EndTurn');
       }
-      playCommandAudio(cur.matchState, nextState, commandToDispatch, nextEvents);
-      triggerPresentationEvents(nextEvents, false);
+      playCommandAudio(cur.matchState, nextState, commandToDispatch, nextEvents, timeline);
+      triggerPresentationEvents(nextEvents, false, timeline);
       if (
         commandToDispatch.type === 'Attack' &&
         nextEvents.some(
@@ -1266,7 +1430,9 @@ export function App() {
           commandToDispatch.unitId,
           commandToDispatch.path,
           commandToDispatch.target,
-          nextEvents
+          nextEvents,
+          false,
+          timeline
         );
       }
       if (
@@ -1297,7 +1463,7 @@ export function App() {
             return;
           }
           focusNextPlayerTarget(latest.matchState, refCoord, false);
-        }, commandToDispatch.type === 'Attack' ? moveMs + 440 : Math.max(280, moveMs + 140));
+        }, Math.max(280, totalActionMs + 120));
       }
     } else if (event.type === 'Cancel') {
       if (nextUi.mode === 'idle') {
@@ -1391,9 +1557,14 @@ export function App() {
     );
     rendererRef.current = renderer;
     renderer.setContextStatusListener((lost) => setWebglContextLost(lost));
-    if (qualityPreset !== 'high') {
-      renderer.setQualityPreset(qualityPreset);
+    const effectiveInitialQuality: QualityPreset = hasSavedQualityPreset()
+      ? qualityPreset
+      : renderer.detectHardwareRecommendedPreset();
+    if (effectiveInitialQuality !== qualityPreset) {
+      setQualityPreset(effectiveInitialQuality);
+      setMacroPostEnabled(effectiveInitialQuality !== 'eco');
     }
+    renderer.setQualityPreset(effectiveInitialQuality);
     window.__IRONSTACK_PROJECT__ = (gx, gy, yLayers) => renderer.projectGridToScreen(gx, gy, yLayers);
     window.__IRONSTACK_STATS__ = () => renderer.getRenderStats();
     if (initialMode === 'match' && latestRef.current.titleOpen) {
@@ -1927,19 +2098,6 @@ export function App() {
           }
 
           const isFast = live.aiSpeed > 1;
-          const aiMoveMs =
-            'path' in cmd && cmd.path.length >= 2
-              ? Math.round(computeMoveHopDurationSec(cmd.path.length) * 1000)
-              : 0;
-          nextAiStepDelayRef.current =
-            cmd.type === 'ActivatePower'
-              ? isFast
-                ? 650
-                : 1750
-              : cmd.type === 'Attack'
-                ? aiMoveMs + (isFast ? 420 : 1150)
-                : Math.max(isFast ? 240 : 820, aiMoveMs + (isFast ? 140 : 480));
-
           const focusCoord =
             cmd.type === 'Build'
               ? cmd.pos
@@ -1958,6 +2116,23 @@ export function App() {
             trappedPlayer ||
             (focusCoord !== null && live.vision.visibleTileKeys.has(coordKey(focusCoord)));
 
+          const aiTimeline = isVisibleToViewer
+            ? startBattleStaging(snapshotState, nextState, cmd, nextEvents, isFast)
+            : null;
+          const aiMoveMs =
+            aiTimeline?.moveDurationMs ??
+            ('path' in cmd && cmd.path.length >= 2
+              ? Math.round(computeMoveHopDurationSec(cmd.path.length) * 1000)
+              : 0);
+          nextAiStepDelayRef.current =
+            cmd.type === 'ActivatePower'
+              ? isFast
+                ? 650
+                : 1750
+              : aiTimeline
+                ? aiTimeline.totalMs + (isFast ? 140 : 320)
+                : Math.max(isFast ? 240 : 720, aiMoveMs + (isFast ? 140 : 420));
+
           if (isVisibleToViewer) {
             const logicalAiFocus = getLogicalLandscapeSize(window.innerWidth, window.innerHeight);
             const focus = computeAiCommandFocus(
@@ -1973,19 +2148,26 @@ export function App() {
           const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
           if (movedEv && movedEv.type === 'UnitMoved' && movedEv.path.length >= 2) {
             if (isVisibleToViewer) {
-              rendererRef.current?.recordUnitMovePath(movedEv.unitId, movedEv.path);
+              rendererRef.current?.recordUnitMovePath(
+                movedEv.unitId,
+                movedEv.path,
+                (BATTLE_MOVE_STEP_MS * (isFast ? 0.45 : 1)) / 1000
+              );
             } else {
               rendererRef.current?.updateUnitOrientationSilent(movedEv.unitId, movedEv.path);
             }
+          }
+          if (aiTimeline) {
+            lastActionAnimUntilRef.current = performance.now() + aiTimeline.totalMs;
           }
           setUiState(initialUiSelectionState());
           setHoveredCoord(null);
           setCursorCoord(isVisibleToViewer ? focusCoord : null);
           setMatchState(nextState);
           if (isVisibleToViewer) {
-            playCommandAudio(snapshotState, nextState, cmd, nextEvents);
+            playCommandAudio(snapshotState, nextState, cmd, nextEvents, aiTimeline);
           }
-          triggerPresentationEvents(nextEvents, isFast);
+          triggerPresentationEvents(nextEvents, isFast, aiTimeline);
           if (
             isVisibleToViewer &&
             cmd.type === 'Attack' &&
@@ -2000,7 +2182,8 @@ export function App() {
               cmd.path,
               cmd.target,
               nextEvents,
-              live.aiSpeed > 1
+              live.aiSpeed > 1,
+              aiTimeline
             );
           }
         })
@@ -2087,26 +2270,67 @@ export function App() {
     if (!isAiTurn || aiSpeed === 1) {
       soundBankRef.current?.play('paper_flap');
     }
-    if (!isAiTurn) {
-      focusNextPlayerTarget(matchState, null, false);
-    }
 
     if (turnBannerTimerRef.current !== null) {
       window.clearTimeout(turnBannerTimerRef.current);
     }
+    if (turnRefocusTimerRef.current !== null) {
+      window.clearTimeout(turnRefocusTimerRef.current);
+    }
     const curLoc = getLocale();
-    const durationMs = isAiTurn && aiSpeed > 1 ? 1000 : 2200;
+    const holdTurnBanner =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('hold_turn_banner');
+    const durationMs = holdTurnBanner
+      ? 25000
+      : isAiTurn && aiSpeed > 1
+        ? 1200
+        : isFirstTurnMount
+          ? 2450
+          : 2250;
+    const mapSpecObj =
+      BUILTIN_MAPS.find((m) => m.id === matchState.mapId) ??
+      PUZZLE_MAPS.find((m) => m.id === matchState.mapId);
+    const missionTitle = localizeMapName(
+      matchState.mapId,
+      mapSpecObj?.name ?? matchState.mapId,
+      curLoc
+    );
+
+    // 阶段 1：镜头平滑拉远至整张立体书全局
+    rendererRef.current?.beginOverviewPullback({
+      zoomFactor: 0.84,
+      pitchDeg: 58,
+      rate: isAiTurn && aiSpeed > 1 ? 7.5 : 4.8
+    });
+    pendingTurnRefocusStateRef.current = matchState;
+
+    // 阶段 2：全屏标识动效展开
     setTurnBanner({
       id: turnBannerSeqRef.current++,
+      kind: isFirstTurnMount ? 'match_start' : 'turn_start',
       day: matchState.day,
       faction: activeP.faction,
       factionName: localizeFactionName(activeP.faction, curLoc),
+      missionTitle,
       primaryCo: activeP.primaryCo,
       coName: localizeCoInfo(activeP.primaryCo, curLoc).name,
       isAi: isAiTurn,
       isTagExtraTurn: false,
       durationMs
     });
+
+    // 阶段 3：横幅收束前重新平滑推近聚焦至行动单位
+    const refocusAtMs = Math.round(durationMs * 0.64);
+    turnRefocusTimerRef.current = window.setTimeout(() => {
+      turnRefocusTimerRef.current = null;
+      const snap = pendingTurnRefocusStateRef.current;
+      pendingTurnRefocusStateRef.current = null;
+      if (snap) {
+        refocusTurnActiveUnit(snap);
+      }
+    }, refocusAtMs);
+
     turnBannerTimerRef.current = window.setTimeout(() => {
       turnBannerTimerRef.current = null;
       setTurnBanner(null);
@@ -2595,15 +2819,55 @@ export function App() {
         }
       }
     );
-    if (matchState.winner === 0 && matchState.mode === 'campaign') {
-      if (!outroShownForMatchRef.current) {
-        outroShownForMatchRef.current = true;
-        const skipOutroDebug =
-          new URLSearchParams(window.location.search).get('e2e_m3a') === 'win';
-        if (!skipOutroDebug && (matchState.campaign?.outroScript?.length ?? 0) > 0) {
-          soundBankRef.current?.play('paper_flap');
-          setStoryStage('outro');
-          setStoryLineIndex(0);
+    if (!endgameHandledRef.current) {
+      endgameHandledRef.current = true;
+      const p0 = matchState.players[0];
+      const friendlyCos: CoId[] = p0
+        ? p0.secondaryCo
+          ? [p0.primaryCo, p0.secondaryCo]
+          : [p0.primaryCo]
+        : ['blaze'];
+      const speech = pickCoEndgameSpeech(friendlyCos, matchState.winner === 0, getLocale());
+      setEndgameSpeech(speech);
+
+      const skipOutroDebug =
+        new URLSearchParams(window.location.search).get('e2e_m3a') === 'win';
+      if (skipOutroDebug) {
+        setEndgameStage('receipt');
+      } else {
+        const animWaitMs = Math.max(
+          0,
+          Math.min(2200, Math.ceil(lastActionAnimUntilRef.current - performance.now()))
+        );
+        clearEndgameTimers();
+        const triggerBanner = (): void => {
+          rendererRef.current?.beginOverviewPullback({
+            zoomFactor: 0.78,
+            pitchDeg: 58,
+            rate: 3.4
+          });
+          setEndgameStage('banner');
+          endgameBannerTimerRef.current = window.setTimeout(() => {
+            endgameBannerTimerRef.current = null;
+            const live = latestRef.current.matchState;
+            if (
+              live.winner === 0 &&
+              live.mode === 'campaign' &&
+              !outroShownForMatchRef.current &&
+              (live.campaign?.outroScript?.length ?? 0) > 0
+            ) {
+              outroShownForMatchRef.current = true;
+              soundBankRef.current?.play('paper_flap');
+              setStoryStage('outro');
+              setStoryLineIndex(0);
+            }
+            setEndgameStage('receipt');
+          }, 2400);
+        };
+        if (animWaitMs > 80) {
+          endgameBannerTimerRef.current = window.setTimeout(triggerBanner, animWaitMs + 80);
+        } else {
+          triggerBanner();
         }
       }
     }
@@ -2822,6 +3086,9 @@ export function App() {
     seenRadioKeysRef.current.clear();
     setCombatPopups([]);
     dismissCombatCutaway();
+    setEndgameStage(null);
+    setEndgameSpeech(null);
+    endgameHandledRef.current = false;
     setStoryReplayQueue(null);
     setStoryStage(null);
     setArchiveOpen(false);
@@ -2848,6 +3115,27 @@ export function App() {
     setPrologueOpen(false);
     setWelcomeOpen(false);
     setTitleOpen(false);
+    if (tab === 'campaign') {
+      const frontierId = getNextCampaignFrontierId(
+        campaignProgress,
+        CAMPAIGN_MAPS.map((m) => m.id)
+      );
+      const interlude = getInterludeBeforeMap(frontierId);
+      if (interlude && shouldAutoPlayInterlude(interlude.id, seenInterludes, hasSkipInterludeParam())) {
+        setArchiveOpen(false);
+        setLauncherOpen(false);
+        setStoryReplayQueue(null);
+        setStoryStage(null);
+        soundBankRef.current?.play('paper_flap');
+        setActiveInterlude({
+          spec: interlude,
+          pendingMapId: null,
+          cos: selectedCos,
+          afterAction: 'open_campaign_menu'
+        });
+        return;
+      }
+    }
     setLauncherOpen(true);
   };
 
@@ -2958,7 +3246,13 @@ export function App() {
     setSeenInterludes(updated);
     const pendingId = activeInterlude.pendingMapId;
     const pendingCos = activeInterlude.cos;
+    const afterAction = activeInterlude.afterAction;
     setActiveInterlude(null);
+    if (afterAction === 'open_campaign_menu') {
+      setLauncherTab('campaign');
+      setLauncherOpen(true);
+      return;
+    }
     if (pendingId) {
       startNewMatch(pendingId, pendingCos);
     }
@@ -3023,6 +3317,11 @@ export function App() {
     const fresh = createInitialStateFromMap(spec, 20261124, launchRules);
     hotseatTurnSigRef.current = `${fresh.day}:${fresh.activePlayer}`;
     outroShownForMatchRef.current = false;
+    endgameHandledRef.current = false;
+    setEndgameStage(null);
+    setEndgameSpeech(null);
+    clearBattleStaging();
+    clearEndgameTimers();
     setJustUnlockedAriel(false);
     setJustUnlockedVillains(false);
     setHotseatHandoffOpen(false);
@@ -3102,6 +3401,11 @@ export function App() {
     setLauncherTab(latestSaved.mode === 'campaign' ? 'campaign' : 'skirmish');
     hotseatTurnSigRef.current = `${latestSaved.state.day}:${latestSaved.state.activePlayer}`;
     outroShownForMatchRef.current = false;
+    endgameHandledRef.current = false;
+    setEndgameStage(null);
+    setEndgameSpeech(null);
+    clearBattleStaging();
+    clearEndgameTimers();
     setJustUnlockedAriel(false);
     setJustUnlockedVillains(false);
     setHotseatHandoffOpen(false);
@@ -3631,7 +3935,7 @@ export function App() {
           }}
           onToggleAudioMute={toggleAudioMute}
         />
-      ) : (
+      ) : endgameStage === 'banner' || endgameStage === 'co_speech' ? null : (
         <MatchHud
           state={viewState}
           uiState={uiState}
@@ -3906,6 +4210,11 @@ export function App() {
             startCampaignOrInterlude(nextId, selectedCos, 'victory_next')
           }
           onOpenEpilogue={openCampaignEpilogue}
+          endgameReceiptVisible={endgameStage === null || endgameStage === 'receipt'}
+          onOpenEndgameSpeech={() => {
+            soundBankRef.current?.play('paper_flap');
+            setEndgameStage('co_speech');
+          }}
           onRestartMatch={() => startNewMatch(mapId, selectedCos)}
           onOpenLauncher={() => {
             setDrawerOpen(false);
@@ -3964,10 +4273,99 @@ export function App() {
         />
       )}
 
+      {viewMode === 'match' &&
+        !titleOpen &&
+        !launcherOpen &&
+        !storyModalOpen &&
+        activeReplay === null &&
+        matchState.winner !== null &&
+        (endgameStage === 'banner' || endgameStage === 'co_speech') && (
+          <EndgameCinematicOverlay
+            stage={endgameStage}
+            state={matchState}
+            speech={endgameSpeech}
+            onAdvanceFromBanner={() => {
+              clearEndgameTimers();
+              const live = latestRef.current.matchState;
+              if (
+                live.winner === 0 &&
+                live.mode === 'campaign' &&
+                !outroShownForMatchRef.current &&
+                (live.campaign?.outroScript?.length ?? 0) > 0
+              ) {
+                outroShownForMatchRef.current = true;
+                soundBankRef.current?.play('paper_flap');
+                setStoryStage('outro');
+                setStoryLineIndex(0);
+              }
+              setEndgameStage('receipt');
+            }}
+            onBackToReceipt={() => {
+              soundBankRef.current?.play('ui_tap');
+              setEndgameStage('receipt');
+            }}
+            onAdvanceNextMission={(nextId) =>
+              startCampaignOrInterlude(nextId, selectedCos, 'victory_next')
+            }
+            onOpenEpilogue={openCampaignEpilogue}
+            onExportPolaroid={() => {
+              const summary = evaluateMatchScore(matchState, 0);
+              const mapEntry =
+                BUILTIN_MAPS.find((m) => m.id === matchState.mapId) ??
+                PUZZLE_MAPS.find((m) => m.id === matchState.mapId);
+              const rec: SavedReplayRecord = {
+                id: 'current',
+                version: 1,
+                savedAt: Date.now(),
+                mapId: matchState.mapId,
+                mapName: mapEntry?.name ?? matchState.mapId,
+                mode: matchState.mode,
+                seed: matchLaunchMetaRef.current.seed,
+                rules: matchLaunchMetaRef.current.rules,
+                selectedCos,
+                winner: matchState.winner ?? 0,
+                winReason: matchState.winReason,
+                days: matchState.day,
+                rank: summary.rank,
+                totalScore: summary.totalScore,
+                commands: [...matchCommandsRef.current]
+              };
+              const canvas = canvasRef.current;
+              if (downloadPolaroidCard(rec, canvas)) {
+                syncActiveSlotAndEvaluateAchievements({ polaroidExported: true });
+              }
+            }}
+            onStartMatch={(id) =>
+              startCampaignOrInterlude(
+                id,
+                selectedCos,
+                id === 'prologue_0_1' ? 'first_mission' : 'direct'
+              )
+            }
+            onRestartMatch={() => startNewMatch(mapId, selectedCos)}
+            onOpenLauncher={() => {
+              setEndgameStage(null);
+              setDrawerOpen(false);
+              setTitleOpen(false);
+              setStoryReplayQueue(null);
+              setStoryStage(null);
+              setLauncherOpen(true);
+            }}
+            onGoHome={goToTitleScreen}
+          />
+        )}
+
       {activeInterlude && LazyInterludeModal && (
         <LazyInterludeModal
           spec={activeInterlude.spec}
           instantText={instantStoryText}
+          exitLabel={
+            activeInterlude.afterAction === 'open_campaign_menu'
+              ? getLocale() === 'en-US'
+                ? 'To Briefing'
+                : '进入备战'
+              : undefined
+          }
           onChoice={handleInterludeChoice}
           onPlayCue={(cue) => {
             soundBankRef.current?.play(cue);

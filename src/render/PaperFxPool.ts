@@ -60,8 +60,8 @@ interface ImpactBurst {
   readonly life: number;
 }
 
-export const MOVE_HOP_STEP_SEC = 0.085;
-export const MOVE_ARRIVAL_SETTLE_SEC = 0.04;
+export const MOVE_HOP_STEP_SEC = 0.1;
+export const MOVE_ARRIVAL_SETTLE_SEC = 0.16;
 
 export function computeMoveHopDurationSec(pathLength: number): number {
   return pathLength >= 2 ? (pathLength - 1) * MOVE_HOP_STEP_SEC : 0;
@@ -82,6 +82,7 @@ export interface AttackImpactOptions {
   readonly targetSurfaceY?: number;
   readonly damage?: number;
   readonly delaySec?: number;
+  readonly impactDelayOffsetSec?: number;
 }
 
 function defaultHexSurfaceY(wx: number, cols: number, rows: number): number {
@@ -122,12 +123,26 @@ export class PaperFxPool {
   private weatherKind: WeatherType = 'clear';
   private weatherTime = 0;
   private readonly weatherObj = new THREE.Object3D();
+  private sunMotesMesh: THREE.InstancedMesh | null = null;
+  private sunMotesMat: THREE.MeshBasicMaterial | null = null;
+  private sunMotesEnabled = false;
+  private sunMotesSpanX = 12;
+  private sunMotesSpanZ = 9;
+  private sunMotesTime = 0;
 
-  public triggerMoveHop(unitId: string, path: readonly Coord[]): void {
+  public triggerMoveHop(
+    unitId: string,
+    path: readonly Coord[],
+    stepDuration = MOVE_HOP_STEP_SEC
+  ): void {
     if (path.length < 2) {
       return;
     }
-    this.hops.set(unitId, { path, elapsed: 0, stepDuration: MOVE_HOP_STEP_SEC });
+    this.hops.set(unitId, {
+      path,
+      elapsed: 0,
+      stepDuration: Math.max(0.035, stepDuration)
+    });
   }
 
   public sampleUnitTransform(
@@ -275,6 +290,7 @@ export class PaperFxPool {
       });
     }
 
+    const impactOffset = Math.max(0.075, impactOptions?.impactDelayOffsetSec ?? 0.075);
     // 弹道曳光条纹
     if (Math.hypot(dx, dz) > 0.1) {
       const tracerMat = new THREE.MeshBasicMaterial({
@@ -310,11 +326,11 @@ export class PaperFxPool {
         endZ,
         delay: delaySec,
         age: 0,
-        life: 0.095
+        life: Math.max(0.085, impactOffset * 0.92)
       });
     }
 
-    const impactDelay = delaySec + 0.075;
+    const impactDelay = delaySec + impactOffset;
     const strength = Math.max(0.65, Math.min(1.45, damage / 45));
 
     // 朱红印章冲击波纹圈
@@ -343,7 +359,7 @@ export class PaperFxPool {
     });
 
     // 命中爆闪星芒（双层交叉菱形卡纸片）
-    const burstDelay = delaySec + 0.07;
+    const burstDelay = Math.max(delaySec, impactDelay - 0.01);
     for (let bIdx = 0; bIdx < 2; bIdx++) {
       const burstMat = new THREE.MeshBasicMaterial({
         color: bIdx === 0 ? PAPER_PALETTE.stampRed : PAPER_PALETTE.stickyYellow,
@@ -762,7 +778,68 @@ export class PaperFxPool {
       this.weatherMesh.visible = false;
       this.weatherMesh.count = 0;
     }
+    if (this.sunMotesMesh) {
+      this.sunMotesMesh.visible = false;
+    }
     this.weatherKind = 'clear';
+  }
+
+  public setExtraSunMotesEnabled(enabled: boolean, cols = 12, rows = 9): void {
+    this.sunMotesEnabled = enabled;
+    const bounds = getBoardWorldBounds(cols, rows);
+    this.sunMotesSpanX = Math.max(8, bounds.width + 2.2);
+    this.sunMotesSpanZ = Math.max(6, bounds.depth + 2.0);
+    if (!enabled) {
+      if (this.sunMotesMesh) {
+        this.sunMotesMesh.visible = false;
+      }
+      return;
+    }
+    if (!this.sunMotesMesh) {
+      this.sunMotesMat = new THREE.MeshBasicMaterial({
+        color: '#FFF6DE',
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      this.sunMotesMesh = new THREE.InstancedMesh(this.fleckGeo, this.sunMotesMat, 28);
+      this.sunMotesMesh.castShadow = false;
+      this.sunMotesMesh.receiveShadow = false;
+      this.sunMotesMesh.frustumCulled = false;
+      this.sunMotesMesh.userData.skipGtao = true;
+      this.group.add(this.sunMotesMesh);
+    }
+    this.sunMotesMesh.visible = this.weatherKind === 'clear';
+  }
+
+  public updateSunMotes(dt: number): void {
+    if (!this.sunMotesMesh || !this.sunMotesEnabled) {
+      return;
+    }
+    const shouldShow = this.weatherKind === 'clear';
+    this.sunMotesMesh.visible = shouldShow;
+    if (!shouldShow) {
+      return;
+    }
+    this.sunMotesTime += dt;
+    const count = 28;
+    for (let i = 0; i < count; i++) {
+      const seedA = (i * 1.6180339) % 1;
+      const seedB = (i * 2.7182818) % 1;
+      const seedC = (i * 0.7320508) % 1;
+      const phase = this.sunMotesTime * (0.22 + seedC * 0.16) + i * 1.37;
+      const wx = ((seedA - 0.5) * this.sunMotesSpanX) + Math.sin(phase * 0.7) * 0.42;
+      const wz = ((seedB - 0.5) * this.sunMotesSpanZ) + Math.cos(phase * 0.55) * 0.35;
+      const wy = 0.75 + ((seedC * 2.4 + this.sunMotesTime * 0.08) % 2.4) + Math.sin(phase) * 0.12;
+      const sc = 0.24 + 0.16 * (0.5 + 0.5 * Math.sin(phase * 1.6));
+      this.weatherObj.position.set(wx, wy, wz);
+      this.weatherObj.rotation.set(phase * 0.5, phase * 0.8, phase * 0.3);
+      this.weatherObj.scale.setScalar(sc);
+      this.weatherObj.updateMatrix();
+      this.sunMotesMesh.setMatrixAt(i, this.weatherObj.matrix);
+    }
+    this.sunMotesMesh.instanceMatrix.needsUpdate = true;
   }
 
   public dispose(): void {
@@ -775,6 +852,15 @@ export class PaperFxPool {
     if (this.weatherMat) {
       this.weatherMat.dispose();
       this.weatherMat = null;
+    }
+    if (this.sunMotesMesh) {
+      this.group.remove(this.sunMotesMesh);
+      this.sunMotesMesh.dispose();
+      this.sunMotesMesh = null;
+    }
+    if (this.sunMotesMat) {
+      this.sunMotesMat.dispose();
+      this.sunMotesMat = null;
     }
     this.puffGeo.dispose();
     this.shardGeo.dispose();
