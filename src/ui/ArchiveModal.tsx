@@ -12,6 +12,12 @@ import {
 } from '../data/loreArchive';
 import { CAMPAIGN_MAPS } from '../data/maps';
 import {
+  CAMPAIGN_POLAROIDS,
+  isMissionPolaroidUnlocked,
+  localizeMissionPolaroid,
+  type MissionPolaroidSpec
+} from '../data/polaroids';
+import {
   localizeCoInfo,
   localizeFactionName,
   localizeInterludeSpec,
@@ -31,7 +37,7 @@ import {
 import { getAvailableVariantsForCo, resolveCoPortraitUrl } from './portraitResolver';
 import { StampIcon } from './StampIcons';
 
-export type ArchiveTab = 'cos' | 'world' | 'bonds' | 'interludes';
+export type ArchiveTab = 'cos' | 'world' | 'bonds' | 'interludes' | 'polaroids';
 
 const ORDERED_CAMPAIGN_MAP_IDS: readonly string[] = CAMPAIGN_MAPS.map((m) => m.id);
 
@@ -49,11 +55,13 @@ function findChoiceOptionLabel(spec: InterludeSpec, optionId: string | undefined
 export interface ArchiveModalProps {
   readonly open: boolean;
   readonly initialCoId?: CoId | null;
+  readonly initialTab?: ArchiveTab | null;
   readonly campaignProgress: CampaignProgressMap;
   readonly forceUnlockAllCos: boolean;
   readonly seenInterludes?: readonly string[];
   readonly interludeChoices?: Readonly<Record<string, string>>;
   readonly onReplayInterlude?: (interludeId: string) => void;
+  readonly onInspectPolaroid?: (spec: MissionPolaroidSpec) => void;
   readonly onClose: () => void;
 }
 
@@ -73,7 +81,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
   const locale = useLocale();
   const narrativePack = useNarrativePack(locale);
   const isEn = locale === 'en-US';
-  const [activeTab, setActiveTab] = useState<ArchiveTab>('cos');
+  const [activeTab, setActiveTab] = useState<ArchiveTab>(props.initialTab ?? 'cos');
   const [selectedCoId, setSelectedCoId] = useState<CoId>('blaze');
   const [selectedVariant, setSelectedVariant] = useState<CoPortraitVariant>('default');
   const [expandedSkitIds, setExpandedSkitIds] = useState<Record<string, boolean>>({});
@@ -106,6 +114,26 @@ export function ArchiveModal(props: ArchiveModalProps) {
   );
 
   const unlockedInterludeCount = interludeEntries.filter((item) => item.unlocked).length;
+
+  const polaroidEntries = useMemo(
+    () =>
+      CAMPAIGN_POLAROIDS.map((spec) => {
+        const unlocked = isMissionPolaroidUnlocked(
+          spec.mapId,
+          props.campaignProgress,
+          props.forceUnlockAllCos
+        );
+        const record = props.campaignProgress[spec.mapId] ?? null;
+        return {
+          spec,
+          loc: localizeMissionPolaroid(spec, locale),
+          unlocked,
+          record
+        };
+      }),
+    [props.campaignProgress, props.forceUnlockAllCos, locale]
+  );
+  const unlockedPolaroidCount = polaroidEntries.filter((item) => item.unlocked).length;
 
   const markBrokenImg = (url: string): void => {
     setBrokenImgUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
@@ -150,7 +178,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
     if (!props.open) {
       return;
     }
-    setActiveTab('cos');
+    setActiveTab(props.initialTab ?? 'cos');
     setSelectedVariant('default');
     if (
       props.initialCoId &&
@@ -164,7 +192,7 @@ export function ArchiveModal(props: ArchiveModalProps) {
           : (visibleDossiers[0]?.coId ?? 'blaze')
       );
     }
-  }, [props.open, props.initialCoId, visibleDossiers]);
+  }, [props.open, props.initialCoId, props.initialTab, visibleDossiers]);
 
   useEffect(() => {
     if (!props.open) {
@@ -308,6 +336,16 @@ export function ArchiveModal(props: ArchiveModalProps) {
             onClick={() => setActiveTab('interludes')}
           >
             {t('archive.tabInterludes', undefined, locale)} ({unlockedInterludeCount}/{INTERLUDES.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'polaroids'}
+            class={`touch-btn ${activeTab === 'polaroids' ? 'is-active' : ''}`}
+            data-testid="archive-tab-polaroids"
+            onClick={() => setActiveTab('polaroids')}
+          >
+            {isEn ? 'Polaroid Album' : '拍立得纪念册'} ({unlockedPolaroidCount}/{CAMPAIGN_POLAROIDS.length})
           </button>
         </div>
 
@@ -747,6 +785,61 @@ export function ArchiveModal(props: ArchiveModalProps) {
                     </article>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'polaroids' && (
+            <div class="archive-polaroids-wrap" data-testid="archive-polaroids-panel">
+              <div class="archive-section-note">
+                {isEn
+                  ? `Collected Commemorative Polaroids: ${unlockedPolaroidCount} / ${CAMPAIGN_POLAROIDS.length} (clear each campaign mission to unlock its illustrated Polaroid)`
+                  : `已收录战地拍立得纪念卡：${unlockedPolaroidCount} / ${CAMPAIGN_POLAROIDS.length} 张（通关对应战役关卡自动解锁本关专属插画纪念卡，点击可放大端详）`}
+              </div>
+              <div class="archive-polaroids-grid">
+                {polaroidEntries.map(({ spec, loc, unlocked, record }) => (
+                  <button
+                    key={spec.id}
+                    type="button"
+                    disabled={!unlocked}
+                    class={`archive-polaroid-card ${unlocked ? 'is-unlocked' : 'is-locked'}`}
+                    data-testid={`archive-polaroid-card-${spec.mapId}`}
+                    onClick={() => unlocked && props.onInspectPolaroid?.(spec)}
+                  >
+                    <div class="archive-polaroid-frame">
+                      {unlocked && !brokenImgUrls[spec.artUrl] ? (
+                        <img
+                          src={spec.artUrl}
+                          alt={`${spec.code} ${loc.title}`}
+                          class="archive-polaroid-thumb"
+                          data-testid={`archive-polaroid-thumb-${spec.mapId}`}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => markBrokenImg(spec.artUrl)}
+                        />
+                      ) : (
+                        <div class="archive-polaroid-locked-art">
+                          <StampIcon kind="lock" className="archive-polaroid-lock-icon" />
+                          <span>
+                            {isEn ? `Clear ${spec.code}` : `通关 ${spec.code} 解锁`}
+                          </span>
+                        </div>
+                      )}
+                      <span class="archive-polaroid-code">{spec.code}</span>
+                      {unlocked && record && (
+                        <span
+                          class={`archive-polaroid-rank rank-${record.bestRank.toLowerCase()}`}
+                        >
+                          {record.bestRank}
+                        </span>
+                      )}
+                    </div>
+                    <div class="archive-polaroid-meta">
+                      <strong>{unlocked ? loc.title : isEn ? 'Unexposed Film' : '未显影底片'}</strong>
+                      <small>{unlocked ? loc.location : loc.act}</small>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}

@@ -2633,6 +2633,22 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.waitForTimeout(450);
     expect(await collectButtonOverflows(page)).toEqual([]);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'endgame-co-speech-1280x720.png') });
+
+    // 3. 验证实时拍立得纪念卡展示（不下载）并收入典藏馆纪念册
+    await page.getByTestId('speech-polaroid-btn').click();
+    await expect(page.getByTestId('polaroid-lightbox-modal')).toBeVisible();
+    await expect(page.getByTestId('polaroid-photo-img')).toBeVisible();
+    await expect(page.getByTestId('polaroid-saved-badge')).toBeVisible();
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'polaroid-lightbox-1280x720.png') });
+    await page.getByTestId('polaroid-open-album-btn').click();
+    await expect(page.getByTestId('archive-polaroids-panel')).toBeVisible();
+    await expect(page.getByTestId('archive-polaroid-card-prologue_0_2')).toBeEnabled();
+    await expect(page.getByTestId('archive-polaroid-card-campaign_2_4')).toBeDisabled();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'archive-polaroids-1280x720.png') });
+    await page.getByTestId('archive-close-btn').click();
+
     await page.getByTestId('speech-launcher-btn').click();
     await expect(page.getByTestId('launcher-modal')).toBeVisible();
 

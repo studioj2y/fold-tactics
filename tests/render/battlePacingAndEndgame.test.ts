@@ -20,6 +20,12 @@ import {
   USER_PREFS_STORAGE_KEY
 } from '../../src/ui/userPreferences';
 import { resolveCoCutoutPortraitUrl } from '../../src/ui/portraitResolver';
+import {
+  CAMPAIGN_POLAROIDS,
+  getMissionPolaroidSpec,
+  isMissionPolaroidUnlocked,
+  localizeMissionPolaroid
+} from '../../src/data/polaroids';
 
 function makeDuelMap(): MapSpec {
   return {
@@ -183,5 +189,40 @@ describe('Participating CO endgame speeches & papercut cutout portraits', () => 
     expect(files.length).toBe(60);
     expect(resolveCoCutoutPortraitUrl('ariel', 'happy')).toBe('/assets/portraits_cutout/ariel_happy.webp');
     expect(resolveCoCutoutPortraitUrl('blaze', 'default')).toBe('/assets/portraits_cutout/blaze.webp');
+  });
+
+  it('ships bespoke illustrated Polaroids for all 11 campaign missions with unlock gating and bilingual copy', () => {
+    expect(CAMPAIGN_POLAROIDS).toHaveLength(11);
+    const polaroidDir = path.resolve(process.cwd(), 'public', 'assets', 'polaroids');
+    for (const spec of CAMPAIGN_POLAROIDS) {
+      const filePath = path.join(polaroidDir, `${spec.mapId}.webp`);
+      expect(fs.existsSync(filePath)).toBe(true);
+      expect(fs.statSync(filePath).size).toBeGreaterThan(5000);
+      expect(getMissionPolaroidSpec(spec.mapId)?.id).toBe(spec.id);
+
+      const en = localizeMissionPolaroid(spec, 'en-US');
+      const zh = localizeMissionPolaroid(spec, 'zh-CN');
+      expect(zh.caption.length).toBeGreaterThan(10);
+      expect(en.caption.length).toBeGreaterThan(10);
+      expect(/[\u4e00-\u9fff]/.test(en.title)).toBe(false);
+      expect(/[\u4e00-\u9fff]/.test(en.location)).toBe(false);
+      expect(/[\u4e00-\u9fff]/.test(en.caption)).toBe(false);
+
+      expect(isMissionPolaroidUnlocked(spec.mapId, {}, false)).toBe(false);
+      expect(isMissionPolaroidUnlocked(spec.mapId, {}, true)).toBe(true);
+      expect(
+        isMissionPolaroidUnlocked(
+          spec.mapId,
+          {
+            [spec.mapId]: {
+              bestRank: 'S',
+              bestScore: 300,
+              bestDays: 4
+            }
+          },
+          false
+        )
+      ).toBe(true);
+    }
   });
 });

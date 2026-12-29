@@ -103,7 +103,16 @@ import {
   type ReplayTimeline,
   type SavedReplayRecord
 } from './replayStorage';
-import { downloadPolaroidCard } from './polaroidExport';
+import {
+  getMissionPolaroidSpec,
+  localizeMissionPolaroid,
+  type MissionPolaroidSpec
+} from '../data/polaroids';
+import type { ArchiveTab } from './ArchiveModal';
+import {
+  PolaroidLightboxModal,
+  type PolaroidDisplayPayload
+} from './PolaroidLightboxModal';
 import {
   getNextCampaignFrontierId,
   hasForceUnlockParam,
@@ -286,6 +295,8 @@ export function App() {
   const [campaignViewMode, setCampaignViewMode] = useState<'map' | 'list'>('map');
   const [archiveOpen, setArchiveOpen] = useState<boolean>(false);
   const [archiveFocusCoId, setArchiveFocusCoId] = useState<CoId | null>(null);
+  const [archiveInitialTab, setArchiveInitialTab] = useState<ArchiveTab | null>(null);
+  const [activePolaroid, setActivePolaroid] = useState<PolaroidDisplayPayload | null>(null);
   const [prologueOpen, setPrologueOpen] = useState<boolean>(false);
   const [prologueAudioNeedsUnlock, setPrologueAudioNeedsUnlock] = useState<boolean>(false);
   const [seenInterludes, setSeenInterludes] = useState<readonly string[]>(() => loadSeenInterludes());
@@ -3674,9 +3685,10 @@ export function App() {
     setStoryStage(stages[0]!);
     setStoryLineIndex(0);
   };
-  const openArchiveModal = (focusCoId?: CoId): void => {
+  const openArchiveModal = (focusCoId?: CoId, tab?: ArchiveTab): void => {
     soundBankRef.current?.play('ui_tap');
     setArchiveFocusCoId(focusCoId ?? null);
+    setArchiveInitialTab(tab ?? (focusCoId ? 'cos' : null));
     setArchiveOpen(true);
     syncActiveSlotAndEvaluateAchievements({ archiveOpened: true });
   };
@@ -3684,6 +3696,65 @@ export function App() {
   const closeArchiveModal = (): void => {
     soundBankRef.current?.play('ui_tap');
     setArchiveOpen(false);
+    setArchiveInitialTab(null);
+  };
+
+  const showPolaroidFromRecord = (rec: SavedReplayRecord): void => {
+    const curLoc = getLocale();
+    const spec = getMissionPolaroidSpec(rec.mapId);
+    const dateStr = new Date(rec.savedAt).toISOString().slice(0, 10);
+    let artUrl: string | null = spec?.artUrl ?? null;
+    if (!artUrl && canvasRef.current) {
+      try {
+        artUrl = canvasRef.current.toDataURL('image/jpeg', 0.88);
+      } catch {
+        artUrl = null;
+      }
+    }
+    const locSpec = spec ? localizeMissionPolaroid(spec, curLoc) : null;
+    soundBankRef.current?.play('paper_flap');
+    setActivePolaroid({
+      mapId: rec.mapId,
+      mapName: rec.mapName,
+      code: spec?.code,
+      actLabel: locSpec?.act,
+      locationLabel: locSpec?.location,
+      caption: locSpec?.caption,
+      artUrl,
+      featuredCos: spec?.featuredCos ?? rec.selectedCos,
+      faction: spec?.faction,
+      rank: rec.rank,
+      totalScore: rec.totalScore,
+      days: rec.days,
+      commandsCount: rec.commands.length,
+      dateStr,
+      isVictory: rec.winner === 0,
+      savedToAlbum: Boolean(spec && (rec.winner === 0 || campaignProgress[rec.mapId] || forceUnlockAllCos))
+    });
+    syncActiveSlotAndEvaluateAchievements({ polaroidExported: true });
+  };
+
+  const showPolaroidFromArchive = (spec: MissionPolaroidSpec): void => {
+    const curLoc = getLocale();
+    const locSpec = localizeMissionPolaroid(spec, curLoc);
+    const best = campaignProgress[spec.mapId];
+    soundBankRef.current?.play('paper_flap');
+    setActivePolaroid({
+      mapId: spec.mapId,
+      mapName: locSpec.title,
+      code: spec.code,
+      actLabel: locSpec.act,
+      locationLabel: locSpec.location,
+      caption: locSpec.caption,
+      artUrl: spec.artUrl,
+      featuredCos: spec.featuredCos,
+      faction: spec.faction,
+      rank: best?.bestRank,
+      totalScore: best?.bestScore,
+      days: best?.bestDays,
+      savedToAlbum: true
+    });
+    syncActiveSlotAndEvaluateAchievements({ polaroidExported: true });
   };
 
   const closeStoryTheater = (): void => {
@@ -4123,10 +4194,7 @@ export function App() {
               totalScore: summary.totalScore,
               commands: [...matchCommandsRef.current]
             };
-            const canvas = canvasRef.current;
-            if (downloadPolaroidCard(rec, canvas)) {
-              syncActiveSlotAndEvaluateAchievements({ polaroidExported: true });
-            }
+            showPolaroidFromRecord(rec);
           }}
           activeReplay={
             activeReplay
@@ -4168,8 +4236,7 @@ export function App() {
                   onToggleGodView: () =>
                     setActiveReplay((prev) => (prev ? { ...prev, godView: !prev.godView } : null)),
                   onExportPolaroid: () => {
-                    const canvas = canvasRef.current;
-                    downloadPolaroidCard(activeReplay.record, canvas);
+                    showPolaroidFromRecord(activeReplay.record);
                   },
                   onExitReplay: () => {
                     setActiveReplay(null);
@@ -4334,10 +4401,7 @@ export function App() {
                 totalScore: summary.totalScore,
                 commands: [...matchCommandsRef.current]
               };
-              const canvas = canvasRef.current;
-              if (downloadPolaroidCard(rec, canvas)) {
-                syncActiveSlotAndEvaluateAchievements({ polaroidExported: true });
-              }
+              showPolaroidFromRecord(rec);
             }}
             onStartMatch={(id) =>
               startCampaignOrInterlude(
@@ -4387,12 +4451,32 @@ export function App() {
         <LazyArchiveModal
           open={archiveOpen}
           initialCoId={archiveFocusCoId}
+          initialTab={archiveInitialTab}
           campaignProgress={campaignProgress}
           forceUnlockAllCos={forceUnlockAllCos}
           seenInterludes={seenInterludes}
           interludeChoices={interludeChoices}
           onReplayInterlude={replayInterludeById}
+          onInspectPolaroid={showPolaroidFromArchive}
           onClose={closeArchiveModal}
+        />
+      )}
+
+      {activePolaroid && (
+        <PolaroidLightboxModal
+          payload={activePolaroid}
+          onOpenAlbum={
+            archiveOpen
+              ? undefined
+              : () => {
+                  setActivePolaroid(null);
+                  openArchiveModal(undefined, 'polaroids');
+                }
+          }
+          onClose={() => {
+            soundBankRef.current?.play('ui_tap');
+            setActivePolaroid(null);
+          }}
         />
       )}
 
