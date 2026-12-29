@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import type { CoId, FactionId } from '../core/types';
 import { AVAILABLE_CO_PORTRAITS } from '../generated/paperManifest';
+import { useLocale } from '../i18n';
 
 export interface TurnBannerPayload {
   readonly id: number;
@@ -25,6 +26,7 @@ export interface TurnTransitionBannerProps {
  */
 export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
   const { banner } = props;
+  const isEn = useLocale() === 'en-US';
   const hasPortrait = AVAILABLE_CO_PORTRAITS.includes(banner.primaryCo);
 
   return (
@@ -58,13 +60,17 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
           </div>
           <div class="turn-copy">
             <div class="turn-eyebrow">
-              <span class={`badge faction-bg-${banner.faction}`}>第 {banner.day} 回合</span>
+              <span class={`badge faction-bg-${banner.faction}`}>
+                {isEn ? `Day ${banner.day}` : `第 ${banner.day} 回合`}
+              </span>
               {banner.isTagExtraTurn && (
-                <span class="turn-phase-tag is-tag">双重轰鸣</span>
+                <span class="turn-phase-tag is-tag">{isEn ? 'Dual Tag' : '双重轰鸣'}</span>
               )}
             </div>
             <div class="turn-headline-row">
-              <strong class="turn-headline">{banner.factionName} 行动</strong>
+              <strong class="turn-headline">
+                {isEn ? `${banner.factionName} Turn` : `${banner.factionName} 行动`}
+              </strong>
               <span class="turn-subline">{banner.coName}</span>
             </div>
           </div>

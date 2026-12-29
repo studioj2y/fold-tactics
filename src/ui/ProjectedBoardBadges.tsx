@@ -213,13 +213,21 @@ export function ProjectedBoardBadges(props: ProjectedBoardBadgesProps) {
                   >
                     <StampIcon kind="star" className="pip-icon" />
                     <span>
-                      {isPowerChargedCo
-                        ? isPrimaryCo
-                          ? '主将·满气'
-                          : '副将·满气'
-                        : isPrimaryCo
-                          ? '主将'
-                          : '副将'}
+                      {locale === 'en-US'
+                        ? isPowerChargedCo
+                          ? isPrimaryCo
+                            ? 'Lead·MAX'
+                            : 'Tag·MAX'
+                          : isPrimaryCo
+                            ? 'Lead'
+                            : 'Tag'
+                        : isPowerChargedCo
+                          ? isPrimaryCo
+                            ? '主将·满气'
+                            : '副将·满气'
+                          : isPrimaryCo
+                            ? '主将'
+                            : '副将'}
                     </span>
                   </span>
                 )}
@@ -229,7 +237,7 @@ export function ProjectedBoardBadges(props: ProjectedBoardBadgesProps) {
                     data-testid={`elite-badge-${u.id}`}
                   >
                     <StampIcon kind="attack" className="pip-icon" />
-                    <span>精英</span>
+                    <span>{locale === 'en-US' ? 'Apex' : '精英'}</span>
                   </span>
                 )}
                 {showFlag && (
@@ -268,7 +276,18 @@ export function ProjectedBoardBadges(props: ProjectedBoardBadgesProps) {
           const gx = part.headX + 0.5;
           const gy = state.boss!.railRow;
           const proj = projectGridToScreen(gx, gy, 22);
-          const shortName = part.id === 'engine' ? '头' : part.id === 'boiler' ? '锅' : '炮';
+          const shortName =
+            locale === 'en-US'
+              ? part.id === 'engine'
+                ? 'ENG'
+                : part.id === 'boiler'
+                  ? 'BLR'
+                  : 'GUN'
+              : part.id === 'engine'
+                ? '头'
+                : part.id === 'boiler'
+                  ? '锅'
+                  : '炮';
           return (
             <span
               key={`boss-car-${part.id}`}
@@ -283,7 +302,11 @@ export function ProjectedBoardBadges(props: ProjectedBoardBadgesProps) {
                 transform: `translate3d(${Math.round(proj.x + bossOx)}px, ${Math.round(proj.y + bossOy)}px, 0)`
               }}
             >
-              {part.hp <= 0 ? `${shortName} 毁` : `${shortName} ${part.hp}`}
+              {part.hp <= 0
+                ? locale === 'en-US'
+                  ? `${shortName} KO`
+                  : `${shortName} 毁`
+                : `${shortName} ${part.hp}`}
             </span>
           );
         })}
@@ -303,7 +326,7 @@ export function ProjectedBoardBadges(props: ProjectedBoardBadgesProps) {
               transform: `translate3d(${Math.round(tProj.x + teleOx)}px, ${Math.round(tProj.y + teleOy)}px, 0)`
             }}
           >
-            下轮轰炸
+            {locale === 'en-US' ? 'Shelling Next' : '下轮轰炸'}
           </span>
         );
       })()}

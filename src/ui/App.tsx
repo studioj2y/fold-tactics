@@ -128,6 +128,8 @@ import { UNIT_DEFS } from '../data/units';
 import {
   getLocale,
   localizeCampaignSpec,
+  localizeCoInfo,
+  localizeFactionName,
   t,
   useLocale,
   useNarrativePack
@@ -923,13 +925,18 @@ export function App() {
         ? Math.round(computeAttackStartDelaySec(movedEv.path.length) * 1000)
         : 0;
     const popups: Array<Omit<CombatFloatPopup, 'id'>> = [];
+    const isEnPopup = getLocale() === 'en-US';
     for (const ev of events) {
       if (ev.type === 'UnitAttacked') {
         const defKilled = destroyedUnitIds.has(ev.defenderId);
         if (canSeePopup(ev.defenderPos)) {
           popups.push({
             coord: ev.defenderPos,
-            text: defKilled ? `-${ev.damage}% 击破!` : `-${ev.damage}%`,
+            text: defKilled
+              ? isEnPopup
+                ? `-${ev.damage}% KO!`
+                : `-${ev.damage}% 击破!`
+              : `-${ev.damage}%`,
             tone: defKilled ? 'kill' : 'hit',
             delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
           });
@@ -938,7 +945,13 @@ export function App() {
           const atkKilled = destroyedUnitIds.has(ev.attackerId);
           popups.push({
             coord: ev.attackerPos,
-            text: atkKilled ? `反击 -${ev.counterDamage}% 击破!` : `反击 -${ev.counterDamage}%`,
+            text: atkKilled
+              ? isEnPopup
+                ? `Counter -${ev.counterDamage}% KO!`
+                : `反击 -${ev.counterDamage}% 击破!`
+              : isEnPopup
+                ? `Counter -${ev.counterDamage}%`
+                : `反击 -${ev.counterDamage}%`,
             tone: atkKilled ? 'kill' : 'counter',
             delayMs: attackDelayMs + 235
           });
@@ -956,7 +969,12 @@ export function App() {
         if (canSeePopup(ev.pos)) {
           popups.push({
             coord: ev.pos,
-            text: seamDestroyed || ev.remainingHp <= 0 ? `-${ev.damage}% 击破!` : `-${ev.damage}%`,
+            text:
+              seamDestroyed || ev.remainingHp <= 0
+                ? isEnPopup
+                  ? `-${ev.damage}% Breached!`
+                  : `-${ev.damage}% 击破!`
+                : `-${ev.damage}%`,
             tone: seamDestroyed || ev.remainingHp <= 0 ? 'kill' : 'hit',
             delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
           });
@@ -965,7 +983,11 @@ export function App() {
         const partDown = bossDestroyedParts.has(ev.partId) || ev.remainingHp <= 0;
         popups.push({
           coord: ev.pos,
-          text: partDown ? `-${ev.damage} 瘫痪!` : `-${ev.damage}`,
+          text: partDown
+            ? isEnPopup
+              ? `-${ev.damage} Disabled!`
+              : `-${ev.damage} 瘫痪!`
+            : `-${ev.damage}`,
           tone: partDown ? 'kill' : 'hit',
           delayMs: attackDelayMs > 0 ? attackDelayMs + 75 : 65
         });
@@ -974,14 +996,18 @@ export function App() {
         if (canSeePopup(ramCoord)) {
           popups.push({
             coord: ramCoord,
-            text: ev.destroyed ? `-${ev.damage}% 撞毁!` : `-${ev.damage}%`,
+            text: ev.destroyed
+              ? isEnPopup
+                ? `-${ev.damage}% Crushed!`
+                : `-${ev.damage}% 撞毁!`
+              : `-${ev.damage}%`,
             tone: ev.destroyed ? 'kill' : 'hit'
           });
         }
       } else if (ev.type === 'BossBombarded') {
         popups.push({
           coord: ev.center,
-          text: `-${ev.damage}% 轰击!`,
+          text: isEnPopup ? `-${ev.damage}% Shell!` : `-${ev.damage}% 轰击!`,
           tone: 'kill'
         });
       }
@@ -2031,14 +2057,15 @@ export function App() {
     if (turnBannerTimerRef.current !== null) {
       window.clearTimeout(turnBannerTimerRef.current);
     }
+    const curLoc = getLocale();
     const durationMs = isAiTurn && aiSpeed > 1 ? 1000 : 2200;
     setTurnBanner({
       id: turnBannerSeqRef.current++,
       day: matchState.day,
       faction: activeP.faction,
-      factionName: FACTION_LABELS[activeP.faction],
+      factionName: localizeFactionName(activeP.faction, curLoc),
       primaryCo: activeP.primaryCo,
-      coName: CO_DEFS[activeP.primaryCo].name,
+      coName: localizeCoInfo(activeP.primaryCo, curLoc).name,
       isAi: isAiTurn,
       isTagExtraTurn: false,
       durationMs
@@ -3009,10 +3036,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const isOpaqueWorldMap =
+      launcherOpen && launcherTab === 'campaign' && campaignViewMode === 'map';
     rendererRef.current?.setRenderPaused(
-      Boolean(prologueOpen || archiveOpen || activeInterlude !== null || codexOpen)
+      Boolean(prologueOpen || archiveOpen || activeInterlude !== null || codexOpen || isOpaqueWorldMap)
     );
-  }, [prologueOpen, archiveOpen, activeInterlude, codexOpen]);
+  }, [prologueOpen, archiveOpen, activeInterlude, codexOpen, launcherOpen, launcherTab, campaignViewMode]);
 
   const replayCampaignStory = (targetMapId: string, hasClearedOutro: boolean): void => {
     const spec = getBuiltinMap(targetMapId);
@@ -3213,7 +3242,7 @@ export function App() {
             <button
               type="button"
               class="touch-btn desktop-only-tab"
-              aria-label="切换整数缩放倍率"
+              aria-label={locale === 'en-US' ? 'Cycle zoom level' : '切换整数缩放倍率'}
               onClick={cycleZoom}
             >
               {zoom}×
@@ -3221,7 +3250,7 @@ export function App() {
             <button
               type="button"
               class={`touch-btn desktop-only-tab ${pitchDeg === 58 ? 'is-active' : ''}`}
-              aria-label="切换视角俯角"
+              aria-label={locale === 'en-US' ? 'Toggle camera pitch' : '切换视角俯角'}
               onClick={() => rendererRef.current?.togglePitch()}
             >
               {pitchDeg}°
@@ -3231,21 +3260,21 @@ export function App() {
                 type="button"
                 data-testid="macro-post-btn"
                 class={`touch-btn desktop-only-tab ${macroPostEnabled ? 'is-active' : ''}`}
-                aria-label="切换微距景深"
+                aria-label={locale === 'en-US' ? 'Toggle macro depth of field' : '切换微距景深'}
                 onClick={() => {
                   const next = !macroPostEnabled;
                   setMacroPostEnabled(next);
                   rendererRef.current?.setMacroPostEnabled(next);
                 }}
               >
-                微距镜头
+                {locale === 'en-US' ? 'Macro Lens' : '微距镜头'}
               </button>
             )}
             <span class="hud-divider" />
             <button
               type="button"
               class="touch-btn"
-              aria-label="左探视 8 度"
+              aria-label={locale === 'en-US' ? 'Peek left 8°' : '左探视 8 度'}
               onClick={() => rendererRef.current?.rotateStep(-1)}
             >
               <StampIcon kind="rotate_left" />
@@ -3255,7 +3284,7 @@ export function App() {
             <button
               type="button"
               class="touch-btn"
-              aria-label="右探视 8 度"
+              aria-label={locale === 'en-US' ? 'Peek right 8°' : '右探视 8 度'}
               onClick={() => rendererRef.current?.rotateStep(1)}
             >
               <span>E</span>
@@ -3264,7 +3293,7 @@ export function App() {
             <button
               type="button"
               class="touch-btn desktop-only-tab"
-              aria-label="正放视角"
+              aria-label={locale === 'en-US' ? 'Reset camera' : '正放视角'}
               onClick={() => rendererRef.current?.resetCamera()}
             >
               <StampIcon kind="recenter" />

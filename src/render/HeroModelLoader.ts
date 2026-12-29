@@ -8,11 +8,19 @@ import {
 import type { BuiltCardstockBossCar, BuiltCardstockUnit } from './CardstockModels';
 import { PAPER_ACTED_TINT_HEX, PAPER_PALETTE } from './palette';
 
-export type HeroUnitKind = 'INF' | 'EXO' | 'WLK' | 'GUN';
+export type HeroUnitKind = UnitTypeId;
 export type HeroAssetKey =
   | 'unit_INF'
   | 'unit_EXO'
+  | 'unit_SCT'
+  | 'unit_SUP'
+  | 'unit_LT'
+  | 'unit_HOV'
   | 'unit_WLK'
+  | 'unit_LEV'
+  | 'unit_HOW'
+  | 'unit_KAT'
+  | 'unit_FLK'
   | 'unit_GUN'
   | 'boss_engine'
   | 'boss_boiler'
@@ -21,15 +29,53 @@ export type HeroAssetKey =
 export const HERO_ASSET_URLS: Readonly<Record<HeroAssetKey, string>> = {
   unit_INF: '/assets/models/unit_INF.glb',
   unit_EXO: '/assets/models/unit_EXO.glb',
+  unit_SCT: '/assets/models/unit_SCT.glb',
+  unit_SUP: '/assets/models/unit_SUP.glb',
+  unit_LT: '/assets/models/unit_LT.glb',
+  unit_HOV: '/assets/models/unit_HOV.glb',
   unit_WLK: '/assets/models/unit_WLK.glb',
+  unit_LEV: '/assets/models/unit_LEV.glb',
+  unit_HOW: '/assets/models/unit_HOW.glb',
+  unit_KAT: '/assets/models/unit_KAT.glb',
+  unit_FLK: '/assets/models/unit_FLK.glb',
   unit_GUN: '/assets/models/unit_GUN.glb',
   boss_engine: '/assets/models/boss_engine.glb',
   boss_boiler: '/assets/models/boss_boiler.glb',
   boss_turret: '/assets/models/boss_turret.glb'
 };
 
+const HERO_UNIT_SCALE: Readonly<Record<UnitTypeId, number>> = {
+  INF: 0.94,
+  EXO: 0.92,
+  SCT: 0.90,
+  SUP: 0.90,
+  LT: 0.92,
+  HOV: 0.92,
+  WLK: 0.92,
+  LEV: 0.98,
+  HOW: 0.92,
+  KAT: 0.92,
+  FLK: 0.92,
+  GUN: 0.95
+};
+
+const HERO_UNIT_DECAL_RADIUS: Readonly<Record<UnitTypeId, number>> = {
+  INF: 0.32,
+  EXO: 0.32,
+  SCT: 0.32,
+  SUP: 0.34,
+  LT: 0.36,
+  HOV: 0.38,
+  WLK: 0.34,
+  LEV: 0.46,
+  HOW: 0.36,
+  KAT: 0.36,
+  FLK: 0.35,
+  GUN: 0.30
+};
+
 export function isHeroUnitKind(kind: UnitTypeId): kind is HeroUnitKind {
-  return kind === 'INF' || kind === 'EXO' || kind === 'WLK' || kind === 'GUN';
+  return `unit_${kind}` in HERO_ASSET_URLS;
 }
 
 export function unitKindToHeroKey(kind: UnitTypeId): HeroAssetKey | null {
@@ -206,7 +252,7 @@ export class HeroModelLibrary {
     root.add(hullPivot);
 
     const isAir = kind === 'GUN';
-    const decalR = isAir ? 0.30 : kind === 'WLK' ? 0.34 : 0.32;
+    const decalR = HERO_UNIT_DECAL_RADIUS[kind] ?? 0.34;
     const contactDecal = mats.createContactAoDecal(decalR, decalR * 0.88, isAir ? 0.42 : 0.78, bucket);
     contactDecal.position.set(0.015, 0.002, 0.015);
     root.add(contactDecal);
@@ -215,7 +261,7 @@ export class HeroModelLibrary {
 
     if (kind === 'INF' || kind === 'EXO') {
       const offsets = SQUAD_OFFSETS[count];
-      const scale = kind === 'EXO' ? 0.92 : 0.94;
+      const scale = HERO_UNIT_SCALE[kind];
       for (const [ox, oy, oz] of offsets) {
         const fig = this.cloneWithPaperMaterials(template, faction, acted, mats);
         fig.position.set(ox, oy, oz);
@@ -224,10 +270,8 @@ export class HeroModelLibrary {
       }
     } else {
       const model = this.cloneWithPaperMaterials(template, faction, acted, mats);
-      if (kind === 'WLK') {
-        model.scale.setScalar(0.92);
-      } else if (kind === 'GUN') {
-        model.scale.setScalar(0.95);
+      model.scale.setScalar(HERO_UNIT_SCALE[kind] ?? 0.92);
+      if (kind === 'GUN') {
         const rotorObj = model.getObjectByName('Rotor');
         if (rotorObj) {
           const rotorGroup = new THREE.Group();

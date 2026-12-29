@@ -1,5 +1,7 @@
 import type { SavedReplayRecord } from './replayStorage';
 import { PAPER_PALETTE } from '../render/palette';
+import { getLocale, localizeMapName } from '../i18n';
+import type { LocaleId } from '../i18n/types';
 
 /**
  * 绘制纸艺拍立得战果纪念卡并导出 PNG Data URL（遵守零 #000000 暖墨棕规范）。
@@ -8,8 +10,9 @@ export function renderPolaroidCardDataUrl(
   record: Pick<
     SavedReplayRecord,
     'mapName' | 'days' | 'rank' | 'totalScore' | 'winner' | 'winReason' | 'commands' | 'savedAt'
-  >,
-  snapshotCanvas?: HTMLCanvasElement | null
+  > & { readonly mapId?: string },
+  snapshotCanvas?: HTMLCanvasElement | null,
+  locale: LocaleId = getLocale()
 ): string | null {
   if (typeof document === 'undefined') {
     return null;
@@ -65,20 +68,32 @@ export function renderPolaroidCardDataUrl(
   ctx.strokeRect(photoX, photoY, photoW, photoH);
 
   // 左下角标题与战报摘要
+  const isEn = locale === 'en-US';
+  const displayMapName = record.mapId
+    ? localizeMapName(record.mapId, record.mapName, locale)
+    : record.mapName;
   ctx.fillStyle = PAPER_PALETTE.ink;
   ctx.font = 'bold 34px "Noto Serif SC", Georgia, serif';
-  ctx.fillText(`《折页战记》· ${record.mapName}`, 48, 650);
+  ctx.fillText(
+    isEn ? `Foldout Tactics · ${displayMapName}` : `《折页战记》· ${displayMapName}`,
+    48,
+    650
+  );
 
   ctx.fillStyle = '#5c493d';
   ctx.font = '600 22px system-ui, sans-serif';
   const dateStr = new Date(record.savedAt).toISOString().slice(0, 10);
   ctx.fillText(
-    `第 ${record.days} 天结案 · 共 ${record.commands.length} 步指令 · ${dateStr}`,
+    isEn
+      ? `Day ${record.days} Clear · ${record.commands.length} Orders · ${dateStr}`
+      : `第 ${record.days} 天结案 · 共 ${record.commands.length} 步指令 · ${dateStr}`,
     48,
     700
   );
   ctx.fillText(
-    `总评 ${record.totalScore} / 300 · ${record.winner === 0 ? '我方胜利' : '敌方胜利'}`,
+    isEn
+      ? `Score ${record.totalScore} / 300 · ${record.winner === 0 ? 'Allied Victory' : 'Enemy Victory'}`
+      : `总评 ${record.totalScore} / 300 · ${record.winner === 0 ? '我方胜利' : '敌方胜利'}`,
     48,
     742
   );
@@ -108,9 +123,10 @@ export function renderPolaroidCardDataUrl(
 
 export function downloadPolaroidCard(
   record: SavedReplayRecord,
-  snapshotCanvas?: HTMLCanvasElement | null
+  snapshotCanvas?: HTMLCanvasElement | null,
+  locale: LocaleId = getLocale()
 ): boolean {
-  const url = renderPolaroidCardDataUrl(record, snapshotCanvas);
+  const url = renderPolaroidCardDataUrl(record, snapshotCanvas, locale);
   if (!url) return false;
   const a = document.createElement('a');
   a.href = url;

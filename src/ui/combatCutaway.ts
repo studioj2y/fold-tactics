@@ -61,9 +61,9 @@ function getActiveCoForPlayer(state: GameState, playerIndex: number): CoId | nul
 }
 
 const BOSS_PART_LABELS: Readonly<Record<string, readonly [string, string]>> = {
-  main_turret: ['主炮车厢', 'Main Turret'],
-  radar_car: ['雷达车厢', 'Radar Car'],
-  boiler_core: ['锅炉核心', 'Boiler Core']
+  engine: ['牵引车头', 'Locomotive'],
+  boiler: ['高压锅炉', 'Boiler Car'],
+  turret: ['巨炮主塔', 'Main Turret']
 };
 
 /**

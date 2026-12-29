@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createInitialStateFromMap, getTagSynergyInfo } from '../../src/core';
+import { ALL_SELECTABLE_CO_IDS } from '../../src/data/cos';
 import { INTERLUDES } from '../../src/data/interludes';
 import {
   getVisibleCoDossiers,
@@ -7,22 +9,26 @@ import {
   resolveSupportSkitLines,
   WORLD_CHRONICLE_CHAPTERS
 } from '../../src/data/loreArchive';
-import { CAMPAIGN_MAPS } from '../../src/data/maps';
+import { CAMPAIGN_MAPS, getBuiltinMap } from '../../src/data/maps';
 import { MISSION_BRIEFINGS } from '../../src/data/missionBriefings';
 import { PROLOGUE_SLIDES } from '../../src/data/prologueSlides';
 import { PUZZLE_ENTRIES } from '../../src/data/puzzles';
 import {
   localizeCampaignSpec,
+  localizeCoCombatDetails,
   localizeInterludeSpec,
   localizeMissionBriefing,
   localizePrologueSlides,
   localizePuzzleMeta,
   localizeTagBonds,
+  localizeTagSynergyName,
   localizeVisibleCoDossiers,
   localizeVisibleFactionLore,
   localizeWorldChronicles,
   preloadNarrativePack
 } from '../../src/i18n';
+import { buildCombatCutawayEvent } from '../../src/ui/combatCutaway';
+import { evaluateMissionChecklist, formatChecklistPillSummary } from '../../src/ui/missionBriefing';
 
 const HAS_CJK = /[\u4e00-\u9fff]/;
 
@@ -170,6 +176,67 @@ describe('R2.4 Full Volume I English Narrative Localization Pack', () => {
       expect(locP.meta.mechanicTag).not.toMatch(HAS_CJK);
       expect(locP.meta.objectiveSummary).not.toMatch(HAS_CJK);
       expect(locP.meta.hintText).not.toMatch(HAS_CJK);
+    }
+
+    // 7. P0 Battle HUD / CO Combat Details / Tag Synergies / Mission Checklists / Boss Cutaway Labels
+    for (const coId of ALL_SELECTABLE_CO_IDS) {
+      const d = localizeCoCombatDetails(coId, 'en-US');
+      expect(d.vehicleName).not.toMatch(HAS_CJK);
+      expect(d.vehicleTraitDesc).not.toMatch(HAS_CJK);
+      expect(d.d2dDesc).not.toMatch(HAS_CJK);
+      expect(d.copDesc).not.toMatch(HAS_CJK);
+      expect(d.scopDesc).not.toMatch(HAS_CJK);
+    }
+    for (const a of ALL_SELECTABLE_CO_IDS) {
+      for (const b of ALL_SELECTABLE_CO_IDS) {
+        if (a === b) continue;
+        const syn = getTagSynergyInfo(a, b);
+        const enSyn = localizeTagSynergyName(a, b, syn.name, 'en-US');
+        expect(enSyn).not.toMatch(HAS_CJK);
+      }
+    }
+    for (const mapId of ['prologue_0_1', 'prologue_0_2', 'campaign_2_4']) {
+      const spec = getBuiltinMap(mapId);
+      const st = createInitialStateFromMap(spec, 42);
+      const pill = formatChecklistPillSummary(st, spec, 'en-US');
+      expect(pill.label).not.toMatch(HAS_CJK);
+      for (const item of evaluateMissionChecklist(st, spec, 'en-US')) {
+        expect(item.label).not.toMatch(HAS_CJK);
+        expect(item.detail).not.toMatch(HAS_CJK);
+      }
+    }
+
+    // Boss cutaway part labels match engine/boiler/turret IDs
+    const bossMap = getBuiltinMap('campaign_2_4');
+    const bossState = createInitialStateFromMap(bossMap, 42);
+    const attacker = bossState.units.find((u) => u.owner === 0)!;
+    for (const [partId, expectedEn] of [
+      ['engine', 'Locomotive'],
+      ['boiler', 'Boiler Car'],
+      ['turret', 'Main Turret']
+    ] as const) {
+      const part = bossState.boss!.parts.find((p) => p.id === partId)!;
+      const ev = buildCombatCutawayEvent(
+        bossState,
+        bossState,
+        attacker.id,
+        [attacker.pos],
+        { x: part.headX, y: bossState.boss!.railRow },
+        [
+          {
+            type: 'BossDamaged',
+            bossId: 'rail_cannon',
+            partId,
+            attackerId: attacker.id,
+            pos: { x: part.headX, y: bossState.boss!.railRow },
+            damage: 15,
+            remainingHp: part.hp - 15
+          }
+        ],
+        1
+      );
+      expect(ev).not.toBeNull();
+      expect(ev!.defender.labelEn).toBe(expectedEn);
     }
   });
 });

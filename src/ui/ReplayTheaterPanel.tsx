@@ -1,5 +1,5 @@
 import type { SavedReplayRecord } from './replayStorage';
-import { useLocale } from '../i18n';
+import { localizeMapName, useLocale } from '../i18n';
 
 export interface ReplayTheaterPanelProps {
   readonly replays: readonly SavedReplayRecord[];
@@ -45,14 +45,22 @@ export function ReplayTheaterPanel({
                   <span class={`campaign-rank-pill rank-${rep.rank.toLowerCase()}`}>
                     {rep.rank} · {rep.totalScore}
                   </span>
-                  <strong>{rep.mapName}</strong>
+                  <strong>{localizeMapName(rep.mapId, rep.mapName, locale)}</strong>
                   <span class="puzzle-tag">
-                    {rep.days}D · {rep.commands.length} 步
+                    {locale === 'en-US'
+                      ? `${rep.days}D · ${rep.commands.length} orders`
+                      : `${rep.days}D · ${rep.commands.length} 步`}
                   </span>
                 </div>
                 <small>
-                  {rep.winner === 0 ? '我方胜出' : '敌方胜出'} ·{' '}
-                  {new Date(rep.savedAt).toLocaleString()}
+                  {locale === 'en-US'
+                    ? rep.winner === 0
+                      ? 'Allied Victory'
+                      : 'Enemy Victory'
+                    : rep.winner === 0
+                      ? '我方胜出'
+                      : '敌方胜出'}{' '}
+                  · {new Date(rep.savedAt).toLocaleString()}
                 </small>
               </div>
               <div class="replay-row-actions">
@@ -75,7 +83,7 @@ export function ReplayTheaterPanel({
                 <button
                   type="button"
                   class="touch-btn"
-                  aria-label="删除录像"
+                  aria-label={locale === 'en-US' ? 'Delete replay' : '删除录像'}
                   onClick={() => onDeleteReplay(rep.id)}
                 >
                   ✕
@@ -108,11 +116,13 @@ export interface ReplayPlaybackBarProps {
 }
 
 export function ReplayPlaybackBar(props: ReplayPlaybackBarProps) {
+  const locale = useLocale();
+  const isEn = locale === 'en-US';
   return (
     <div class="replay-playback-bar" data-testid="replay-playback-bar">
       <div class="replay-bar-meta">
         <span class="badge faction-bg-crimson">REPLAY</span>
-        <strong>{props.record.mapName}</strong>
+        <strong>{localizeMapName(props.record.mapId, props.record.mapName, locale)}</strong>
         <span class="replay-step-pill">
           Day {props.currentDay} · {props.stepIndex} / {props.totalSteps}
         </span>
@@ -132,7 +142,7 @@ export function ReplayPlaybackBar(props: ReplayPlaybackBarProps) {
           data-testid="replay-play-pause-btn"
           onClick={props.onTogglePlay}
         >
-          {props.playing ? '暂停' : '播放'}
+          {isEn ? (props.playing ? 'Pause' : 'Play') : props.playing ? '暂停' : '播放'}
         </button>
         <button
           type="button"
@@ -152,7 +162,7 @@ export function ReplayPlaybackBar(props: ReplayPlaybackBarProps) {
         </button>
         <select
           class="replay-day-select"
-          aria-label="跳转回合"
+          aria-label={isEn ? 'Jump to day' : '跳转回合'}
           value={props.currentDay}
           onChange={(e) => props.onJumpDay(Number((e.target as HTMLSelectElement).value))}
         >
@@ -168,7 +178,13 @@ export function ReplayPlaybackBar(props: ReplayPlaybackBarProps) {
           data-testid="replay-godview-btn"
           onClick={props.onToggleGodView}
         >
-          {props.godView ? '上帝视角：开' : '上帝视角：关'}
+          {isEn
+            ? props.godView
+              ? 'Omniscient: On'
+              : 'Omniscient: Off'
+            : props.godView
+              ? '上帝视角：开'
+              : '上帝视角：关'}
         </button>
         <button
           type="button"
@@ -176,7 +192,7 @@ export function ReplayPlaybackBar(props: ReplayPlaybackBarProps) {
           data-testid="replay-bar-polaroid-btn"
           onClick={props.onExportPolaroid}
         >
-          拍立得纪念卡
+          {isEn ? 'Polaroid' : '拍立得纪念卡'}
         </button>
         <button
           type="button"
@@ -184,7 +200,7 @@ export function ReplayPlaybackBar(props: ReplayPlaybackBarProps) {
           data-testid="replay-exit-btn"
           onClick={props.onExitReplay}
         >
-          退出回放
+          {isEn ? 'Exit Replay' : '退出回放'}
         </button>
       </div>
     </div>

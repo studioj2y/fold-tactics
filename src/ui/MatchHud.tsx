@@ -62,18 +62,22 @@ import {
 } from '../render/SceneRenderer';
 import {
   localizeCampaignSpec,
+  localizeBossName,
+  localizeCoCombatDetails,
   localizeCoInfo,
   localizeFactionName,
   localizeMapName,
   localizeMissionBriefing,
   localizePuzzleMeta,
+  localizeTagSynergyName,
   localizeTerrainName,
   localizeUnitName,
   localizeWeatherName,
   setLocale,
   t,
   useLocale,
-  useNarrativePack
+  useNarrativePack,
+  type LocaleId
 } from '../i18n';
 import type { QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
@@ -268,9 +272,12 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function renderDefenseStamps(stars: number) {
+function renderDefenseStamps(stars: number, locale: LocaleId = 'zh-CN') {
   return (
-    <span class="info-stars" aria-label={`防御 ${stars} 星`}>
+    <span
+      class="info-stars"
+      aria-label={locale === 'en-US' ? `Defense ${stars} stars` : `防御 ${stars} 星`}
+    >
       {[0, 1, 2, 3].map((idx) => (
         <StampIcon
           key={idx}
@@ -298,24 +305,31 @@ export interface ActivePowerEffectBadge {
  */
 export function collectActivePowerEffects(
   state: GameState,
-  opponentMode: OpponentMode
+  opponentMode: OpponentMode,
+  locale: LocaleId = 'zh-CN'
 ): readonly ActivePowerEffectBadge[] {
+  const isEn = locale === 'en-US';
   const out: ActivePowerEffectBadge[] = [];
   for (const player of state.players) {
     const pwr = getActivePowerState(state, player.index);
     if (!pwr) {
       continue;
     }
-    const coDef = CO_DEFS[pwr.coId];
-    const powerName = pwr.level === 'cop' ? coDef.copName : coDef.scopName;
-    const baseDesc = pwr.level === 'cop' ? coDef.copDesc : coDef.scopDesc;
+    const coInfo = localizeCoInfo(pwr.coId, locale);
+    const coCombat = localizeCoCombatDetails(pwr.coId, locale);
+    const powerName = pwr.level === 'cop' ? coInfo.copName : coInfo.scopName;
+    const baseDesc = pwr.level === 'cop' ? coCombat.copDesc : coCombat.scopDesc;
     const rollText =
       pwr.coId === 'seven' && pwr.sevenRoll !== null
-        ? `（${formatSevenPowerOutcome(pwr.level, pwr.sevenRoll)}）`
+        ? isEn
+          ? ` (${formatSevenPowerOutcome(pwr.level, pwr.sevenRoll, locale)})`
+          : `（${formatSevenPowerOutcome(pwr.level, pwr.sevenRoll, locale)}）`
         : '';
     const isTag = player.tagPhase !== 'none' && player.tagPartnerCo !== null;
     const tagNote = isTag
-      ? ` · 双重轰鸣+${pwr.tagBonusPct}%`
+      ? isEn
+        ? ` · Dual Tag +${pwr.tagBonusPct}%`
+        : ` · 双重轰鸣+${pwr.tagBonusPct}%`
       : '';
     const levelLabel =
       player.tagPhase === 'turn1'
@@ -328,18 +342,26 @@ export function collectActivePowerEffects(
     const sideLabel =
       opponentMode === 'ai'
         ? player.index === 0
-          ? '我方'
-          : '敌方'
+          ? isEn
+            ? 'Ally'
+            : '我方'
+          : isEn
+            ? 'Enemy'
+            : '敌方'
         : player.index === state.activePlayer
-          ? '本方'
-          : '对方';
+          ? isEn
+            ? 'Active'
+            : '本方'
+          : isEn
+            ? 'Rival'
+            : '对方';
 
     out.push({
       playerIndex: player.index,
       faction: player.faction,
       sideLabel,
-      coId: coDef.id,
-      coName: coDef.name,
+      coId: pwr.coId,
+      coName: coInfo.name,
       levelLabel,
       powerName,
       effectSummary: `${baseDesc}${rollText}${tagNote}`
@@ -490,7 +512,7 @@ export function MatchHud(props: MatchHudProps) {
     readyBuildingCount > 0 &&
     props.actionableTargets.every((t) => t.kind !== 'building' || t.isHqSortie);
   const hasReadyPower = powerAvail.copReady || powerAvail.scopReady || powerAvail.tagReady;
-  const activePowerEffects = collectActivePowerEffects(state, props.opponentMode);
+  const activePowerEffects = collectActivePowerEffects(state, props.opponentMode, locale);
   const readyPillVisible =
     !props.isAiTurn && state.winner === null && !props.drawerOpen && props.actionableTargets.length > 0;
   const formatStars = (n: number): string => {
@@ -517,10 +539,10 @@ export function MatchHud(props: MatchHudProps) {
     CAMPAIGN_MAPS.find((m) => m.id === state.mapId) ??
     SKIRMISH_MAPS.find((m) => m.id === state.mapId);
   const checklistItems = isCampaignMatch
-    ? evaluateMissionChecklist(state, resolvedMapSpec)
+    ? evaluateMissionChecklist(state, resolvedMapSpec, locale)
     : [];
   const checklistPillSummary = isCampaignMatch
-    ? formatChecklistPillSummary(state, resolvedMapSpec)
+    ? formatChecklistPillSummary(state, resolvedMapSpec, locale)
     : null;
   const isCardOverlayBlocked =
     props.launcherOpen ||
@@ -605,10 +627,16 @@ export function MatchHud(props: MatchHudProps) {
           {state.campaign && (
             <span class="objective-chip" data-testid="objective-chip">
               {state.campaign.surviveDays
-                ? `坚守 ${state.day}/${state.campaign.surviveDays}D`
+                ? isEn
+                  ? `Hold ${state.day}/${state.campaign.surviveDays}D`
+                  : `坚守 ${state.day}/${state.campaign.surviveDays}D`
                 : state.campaign.turnLimitDays
-                  ? `${state.campaign.code} · 限 ${state.campaign.turnLimitDays}D`
-                  : `${state.campaign.code} · 目标 ${state.campaign.parDays}D`}
+                  ? isEn
+                    ? `${state.campaign.code} · Limit ${state.campaign.turnLimitDays}D`
+                    : `${state.campaign.code} · 限 ${state.campaign.turnLimitDays}D`
+                  : isEn
+                    ? `${state.campaign.code} · Par ${state.campaign.parDays}D`
+                    : `${state.campaign.code} · 目标 ${state.campaign.parDays}D`}
             </span>
           )}
           {state.weather !== 'clear' && (
@@ -644,20 +672,48 @@ export function MatchHud(props: MatchHudProps) {
           const distToStation = Math.max(0, engine.headX - boss.targetStationX);
           return (
             <div class="hud-pill journal-strip boss-status-bar" data-testid="boss-status-bar">
-              <span class="badge faction-bg-soot boss-bar-title">{boss.name}</span>
+              <span class="badge faction-bg-soot boss-bar-title">
+                {localizeBossName(boss.name, locale)}
+              </span>
               <span class={`boss-part-chip ${engine.hp <= 0 ? 'is-wreck' : ''}`}>
-                <span class="boss-verbose-label">车</span>头 {Math.max(0, engine.hp)}
+                {isEn ? (
+                  <>ENG {Math.max(0, engine.hp)}</>
+                ) : (
+                  <>
+                    <span class="boss-verbose-label">车</span>头 {Math.max(0, engine.hp)}
+                  </>
+                )}
               </span>
               <span class={`boss-part-chip ${boiler.hp <= 0 ? 'is-wreck' : ''}`}>
-                <span class="boss-verbose-label">锅</span>炉 {Math.max(0, boiler.hp)}
+                {isEn ? (
+                  <>BLR {Math.max(0, boiler.hp)}</>
+                ) : (
+                  <>
+                    <span class="boss-verbose-label">锅</span>炉 {Math.max(0, boiler.hp)}
+                  </>
+                )}
               </span>
               <span class={`boss-part-chip ${turret.hp <= 0 ? 'is-wreck' : ''}`}>
-                <span class="boss-verbose-label">炮</span>塔 {Math.max(0, turret.hp)}
+                {isEn ? (
+                  <>GUN {Math.max(0, turret.hp)}</>
+                ) : (
+                  <>
+                    <span class="boss-verbose-label">炮</span>塔 {Math.max(0, turret.hp)}
+                  </>
+                )}
               </span>
-              <span class="boss-dist-chip">距站 {distToStation}格</span>
+              <span class="boss-dist-chip">
+                {isEn ? `${distToStation} to Term.` : `距站 ${distToStation}格`}
+              </span>
               {turret.hp > 0 && (
                 <span class={`boss-warn-chip ${boss.telegraphCenter ? 'is-live' : ''}`}>
-                  {boss.telegraphCenter ? '预警锁定' : `装填 ${boss.turretCooldown}D`}
+                  {boss.telegraphCenter
+                    ? isEn
+                      ? 'Target Lock'
+                      : '预警锁定'
+                    : isEn
+                      ? `Load ${boss.turretCooldown}D`
+                      : `装填 ${boss.turretCooldown}D`}
                 </span>
               )}
             </div>
@@ -668,7 +724,7 @@ export function MatchHud(props: MatchHudProps) {
           <button
             type="button"
             class={`touch-btn ${props.yawDeg < 0 ? 'is-active' : ''}`}
-            aria-label="左探视 8 度"
+            aria-label={isEn ? 'Peek left 8°' : '左探视 8 度'}
             onClick={() => props.onRotateStep(-1)}
           >
             <StampIcon kind="rotate_left" />
@@ -677,7 +733,7 @@ export function MatchHud(props: MatchHudProps) {
           <button
             type="button"
             class={`touch-btn ${props.yawDeg > 0 ? 'is-active' : ''}`}
-            aria-label="右探视 8 度"
+            aria-label={isEn ? 'Peek right 8°' : '右探视 8 度'}
             onClick={() => props.onRotateStep(1)}
           >
             <span>E</span>
@@ -686,7 +742,7 @@ export function MatchHud(props: MatchHudProps) {
           <button
             type="button"
             class="touch-btn desktop-only-tab"
-            aria-label="切换缩放"
+            aria-label={isEn ? 'Cycle zoom' : '切换缩放'}
             onClick={props.onCycleZoom}
           >
             {props.zoom}×
@@ -694,7 +750,7 @@ export function MatchHud(props: MatchHudProps) {
           <button
             type="button"
             class={`touch-btn desktop-only-tab ${props.pitchDeg === 58 ? 'is-active' : ''}`}
-            aria-label="切换俯角"
+            aria-label={isEn ? 'Toggle pitch' : '切换俯角'}
             onClick={props.onTogglePitch}
           >
             {props.pitchDeg}°
@@ -769,7 +825,11 @@ export function MatchHud(props: MatchHudProps) {
               type="button"
               class={`touch-btn next-ready-pill faction-border-${activePlayer.faction}`}
               data-testid="next-ready-btn"
-              title="循环定位下一个尚未行动的单位或可征用建筑 (Tab / N)"
+              title={
+                isEn
+                  ? 'Cycle to next ready unit or buildable facility (Tab / N)'
+                  : '循环定位下一个尚未行动的单位或可征用建筑 (Tab / N)'
+              }
               onClick={props.onCycleNextReady}
             >
               <StampIcon kind="recenter" />
@@ -819,7 +879,7 @@ export function MatchHud(props: MatchHudProps) {
             data-testid="ai-turn-banner"
           >
             <span class={`badge faction-bg-${activePlayer.faction}`}>{factionName}</span>
-            <span class="ai-banner-text">AI 指挥行动中</span>
+            <span class="ai-banner-text">{isEn ? 'AI Commanding…' : 'AI 指挥行动中'}</span>
             <button
               type="button"
               class={`touch-btn ${props.aiSpeed > 1 ? 'is-active' : ''}`}
@@ -904,7 +964,7 @@ export function MatchHud(props: MatchHudProps) {
               <>
                 <span class="power-ready-callout">
                   <StampIcon kind="star" className="pip-icon" />
-                  <span>必杀就绪</span>
+                  <span>{isEn ? 'Power Ready' : '必杀就绪'}</span>
                 </span>
                 {powerAvail.copReady && (
                   <button
@@ -915,7 +975,9 @@ export function MatchHud(props: MatchHudProps) {
                   >
                     <StampIcon kind="star" className="pip-icon" />
                     <span>
-                      发动必杀 · {priCoDef.copName} ({formatStars(powerAvail.copRequired)}★)
+                      {isEn
+                        ? `COP · ${localizeCoInfo(activePlayer.primaryCo, locale).copName} (${formatStars(powerAvail.copRequired)}★)`
+                        : `发动必杀 · ${priCoDef.copName} (${formatStars(powerAvail.copRequired)}★)`}
                     </span>
                   </button>
                 )}
@@ -928,7 +990,9 @@ export function MatchHud(props: MatchHudProps) {
                   >
                     <StampIcon kind="star" className="pip-icon" />
                     <span>
-                      超必杀 · {priCoDef.scopName} ({formatStars(powerAvail.scopRequired)}★)
+                      {isEn
+                        ? `SCOP · ${localizeCoInfo(activePlayer.primaryCo, locale).scopName} (${formatStars(powerAvail.scopRequired)}★)`
+                        : `超必杀 · ${priCoDef.scopName} (${formatStars(powerAvail.scopRequired)}★)`}
                     </span>
                   </button>
                 )}
@@ -940,7 +1004,11 @@ export function MatchHud(props: MatchHudProps) {
                     onClick={() => props.onActivatePowerClick('tag')}
                   >
                     <StampIcon kind="attack" className="pip-icon" />
-                    <span>双重轰鸣 · {tagSynergy.name}</span>
+                    <span>
+                      {isEn
+                        ? `Dual Tag · ${localizeTagSynergyName(activePlayer.primaryCo, activePlayer.secondaryCo, tagSynergy.name, locale)}`
+                        : `双重轰鸣 · ${tagSynergy.name}`}
+                    </span>
                   </button>
                 )}
               </>
@@ -953,12 +1021,16 @@ export function MatchHud(props: MatchHudProps) {
               >
                 <StampIcon kind="star" className="pip-icon" />
                 <span>
-                  能量已满 ({powerAvail.primaryEnergy.toFixed(1)}★) · 需先点击 HQ 出击主将座驾
+                  {isEn
+                    ? `Charged (${powerAvail.primaryEnergy.toFixed(1)}★) · Deploy Lead CO at HQ first`
+                    : `能量已满 (${powerAvail.primaryEnergy.toFixed(1)}★) · 需先点击 HQ 出击主将座驾`}
                 </span>
               </button>
             ) : (
               <span class="power-locked-banner" data-testid="power-need-vehicle-hint">
-                ★ 能量已满 · 需主将座驾在场方可发动必杀
+                {isEn
+                  ? '★ Charged · Deploy Lead CO vehicle to activate Power'
+                  : '★ 能量已满 · 需主将座驾在场方可发动必杀'}
               </span>
             )}
           </div>
@@ -969,7 +1041,11 @@ export function MatchHud(props: MatchHudProps) {
             type="button"
             class={`touch-btn mission-briefing-pill faction-border-${activePlayer.faction}${state.boss ? ' has-boss-bar' : ''}`}
             data-testid="mission-briefing-pill"
-            aria-label={`展开 ${checklistPillSummary.label} 实时任务清单`}
+            aria-label={
+              isEn
+                ? `Expand ${checklistPillSummary.label}`
+                : `展开 ${checklistPillSummary.label} 实时任务清单`
+            }
             onClick={handleReopenStickyCard}
           >
             <span aria-hidden="true">📋</span>
@@ -1089,14 +1165,21 @@ export function MatchHud(props: MatchHudProps) {
                   </div>
                 </div>
                 {isCampaignMatch && checklistItems.length > 0 && (
-                  <section class="mission-checklist-section" aria-label="实时任务清单">
+                  <section
+                    class="mission-checklist-section"
+                    aria-label={isEn ? 'Live Mission Orders' : '实时任务清单'}
+                  >
                     <div class="mission-checklist-head">
-                      <span class="mission-checklist-title">战地要务清单</span>
+                      <span class="mission-checklist-title">
+                        {isEn ? 'Field Orders Checklist' : '战地要务清单'}
+                      </span>
                       <span
                         class={`mission-pace-pill ${overPar ? 'is-over' : 'is-on-pace'}`}
                         data-testid="mission-pace-pill"
                       >
-                        S级基准 · 第{state.day}/{parDays}天
+                        {isEn
+                          ? `S-Par · Day ${state.day}/${parDays}`
+                          : `S级基准 · 第${state.day}/${parDays}天`}
                       </span>
                     </div>
                     <ul class="mission-checklist-list" data-testid="mission-checklist">
@@ -1121,10 +1204,10 @@ export function MatchHud(props: MatchHudProps) {
                               type="button"
                               class="touch-btn mission-checklist-focus-btn"
                               data-testid={`checklist-focus-${idx}`}
-                              aria-label={`定位 ${item.label}`}
+                              aria-label={isEn ? `Focus ${item.label}` : `定位 ${item.label}`}
                               onClick={() => props.onFocusHintCoord(item.coord!)}
                             >
-                              🎯 定位
+                              {isEn ? '🎯 Focus' : '🎯 定位'}
                             </button>
                           )}
                         </li>
@@ -1145,7 +1228,7 @@ export function MatchHud(props: MatchHudProps) {
                         })
                       }
                     >
-                      定位
+                      {isEn ? 'Focus' : '定位'}
                     </button>
                   )}
                   <button
@@ -1154,7 +1237,7 @@ export function MatchHud(props: MatchHudProps) {
                     data-testid="dismiss-hint-btn"
                     onClick={handleDismissStickyCard}
                   >
-                    {hint ? '知道了' : '收起'}
+                    {isEn ? (hint ? 'Got It' : 'Hide') : hint ? '知道了' : '收起'}
                   </button>
                 </div>
               </aside>
@@ -1179,7 +1262,11 @@ export function MatchHud(props: MatchHudProps) {
                   <div
                     class={`co-energy-capsule ${hasReadyPower ? 'is-ready' : ''}`}
                     data-testid="co-energy-strip"
-                    title={`交战即可充能；满 ${formatStars(powerAvail.copRequired)}★ 可发动普通必杀，满 ${formatStars(powerAvail.scopRequired)}★ 可发动超必杀`}
+                    title={
+                      isEn
+                        ? `Combat charges CO meter; ${formatStars(powerAvail.copRequired)}★ unlocks COP, ${formatStars(powerAvail.scopRequired)}★ unlocks SCOP`
+                        : `交战即可充能；满 ${formatStars(powerAvail.copRequired)}★ 可发动普通必杀，满 ${formatStars(powerAvail.scopRequired)}★ 可发动超必杀`
+                    }
                   >
                     <span class="co-energy-label">
                       {locale === 'en-US' ? 'Power' : '必杀能量'}
@@ -1204,7 +1291,11 @@ export function MatchHud(props: MatchHudProps) {
                               <i
                                 key={`div-${idx}`}
                                 class="co-star-divider"
-                                title={`满 ${copStars}★ 解锁 COP 必杀`}
+                                title={
+                                  isEn
+                                    ? `${copStars}★ unlocks COP`
+                                    : `满 ${copStars}★ 解锁 COP 必杀`
+                                }
                               />
                             )}
                             <span key={`star-${idx}`} class={`co-star-pip ${tierClass} ${fillState}`}>
@@ -1255,11 +1346,15 @@ export function MatchHud(props: MatchHudProps) {
               <span class="info-title">
                 {localizeTerrainName(inspectTerrainDef.id, locale)}
               </span>
-              {renderDefenseStamps(inspectTerrainDef.stars)}
+              {renderDefenseStamps(inspectTerrainDef.stars, locale)}
               {inspectTile && inspectTerrainDef.capturable && inspectTile.captureProgress > 0 && (
                 <span class="info-extra info-capture-strip" data-testid="info-capture-bar">
                   <StampIcon kind="capture" className="inline-stamp" />
-                  <span>占领 {inspectTile.captureProgress}/20</span>
+                  <span>
+                    {isEn
+                      ? `Cap ${inspectTile.captureProgress}/20`
+                      : `占领 ${inspectTile.captureProgress}/20`}
+                  </span>
                   <span class="info-capture-track">
                     <i
                       style={{
@@ -1270,7 +1365,9 @@ export function MatchHud(props: MatchHudProps) {
                 </span>
               )}
               {inspectTile?.terrain === 'pipe_seam' && (
-                <span class="info-extra">耐久 {inspectTile.seamHp ?? 0}</span>
+                <span class="info-extra">
+                  {isEn ? `HP ${inspectTile.seamHp ?? 0}` : `耐久 ${inspectTile.seamHp ?? 0}`}
+                </span>
               )}
             </div>
             {inspectUnit && inspectUnitDef ? (
@@ -1300,8 +1397,12 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="zoc-badge"
                   title={
                     unitExertsZoc(inspectUnit)
-                      ? '近战地面装甲单位：阻拦敌军擦身穿过相邻六格'
-                      : '步兵/远程/空军：不阻拦敌方穿行'
+                      ? isEn
+                        ? 'Direct ground armor: blocks enemy movement past adjacent hexes'
+                        : '近战地面装甲单位：阻拦敌军擦身穿过相邻六格'
+                      : isEn
+                        ? 'Infantry/Indirect/Air: does not block enemy movement'
+                        : '步兵/远程/空军：不阻拦敌方穿行'
                   }
                 >
                   {unitExertsZoc(inspectUnit)
@@ -1336,23 +1437,39 @@ export function MatchHud(props: MatchHudProps) {
             ) : inspectBossPart && state.boss ? (
               <div class="info-unit-line" data-testid="info-boss-line">
                 <span class="info-unit-name faction-ink-soot">
-                  {state.boss.name}·
+                  {localizeBossName(state.boss.name, locale)}·
                   {inspectBossPart.id === 'engine'
-                    ? '牵引车头'
+                    ? isEn
+                      ? 'Locomotive'
+                      : '牵引车头'
                     : inspectBossPart.id === 'boiler'
-                      ? '高压锅炉'
-                      : '巨炮主塔'}
+                      ? isEn
+                        ? 'Boiler Car'
+                        : '高压锅炉'
+                      : isEn
+                        ? 'Main Turret'
+                        : '巨炮主塔'}
                 </span>
-                <span class="elite-unit-chip is-apex">巨构装甲</span>
+                <span class="elite-unit-chip is-apex">
+                  {isEn ? 'Mega Armor' : '巨构装甲'}
+                </span>
                 <span>HP {Math.max(0, inspectBossPart.hp)}/{inspectBossPart.maxHp}</span>
                 <span class="info-extra">
                   {inspectBossPart.hp <= 0
-                    ? '已摧毁残骸'
+                    ? isEn
+                      ? 'Wrecked'
+                      : '已摧毁残骸'
                     : inspectBossPart.id === 'engine'
-                      ? '击毁停进'
+                      ? isEn
+                        ? 'Destroy to halt'
+                        : '击毁停进'
                       : inspectBossPart.id === 'boiler'
-                        ? '击毁降射速'
-                        : '击毁获胜'}
+                        ? isEn
+                          ? 'Destroy to slow fire'
+                          : '击毁降射速'
+                        : isEn
+                          ? 'Destroy to win'
+                          : '击毁获胜'}
                 </span>
               </div>
             ) : (
@@ -1361,11 +1478,17 @@ export function MatchHud(props: MatchHudProps) {
                   inspectTile &&
                   inspectTile.owner === state.activePlayer &&
                   inspectTile.terrain === 'hq'
-                    ? '点击整备'
+                    ? isEn
+                      ? 'Click for Hangar'
+                      : '点击整备'
                     : getEffectiveTileBuildMoveTypes(state, inspectTile, state.activePlayer).length > 0
                       ? canTileBuildNow(state, inspectCoord)
-                        ? '点击征用'
-                        : '经费不足'
+                        ? isEn
+                          ? 'Click to Build'
+                          : '点击征用'
+                        : isEn
+                          ? 'Low Funds'
+                          : '经费不足'
                       : '';
                 return buildingHint ? (
                   <div class="info-unit-line is-muted">{buildingHint}</div>
@@ -1379,7 +1502,11 @@ export function MatchHud(props: MatchHudProps) {
               class={`touch-btn info-swap-btn ${canSwapCoNow(state) && !props.isAiTurn ? '' : 'is-disabled'}`}
               disabled={!canSwapCoNow(state) || props.isAiTurn}
               data-testid="swap-co-btn"
-              title="行动前切换主副指挥官（每回合 1 次）"
+              title={
+                isEn
+                  ? 'Swap primary & secondary CO before acting (1/turn)'
+                  : '行动前切换主副指挥官（每回合 1 次）'
+              }
               onClick={props.onSwapCoClick}
             >
               {locale === 'en-US' ? 'Swap' : '换席'}
@@ -1392,9 +1519,9 @@ export function MatchHud(props: MatchHudProps) {
       {/* 卸载选格提示条 */}
       {uiState.mode === 'drop_select' && (
         <div class="drop-banner">
-          <span>点击高亮邻格卸载</span>
+          <span>{isEn ? 'Select a highlighted hex to unload' : '点击高亮邻格卸载'}</span>
           <button type="button" class="touch-btn" onClick={props.onCancelUi}>
-            取消
+            {isEn ? 'Cancel' : '取消'}
           </button>
         </div>
       )}
@@ -1411,24 +1538,27 @@ export function MatchHud(props: MatchHudProps) {
         >
           <div class="forecast-row">
             <span class="forecast-atk">
-              攻 {forecastData.minDmg}%~{forecastData.maxDmg}%
+              {isEn ? 'ATK' : '攻'} {forecastData.minDmg}%~{forecastData.maxDmg}%
               {forecastData.minDmg >= forecastData.defenderHp && (
                 <StampIcon kind="skull" className="inline-stamp" />
               )}
             </span>
             {!forecastData.isSeam && !forecastData.isBossPart ? (
               <span class="forecast-counter">
-                反 {forecastData.minCounter}%~{forecastData.maxCounter}%
+                {isEn ? 'CTR' : '反'} {forecastData.minCounter}%~{forecastData.maxCounter}%
               </span>
             ) : forecastData.isBossPart ? (
-              <span class="forecast-counter">无反击 · 车厢装甲</span>
+              <span class="forecast-counter">
+                {isEn ? 'No Counter · Car Armor' : '无反击 · 车厢装甲'}
+              </span>
             ) : null}
           </div>
           {uiState.mode === 'quick_aim_confirm' &&
             getAbandoningCaptureProgress(state, uiState.unitId, uiState.dest) > 0 && (
               <div class="abandon-capture-warn" data-testid="abandon-capture-warning">
-                移位开火将清零占领 (
-                {getAbandoningCaptureProgress(state, uiState.unitId, uiState.dest)}/20)！
+                {isEn
+                  ? `Moving resets capture (${getAbandoningCaptureProgress(state, uiState.unitId, uiState.dest)}/20)!`
+                  : `移位开火将清零占领 (${getAbandoningCaptureProgress(state, uiState.unitId, uiState.dest)}/20)！`}
               </div>
             )}
           {uiState.mode === 'quick_aim_confirm' && (
@@ -1439,7 +1569,7 @@ export function MatchHud(props: MatchHudProps) {
               onClick={props.onQuickFireConfirm}
             >
               <StampIcon kind="attack" />
-              <span>确认开火</span>
+              <span>{isEn ? 'Confirm Fire' : '确认开火'}</span>
             </button>
           )}
         </div>
@@ -1468,10 +1598,16 @@ export function MatchHud(props: MatchHudProps) {
             : false;
         const waitLabel =
           abandonPts > 0
-            ? '放弃占领待机'
+            ? isEn
+              ? 'Abandon Cap & Wait'
+              : '放弃占领待机'
             : restHeal > 0
-              ? `${restInBuilding ? '驻守休整' : '原地休整'} (+${Math.ceil(restHeal / 10)} HP)`
-              : '待机';
+              ? isEn
+                ? `${restInBuilding ? 'Garrison Rest' : 'Field Rest'} (+${Math.ceil(restHeal / 10)} HP)`
+                : `${restInBuilding ? '驻守休整' : '原地休整'} (+${Math.ceil(restHeal / 10)} HP)`
+              : isEn
+                ? 'Wait'
+                : '待机';
         return (
           <div
             class="action-menu"
@@ -1480,7 +1616,9 @@ export function MatchHud(props: MatchHudProps) {
           >
             {abandonPts > 0 && (
               <div class="abandon-capture-warn" data-testid="abandon-capture-warning">
-                移开将清零占领 ({abandonPts}/20)！
+                {isEn
+                  ? `Leaving resets capture (${abandonPts}/20)!`
+                  : `移开将清零占领 (${abandonPts}/20)！`}
               </div>
             )}
             {showCoPowerActions && powerAvail.tagReady && (
@@ -1491,7 +1629,11 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('power_tag')}
               >
                 <StampIcon kind="attack" />
-                <span>双重轰鸣 · {tagSynergy.name}</span>
+                <span>
+                  {isEn
+                    ? `Dual Tag · ${localizeTagSynergyName(activePlayer.primaryCo, activePlayer.secondaryCo, tagSynergy.name, locale)}`
+                    : `双重轰鸣 · ${tagSynergy.name}`}
+                </span>
               </button>
             )}
             {showCoPowerActions && powerAvail.scopReady && (
@@ -1502,7 +1644,11 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('power_scop')}
               >
                 <StampIcon kind="star" />
-                <span>超必杀 · {priCoDef.scopName}</span>
+                <span>
+                  {isEn
+                    ? `SCOP · ${localizeCoInfo(activePlayer.primaryCo, locale).scopName}`
+                    : `超必杀 · ${priCoDef.scopName}`}
+                </span>
               </button>
             )}
             {showCoPowerActions && powerAvail.copReady && (
@@ -1513,7 +1659,11 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('power_cop')}
               >
                 <StampIcon kind="star" />
-                <span>必杀 · {priCoDef.copName}</span>
+                <span>
+                  {isEn
+                    ? `COP · ${localizeCoInfo(activePlayer.primaryCo, locale).copName}`
+                    : `必杀 · ${priCoDef.copName}`}
+                </span>
               </button>
             )}
             {uiState.actions.attackTargets.length > 0 && (
@@ -1523,7 +1673,7 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('attack')}
               >
                 <StampIcon kind="attack" />
-                <span>攻击</span>
+                <span>{isEn ? 'Fire' : '攻击'}</span>
               </button>
             )}
             {uiState.actions.canCapture && (
@@ -1533,7 +1683,7 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('capture')}
               >
                 <StampIcon kind="capture" />
-                <span>占领</span>
+                <span>{isEn ? 'Capture' : '占领'}</span>
               </button>
             )}
             {uiState.actions.joinTargetId && (
@@ -1543,7 +1693,7 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('join')}
               >
                 <StampIcon kind="join" />
-                <span>合流</span>
+                <span>{isEn ? 'Join' : '合流'}</span>
               </button>
             )}
             {uiState.actions.loadTransportId && (
@@ -1553,7 +1703,7 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('load')}
               >
                 <StampIcon kind="load" />
-                <span>搭载</span>
+                <span>{isEn ? 'Load' : '搭载'}</span>
               </button>
             )}
             {uiState.actions.dropTargets.length > 0 && (
@@ -1563,7 +1713,7 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('drop')}
               >
                 <StampIcon kind="drop" />
-                <span>卸载</span>
+                <span>{isEn ? 'Drop' : '卸载'}</span>
               </button>
             )}
             {uiState.actions.canSupply && (
@@ -1573,7 +1723,7 @@ export function MatchHud(props: MatchHudProps) {
                 onClick={() => props.onMenuAction('supply')}
               >
                 <StampIcon kind="supply" />
-                <span>补给</span>
+                <span>{isEn ? 'Supply' : '补给'}</span>
               </button>
             )}
             {uiState.actions.canWait && (
@@ -1593,7 +1743,7 @@ export function MatchHud(props: MatchHudProps) {
               onClick={() => props.onMenuAction('cancel')}
             >
               <StampIcon kind="cancel" />
-              <span>取消</span>
+              <span>{isEn ? 'Cancel' : '取消'}</span>
             </button>
           </div>
         );
@@ -1604,12 +1754,20 @@ export function MatchHud(props: MatchHudProps) {
         <div class="modal-backdrop" data-testid="build-modal" onClick={props.onCancelUi}>
           <div class="modal-card build-modal journal-casefile" onClick={(e) => e.stopPropagation()}>
             <div class="modal-header">
-              <span>{buildTile?.terrain === 'airport' ? '空港征用' : '工厂征用'}</span>
+              <span>
+                {buildTile?.terrain === 'airport'
+                  ? isEn
+                    ? 'Airport Requisition'
+                    : '空港征用'
+                  : isEn
+                    ? 'Factory Requisition'
+                    : '工厂征用'}
+              </span>
               <span class="funds-text">{activePlayer.funds.toLocaleString()}G</span>
               <button
                 type="button"
                 class="touch-btn"
-                aria-label="关闭弹窗"
+                aria-label={isEn ? 'Close modal' : '关闭弹窗'}
                 onClick={props.onCancelUi}
               >
                 <StampIcon kind="cancel" />
@@ -1620,12 +1778,20 @@ export function MatchHud(props: MatchHudProps) {
                 const effCost = getEffectiveUnitBuildCost(state, state.activePlayer, def.id);
                 const canAfford = activePlayer.funds >= effCost;
                 const roleTag = def.canCapture
-                  ? '占领'
+                  ? isEn
+                    ? 'Capture'
+                    : '占领'
                   : def.isIndirect
-                    ? `远程 ${def.minRange}~${def.maxRange}`
+                    ? isEn
+                      ? `Range ${def.minRange}~${def.maxRange}`
+                      : `远程 ${def.minRange}~${def.maxRange}`
                     : def.carryCapacity > 0
-                      ? '运输补给'
-                      : `移动 ${def.move}`;
+                      ? isEn
+                        ? 'Supply Rig'
+                        : '运输补给'
+                      : isEn
+                        ? `Move ${def.move}`
+                        : `移动 ${def.move}`;
                 const thumbUrl = PAPER_MANIFEST[`${def.id}_${activePlayer.faction}_right`]?.url;
                 return (
                   <button
@@ -1638,7 +1804,7 @@ export function MatchHud(props: MatchHudProps) {
                   >
                     <span class="build-item-left">
                       {thumbUrl && <img class="build-thumb" src={thumbUrl} alt="" loading="lazy" decoding="async" />}
-                      <span class="build-item-name">{def.name}</span>
+                      <span class="build-item-name">{localizeUnitName(def.id, locale)}</span>
                     </span>
                     <span class="build-item-meta">{roleTag}</span>
                     <span class="build-item-cost">{effCost.toLocaleString()}G</span>
@@ -1655,12 +1821,12 @@ export function MatchHud(props: MatchHudProps) {
         <div class="modal-backdrop" data-testid="hq-modal" onClick={props.onCancelUi}>
           <div class="modal-card hq-modal journal-casefile" onClick={(e) => e.stopPropagation()}>
             <div class="modal-header">
-              <span>司令部机库 · Day {state.day}</span>
+              <span>{isEn ? `HQ Hangar · Day ${state.day}` : `司令部机库 · Day ${state.day}`}</span>
               <span class="funds-text">{activePlayer.funds.toLocaleString()}G</span>
               <button
                 type="button"
                 class="touch-btn"
-                aria-label="关闭弹窗"
+                aria-label={isEn ? 'Close modal' : '关闭弹窗'}
                 onClick={props.onCancelUi}
               >
                 <StampIcon kind="cancel" />
@@ -1669,45 +1835,73 @@ export function MatchHud(props: MatchHudProps) {
             <div class="hq-slot-list">
               {getPlayerCoHangarStatuses(state, state.activePlayer).map((slot) => {
                 const coDef = CO_DEFS[slot.coId];
+                const coInfo = localizeCoInfo(slot.coId, locale);
+                const coCombat = localizeCoCombatDetails(slot.coId, locale);
                 const btnLabel =
                   slot.status === 'alive'
-                    ? '已在战场'
+                    ? isEn
+                      ? 'Deployed'
+                      : '已在战场'
                     : slot.status === 'locked'
-                      ? `Day ${slot.unlockDay} 解锁`
+                      ? isEn
+                        ? `Unlocks D${slot.unlockDay}`
+                        : `Day ${slot.unlockDay} 解锁`
                       : slot.status === 'cooldown'
-                        ? `修整中 (D${slot.unlockDay})`
+                        ? isEn
+                          ? `Repairing (D${slot.unlockDay})`
+                          : `修整中 (D${slot.unlockDay})`
                         : slot.status === 'hq_occupied'
-                          ? 'HQ 被占用'
+                          ? isEn
+                            ? 'HQ Occupied'
+                            : 'HQ 被占用'
                           : slot.status === 'no_hq'
-                            ? '无 HQ'
+                            ? isEn
+                              ? 'No HQ'
+                              : '无 HQ'
                             : slot.status === 'no_funds'
-                              ? `不足 ${slot.cost.toLocaleString()}G`
+                              ? isEn
+                                ? `Need ${slot.cost.toLocaleString()}G`
+                                : `不足 ${slot.cost.toLocaleString()}G`
                               : slot.cost === 0
-                                ? '免费出击 (0G)'
-                                : `重建 (${slot.cost.toLocaleString()}G)`;
+                                ? isEn
+                                  ? 'Free Sortie (0G)'
+                                  : '免费出击 (0G)'
+                                : isEn
+                                  ? `Rebuild (${slot.cost.toLocaleString()}G)`
+                                  : `重建 (${slot.cost.toLocaleString()}G)`;
                 return (
                   <div key={slot.coId} class={`hq-co-card faction-border-${coDef.faction}`}>
                     <CoPortraitSlot faction={coDef.faction} coId={slot.coId} />
                     <div class="hq-co-body">
                       <div class="hq-co-head">
                         <span class={`badge faction-bg-${coDef.faction}`}>
-                          {slot.role === 'primary' ? '主席' : '副席'}
+                          {slot.role === 'primary'
+                            ? isEn
+                              ? 'Lead'
+                              : '主席'
+                            : isEn
+                              ? 'Tag'
+                              : '副席'}
                         </span>
                         <strong>
-                          {coDef.name} · {coDef.vehicleName}
+                          {coInfo.name} · {coCombat.vehicleName}
                         </strong>
                       </div>
                       <div class="hq-co-desc">
-                        <b>座驾：</b>
-                        {coDef.vehicleTraitDesc}
+                        <b>{isEn ? 'Rig: ' : '座驾：'}</b>
+                        {coCombat.vehicleTraitDesc}
                       </div>
                       <div class="hq-co-desc">
-                        <b>被动：</b>
-                        {coDef.d2dDesc}
+                        <b>{isEn ? 'D2D: ' : '被动：'}</b>
+                        {coCombat.d2dDesc}
                       </div>
                       <div class="hq-co-desc">
-                        <b>必杀 ({coDef.copStars}★/{coDef.scopStars}★)：</b>
-                        {coDef.scopDesc}
+                        <b>
+                          {isEn
+                            ? `Power (${coDef.copStars}★/${coDef.scopStars}★): `
+                            : `必杀 (${coDef.copStars}★/${coDef.scopStars}★)：`}
+                        </b>
+                        {coCombat.scopDesc}
                       </div>
                     </div>
                     <button
@@ -1736,7 +1930,9 @@ export function MatchHud(props: MatchHudProps) {
             <div class="modal-header">
               <span class="launcher-header-title">
                 <span class="badge">FOLDOUT</span>
-                <span>折页战记 · 战地沙盘手册</span>
+                <span>
+                  {isEn ? 'Foldout Tactics · Field Atlas' : '折页战记 · 战地沙盘手册'}
+                </span>
               </span>
               <div class="launcher-header-actions">
                 <button
@@ -1745,14 +1941,14 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="launcher-home-btn"
                   onClick={props.onGoHome}
                 >
-                  首页
+                  {isEn ? 'Home' : '首页'}
                 </button>
                 {props.hasStartedMatch && (
                   <button
                     type="button"
                     class="touch-btn launcher-nav-btn"
                     data-testid="launcher-close-btn"
-                    aria-label="返回当前对局"
+                    aria-label={isEn ? 'Return to current match' : '返回当前对局'}
                     onClick={props.onCloseLauncher}
                   >
                     <StampIcon kind="cancel" />
@@ -1797,15 +1993,15 @@ export function MatchHud(props: MatchHudProps) {
                 <div class="launcher-difficulty-group" data-testid="launcher-difficulty-group">
                   {(
                     [
-                      { id: 'story', zh: '休闲', en: 'Story', tip: '我方收入 +25%，S 级天数 +2' },
-                      { id: 'standard', zh: '标准', en: 'Standard', tip: '官方平衡标准规则' },
-                      { id: 'commander', zh: '指挥官', en: 'Commander', tip: 'AI 满血协同搜索 + 收入 +15%，S 级天数 -1' }
+                      { id: 'story', zh: '休闲', en: 'Story', tipZh: '我方收入 +25%，S 级天数 +2', tipEn: 'Allied income +25%, S-Rank par +2 days' },
+                      { id: 'standard', zh: '标准', en: 'Standard', tipZh: '官方平衡标准规则', tipEn: 'Standard balanced tactical rules' },
+                      { id: 'commander', zh: '指挥官', en: 'Commander', tipZh: 'AI 满血协同搜索 + 收入 +15%，S 级天数 -1', tipEn: 'Full tactical AI search +15% income, S-Rank par -1 day' }
                     ] as const
                   ).map((d) => (
                     <button
                       key={d.id}
                       type="button"
-                      title={d.tip}
+                      title={isEn ? d.tipEn : d.tipZh}
                       class={`touch-btn difficulty-pill is-${d.id} ${(props.difficulty ?? 'standard') === d.id ? 'is-active' : ''}`}
                       data-testid={`difficulty-${d.id}`}
                       onClick={() => props.onSetDifficulty?.(d.id)}
@@ -1821,8 +2017,14 @@ export function MatchHud(props: MatchHudProps) {
                 <div class="launcher-spread-left">
                   <div class="launcher-co-picker" data-testid="launcher-co-picker">
                     <div class="launcher-synergy-line" data-testid="launcher-synergy-line">
-                      羁绊：{getTagSynergyInfo(props.selectedCos[0], props.selectedCos[1]).name} +
-                      {getTagSynergyInfo(props.selectedCos[0], props.selectedCos[1]).bonusPct}%
+                      {isEn ? 'Bond: ' : '羁绊：'}
+                      {localizeTagSynergyName(
+                        props.selectedCos[0],
+                        props.selectedCos[1],
+                        getTagSynergyInfo(props.selectedCos[0], props.selectedCos[1]).name,
+                        locale
+                      )}{' '}
+                      +{getTagSynergyInfo(props.selectedCos[0], props.selectedCos[1]).bonusPct}%
                     </div>
                     <div class="launcher-co-summary">
                       {(
@@ -1862,8 +2064,8 @@ export function MatchHud(props: MatchHudProps) {
                               type="button"
                               class="touch-btn launcher-slot-archive-btn"
                               data-testid={`inspect-co-${slotCoId}`}
-                              title={`查看${slotCo.name}人物志`}
-                              aria-label={`查看${slotCo.name}人物志`}
+                              title={isEn ? `View ${slotCo.name} dossier` : `查看${slotCo.name}人物志`}
+                              aria-label={isEn ? `View ${slotCo.name} dossier` : `查看${slotCo.name}人物志`}
                               onClick={() => props.onOpenArchive(slotCoId)}
                             >
                               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -1892,10 +2094,14 @@ export function MatchHud(props: MatchHudProps) {
                               disabled
                               class={`touch-btn launcher-co-pill faction-border-${co.faction} is-locked`}
                               data-testid={`pick-co-${coId}`}
-                              title={`通关战役 ${unlockCode} 解锁`}
+                              title={
+                                isEn
+                                  ? `Clear mission ${unlockCode} to unlock`
+                                  : `通关战役 ${unlockCode} 解锁`
+                              }
                             >
                               <StampIcon kind="lock" className="co-lock-icon" />
-                              <span>{co.name}</span>
+                              <span>{localizeCoInfo(coId, locale).name}</span>
                               <span class="co-role-badge is-lock-tag">{unlockCode}</span>
                             </button>
                           );
@@ -2027,8 +2233,14 @@ export function MatchHud(props: MatchHudProps) {
               <div class="campaign-list-wrap">
                 <div class="world-map-topbar">
                   <div class="world-map-heading">
-                    <span class="badge faction-bg-crimson">列表视图</span>
-                    <strong>第一卷 · 煤烟与白羽（全部 11 关）</strong>
+                    <span class="badge faction-bg-crimson">
+                      {isEn ? 'List View' : '列表视图'}
+                    </span>
+                    <strong>
+                      {isEn
+                        ? 'Volume I · Soot & White Feather (All 11 Missions)'
+                        : '第一卷 · 煤烟与白羽（全部 11 关）'}
+                    </strong>
                   </div>
                   <button
                     type="button"
@@ -2036,7 +2248,7 @@ export function MatchHud(props: MatchHudProps) {
                     data-testid="campaign-view-toggle-btn"
                     onClick={() => props.onSetCampaignViewMode('map')}
                   >
-                    切换战区图
+                    {isEn ? 'Theater Map' : '切换战区图'}
                   </button>
                 </div>
                 <div class="launcher-list is-campaign-grid">
@@ -2119,16 +2331,24 @@ export function MatchHud(props: MatchHudProps) {
       {props.hotseatHandoffOpen && !props.launcherOpen && state.winner === null && (
         <div class="fog-handoff-backdrop" data-testid="fog-handoff-modal">
           <div class="modal-card journal-casefile fog-handoff-card">
-            <span class={`badge faction-bg-${activePlayer.faction}`}>保密交接</span>
-            <h2 class="victory-title">移交 {factionName}</h2>
-            <p class="victory-desc">Day {state.day} · 敌方视野已遮蔽</p>
+            <span class={`badge faction-bg-${activePlayer.faction}`}>
+              {isEn ? 'Sealed Handoff' : '保密交接'}
+            </span>
+            <h2 class="victory-title">
+              {isEn ? `Pass to ${factionName}` : `移交 ${factionName}`}
+            </h2>
+            <p class="victory-desc">
+              {isEn
+                ? `Day ${state.day} · Enemy vision concealed`
+                : `Day ${state.day} · 敌方视野已遮蔽`}
+            </p>
             <button
               type="button"
               class="touch-btn is-active"
               data-testid="reveal-fog-turn-btn"
               onClick={props.onRevealHotseatTurn}
             >
-              展开视野
+              {isEn ? 'Reveal Vision' : '展开视野'}
             </button>
           </div>
         </div>
@@ -2157,16 +2377,28 @@ export function MatchHud(props: MatchHudProps) {
         };
         const reasonLabel =
           state.winReason === 'boss_destroyed'
-            ? '击毁「雷鸣号」主炮塔'
+            ? isEn
+              ? 'Thunderbolt Main Turret Destroyed'
+              : '击毁「雷鸣号」主炮塔'
             : state.winReason === 'boss_escaped'
-              ? '「雷鸣号」突破终点防线'
+              ? isEn
+                ? 'Thunderbolt Breached the Terminus'
+                : '「雷鸣号」突破终点防线'
               : state.winReason === 'hq_captured'
-                ? '夺取敌方司令部'
+                ? isEn
+                  ? 'Enemy HQ Captured'
+                  : '夺取敌方司令部'
                 : state.winReason === 'survive_days'
-                  ? '坚守至目标天数'
+                  ? isEn
+                    ? 'Defense Line Held'
+                    : '坚守至目标天数'
                   : state.winReason === 'turn_limit'
-                    ? '超出作战时限'
-                    : '全歼敌军';
+                    ? isEn
+                      ? 'Turn Limit Exceeded'
+                      : '超出作战时限'
+                    : isEn
+                      ? 'All Enemy Forces Routed'
+                      : '全歼敌军';
         const nextMapId = state.winner === 0 ? state.campaign?.nextMapId : undefined;
         const nextMissionCode = nextMapId ? getBuiltinMap(nextMapId).campaign?.code : undefined;
 
@@ -2174,7 +2406,7 @@ export function MatchHud(props: MatchHudProps) {
           <div class="modal-backdrop" data-testid="victory-modal">
             <div class="modal-card victory-card receipt-card">
               <span class={`badge faction-bg-${state.players[state.winner]?.faction ?? 'crimson'}`}>
-                作战结案章
+                {isEn ? 'After-Action Seal' : '作战结案章'}
               </span>
               <h2 class="victory-title">
                 {locale === 'en-US'
@@ -2182,18 +2414,28 @@ export function MatchHud(props: MatchHudProps) {
                   : `${localizeFactionName(state.players[state.winner]?.faction ?? 'crimson', locale)} 获胜！`}
               </h2>
               <p class="victory-desc">
-                第 {state.day} 天 · {reasonLabel}
+                {isEn
+                  ? `Day ${state.day} · ${reasonLabel}`
+                  : `第 ${state.day} 天 · ${reasonLabel}`}
               </p>
               {props.justUnlockedAriel && state.winner === 0 && (
                 <div class="ariel-unlock-banner" data-testid="ariel-unlock-banner">
                   <StampIcon kind="star" className="inline-stamp" />
-                  <span>新参战许可：隐藏 CO「爱芮尔」已解锁！</span>
+                  <span>
+                    {isEn
+                      ? 'New Commander Unlocked: Secret CO "Ariel"!'
+                      : '新参战许可：隐藏 CO「爱芮尔」已解锁！'}
+                  </span>
                 </div>
               )}
               {props.justUnlockedVillains && state.winner === 0 && (
                 <div class="ariel-unlock-banner villains-unlock-banner" data-testid="villains-unlock-banner">
                   <StampIcon kind="star" className="inline-stamp" />
-                  <span>新参战许可：辛迪加三首脑「灰烬男爵 / 齿轮夫人 / 零号」已解锁！</span>
+                  <span>
+                    {isEn
+                      ? 'New Commanders Unlocked: Baron Cinder, Madam Cog & Zero!'
+                      : '新参战许可：辛迪加三首脑「灰烬男爵 / 齿轮夫人 / 零号」已解锁！'}
+                  </span>
                 </div>
               )}
               <div class="victory-rank-row">
@@ -2203,19 +2445,33 @@ export function MatchHud(props: MatchHudProps) {
                 >
                   {score.rank}
                 </div>
-                <div class="victory-total-score">总评 {score.totalScore} / 300</div>
+                <div class="victory-total-score">
+                  {isEn ? `Score ${score.totalScore} / 300` : `总评 ${score.totalScore} / 300`}
+                </div>
               </div>
               <div class="receipt-breakdown" data-testid="victory-score-breakdown">
                 <div class="receipt-line">
-                  <span>速度 · {score.daysTaken}D / 标准 {score.parDays}D</span>
+                  <span>
+                    {isEn
+                      ? `Speed · ${score.daysTaken}D / Par ${score.parDays}D`
+                      : `速度 · ${score.daysTaken}D / 标准 ${score.parDays}D`}
+                  </span>
                   <strong>{score.speedScore} / 100</strong>
                 </div>
                 <div class="receipt-line">
-                  <span>战力 · 歼敌 {p0Stats.kills} / 战损 {p0Stats.unitsLost}</span>
+                  <span>
+                    {isEn
+                      ? `Power · ${p0Stats.kills} Routed / ${p0Stats.unitsLost} Lost`
+                      : `战力 · 歼敌 ${p0Stats.kills} / 战损 ${p0Stats.unitsLost}`}
+                  </span>
                   <strong>{score.powerScore} / 100</strong>
                 </div>
                 <div class="receipt-line">
-                  <span>技术 · 交战 {p0Stats.attacksMade} 次</span>
+                  <span>
+                    {isEn
+                      ? `Technique · ${p0Stats.attacksMade} Engagements`
+                      : `技术 · 交战 ${p0Stats.attacksMade} 次`}
+                  </span>
                   <strong>{score.techniqueScore} / 100</strong>
                 </div>
                 {score.bonusStamp && (() => {
@@ -2260,7 +2516,9 @@ export function MatchHud(props: MatchHudProps) {
                         : props.onStartMatch(nextMapId)
                     }
                   >
-                    下一关 · {nextMissionCode ?? '继续'}
+                    {isEn
+                      ? `Next · ${nextMissionCode ?? 'Continue'}`
+                      : `下一关 · ${nextMissionCode ?? '继续'}`}
                   </button>
                 )}
                 {!nextMapId &&
@@ -2273,7 +2531,7 @@ export function MatchHud(props: MatchHudProps) {
                       data-testid="victory-epilogue-btn"
                       onClick={props.onOpenEpilogue}
                     >
-                      终幕手记 · 干杯
+                      {isEn ? 'Epilogue · A Toast' : '终幕手记 · 干杯'}
                     </button>
                   )}
                 {props.onExportPolaroid && (
@@ -2283,7 +2541,7 @@ export function MatchHud(props: MatchHudProps) {
                     data-testid="victory-polaroid-btn"
                     onClick={() => props.onExportPolaroid?.()}
                   >
-                    拍立得纪念卡
+                    {isEn ? 'Polaroid' : '拍立得纪念卡'}
                   </button>
                 )}
                 <button
@@ -2292,7 +2550,7 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="victory-restart-btn"
                   onClick={props.onRestartMatch}
                 >
-                  再来一局
+                  {isEn ? 'Replay' : '再来一局'}
                 </button>
                 <button
                   type="button"
@@ -2300,7 +2558,7 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="victory-open-launcher-btn"
                   onClick={props.onOpenLauncher}
                 >
-                  选关
+                  {isEn ? 'Missions' : '选关'}
                 </button>
                 <button
                   type="button"
@@ -2308,7 +2566,7 @@ export function MatchHud(props: MatchHudProps) {
                   data-testid="victory-home-btn"
                   onClick={props.onGoHome}
                 >
-                  首页
+                  {isEn ? 'Home' : '首页'}
                 </button>
               </div>
             </div>

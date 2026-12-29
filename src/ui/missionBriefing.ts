@@ -10,6 +10,7 @@ import type {
   UnitTypeId,
   WeatherType
 } from '../core/types';
+import type { LocaleId } from '../i18n/types';
 import {
   MISSION_BRIEFINGS,
   type MissionBriefingSpec
@@ -413,8 +414,10 @@ function findTileCoords(
  */
 export function evaluateMissionChecklist(
   state: GameState,
-  mapSpec?: MapSpec
+  mapSpec?: MapSpec,
+  locale: LocaleId = 'zh-CN'
 ): readonly MissionChecklistItem[] {
+  const isEn = locale === 'en-US';
   const items: MissionChecklistItem[] = [];
   const campaign = state.campaign ?? mapSpec?.campaign ?? null;
   const allyHq = findTileCoords(state, (t, o) => t === 'hq' && o === 0)[0];
@@ -426,14 +429,21 @@ export function evaluateMissionChecklist(
     const turretCoord: Coord = { x: turret.headX, y: state.boss.railRow };
     const stationCoord: Coord = { x: state.boss.targetStationX, y: state.boss.railRow };
     const distance = Math.max(0, engine.headX - state.boss.targetStationX);
+    const bossLabel = isEn ? 'Thunderbolt' : state.boss.name;
 
     items.push({
       id: 'rail_boss_turret',
-      label: `击毁「${state.boss.name}」巨炮炮塔车`,
+      label: isEn
+        ? `Destroy "${bossLabel}" Main Turret Car`
+        : `击毁「${state.boss.name}」巨炮炮塔车`,
       detail:
         turret.hp <= 0 || state.winner === 0
-          ? '巨炮炮塔车已彻底击毁'
-          : `剩余耐久 ${turret.hp}/${turret.maxHp} HP（位置 (${turret.headX}, ${state.boss.railRow})）`,
+          ? isEn
+            ? 'Main turret car destroyed'
+            : '巨炮炮塔车已彻底击毁'
+          : isEn
+            ? `Remaining HP ${turret.hp}/${turret.maxHp} at (${turret.headX}, ${state.boss.railRow})`
+            : `剩余耐久 ${turret.hp}/${turret.maxHp} HP（位置 (${turret.headX}, ${state.boss.railRow})）`,
       status:
         turret.hp <= 0 || state.winner === 0
           ? 'done'
@@ -446,15 +456,25 @@ export function evaluateMissionChecklist(
 
     items.push({
       id: 'rail_boss_station',
-      label: `阻止列车驶入终点站 (${state.boss.targetStationX}, ${state.boss.railRow})`,
+      label: isEn
+        ? `Stop the train before Terminus (${state.boss.targetStationX}, ${state.boss.railRow})`
+        : `阻止列车驶入终点站 (${state.boss.targetStationX}, ${state.boss.railRow})`,
       detail:
         state.winReason === 'boss_escaped'
-          ? '列车已冲入终点站，防线失守'
+          ? isEn
+            ? 'The rail behemoth breached the terminus'
+            : '列车已冲入终点站，防线失守'
           : state.winner !== null && state.winner !== 0
-            ? '防线失守，未能阻截铁甲巨兽'
+            ? isEn
+              ? 'Defense line collapsed before stopping the train'
+              : '防线失守，未能阻截铁甲巨兽'
             : engine.hp <= 0
-              ? '装甲车头已击毁，列车停止西进'
-              : `车头距终点站尚余 ${distance} 格`,
+              ? isEn
+                ? 'Locomotive disabled — train halted'
+                : '装甲车头已击毁，列车停止西进'
+              : isEn
+                ? `${distance} hexes remaining to Terminus`
+                : `车头距终点站尚余 ${distance} 格`,
       status:
         state.winReason === 'boss_escaped' || (state.winner !== null && state.winner !== 0)
           ? 'failed'
@@ -468,13 +488,21 @@ export function evaluateMissionChecklist(
     const targetDays = campaign.surviveDays;
     items.push({
       id: 'survive_days',
-      label: `坚守防线至第 ${targetDays} 天结束`,
+      label: isEn
+        ? `Hold the line through end of Day ${targetDays}`
+        : `坚守防线至第 ${targetDays} 天结束`,
       detail:
         state.winner === 0
-          ? `已成功坚守满 ${targetDays} 天`
+          ? isEn
+            ? `Successfully held for ${targetDays} days`
+            : `已成功坚守满 ${targetDays} 天`
           : state.winner !== null
-            ? '己方防线或 HQ 失守'
-            : `当前第 ${Math.min(state.day, targetDays)}/${targetDays} 天（保住己方 HQ）`,
+            ? isEn
+              ? 'Defense line or HQ lost'
+              : '己方防线或 HQ 失守'
+            : isEn
+              ? `Day ${Math.min(state.day, targetDays)}/${targetDays} — protect your HQ`
+              : `当前第 ${Math.min(state.day, targetDays)}/${targetDays} 天（保住己方 HQ）`,
       status:
         state.winner === 0
           ? 'done'
@@ -492,23 +520,43 @@ export function evaluateMissionChecklist(
     const fogActive = isEffectiveFogActive(state);
     const enemyStatusText = fogActive
       ? enemyUnits.length > 0
-        ? `视野内敌军 ${enemyUnits.length} 支（迷雾隐藏未知伏兵）`
-        : '敌军隐蔽于迷雾中（需侦察点亮）'
-      : `敌军残存 ${enemyUnits.length} 支`;
+        ? isEn
+          ? `${enemyUnits.length} enemies spotted (more may hide in fog)`
+          : `视野内敌军 ${enemyUnits.length} 支（迷雾隐藏未知伏兵）`
+        : isEn
+          ? 'Enemies hidden in fog — scout ahead'
+          : '敌军隐蔽于迷雾中（需侦察点亮）'
+      : isEn
+        ? `${enemyUnits.length} enemies remaining`
+        : `敌军残存 ${enemyUnits.length} 支`;
     items.push({
       id: 'capture_or_rout',
       label: enemyHq
-        ? `夺取敌方 HQ (${enemyHq.x}, ${enemyHq.y}) 或全歼敌军`
-        : '全歼敌方部队',
+        ? isEn
+          ? `Capture enemy HQ (${enemyHq.x}, ${enemyHq.y}) or rout all foes`
+          : `夺取敌方 HQ (${enemyHq.x}, ${enemyHq.y}) 或全歼敌军`
+        : isEn
+          ? 'Rout all enemy forces'
+          : '全歼敌方部队',
       detail:
         state.winner === 0
           ? state.winReason === 'hq_captured'
-            ? '敌方司令部已占领'
-            : '敌方部队已全灭'
+            ? isEn
+              ? 'Enemy HQ captured'
+              : '敌方司令部已占领'
+            : isEn
+              ? 'All enemy units routed'
+              : '敌方部队已全灭'
           : state.winner !== null
-            ? '作战未能达成目标'
+            ? isEn
+              ? 'Objective failed'
+              : '作战未能达成目标'
             : `${enemyStatusText}${
-                enemyHqProgress > 0 ? ` · HQ 占领 ${enemyHqProgress}/20` : ''
+                enemyHqProgress > 0
+                  ? isEn
+                    ? ` · HQ Cap ${enemyHqProgress}/20`
+                    : ` · HQ 占领 ${enemyHqProgress}/20`
+                  : ''
               }`,
       status:
         state.winner === 0
@@ -530,14 +578,22 @@ export function evaluateMissionChecklist(
 
       items.push({
         id: 'turn_limit',
-        label: `第 ${limit} 天结束前完胜`,
+        label: isEn ? `Win before end of Day ${limit}` : `第 ${limit} 天结束前完胜`,
         detail: limitExceeded
-          ? `已超过 ${limit} 天时限`
+          ? isEn
+            ? `Exceeded ${limit}-day limit`
+            : `已超过 ${limit} 天时限`
           : defeatedEarly
-            ? `第 ${state.day} 天作战失利，未能在时限内完胜`
+            ? isEn
+              ? `Defeated on Day ${state.day}`
+              : `第 ${state.day} 天作战失利，未能在时限内完胜`
             : state.winner === 0
-              ? `第 ${state.day}/${limit} 天提前完胜`
-              : `当前第 ${state.day}/${limit} 天（剩余 ${daysLeft} 天）`,
+              ? isEn
+                ? `Cleared on Day ${state.day}/${limit}`
+                : `第 ${state.day}/${limit} 天提前完胜`
+              : isEn
+                ? `Day ${state.day}/${limit} (${daysLeft}D left)`
+                : `当前第 ${state.day}/${limit} 天（剩余 ${daysLeft} 天）`,
         status:
           limitExceeded || defeatedEarly
             ? 'failed'
@@ -576,13 +632,21 @@ export function evaluateMissionChecklist(
 
     items.push({
       id: 'pipe_seams',
-      label: `击穿管线接缝 (${brokenCount}/${totalSeams})`,
+      label: isEn
+        ? `Breach Pipe Seams (${brokenCount}/${totalSeams})`
+        : `击穿管线接缝 (${brokenCount}/${totalSeams})`,
       detail:
         liveSeamEntries.length === 0
-          ? '全部黄铜管线接缝已击穿，通路敞开'
-          : `待破接缝 ${liveSeamEntries.length} 处（${liveSeamEntries
-              .map((s) => `${s.hp}HP`)
-              .join(' / ')}）`,
+          ? isEn
+            ? 'All brass pipe seams breached'
+            : '全部黄铜管线接缝已击穿，通路敞开'
+          : isEn
+            ? `${liveSeamEntries.length} intact (${liveSeamEntries
+                .map((s) => `${s.hp}HP`)
+                .join(' / ')})`
+            : `待破接缝 ${liveSeamEntries.length} 处（${liveSeamEntries
+                .map((s) => `${s.hp}HP`)
+                .join(' / ')}）`,
       status:
         liveSeamEntries.length === 0
           ? 'done'
@@ -601,11 +665,17 @@ export function evaluateMissionChecklist(
     const nextTower = comTowers.find((c) => state.tiles[c.y]?.[c.x]?.owner !== 0) ?? comTowers[0];
     items.push({
       id: 'com_towers',
-      label: `夺取增幅电塔 (${ownedTowers.length}/${comTowers.length})`,
+      label: isEn
+        ? `Capture Com Towers (${ownedTowers.length}/${comTowers.length})`
+        : `夺取增幅电塔 (${ownedTowers.length}/${comTowers.length})`,
       detail:
         ownedTowers.length === comTowers.length
-          ? `全军获得 +${ownedTowers.length * 10}% 攻击加成`
-          : `每座电塔提供 +10% 攻击与 +3 视野（已控 ${ownedTowers.length} 座）`,
+          ? isEn
+            ? `Army gains +${ownedTowers.length * 10}% global ATK`
+            : `全军获得 +${ownedTowers.length * 10}% 攻击加成`
+          : isEn
+            ? `Each tower grants +10% ATK & +3 vision (${ownedTowers.length} held)`
+            : `每座电塔提供 +10% 攻击与 +3 视野（已控 ${ownedTowers.length} 座）`,
       status:
         ownedTowers.length === comTowers.length
           ? 'done'
@@ -623,11 +693,17 @@ export function evaluateMissionChecklist(
     const nextAirport = airports.find((c) => state.tiles[c.y]?.[c.x]?.owner !== 0) ?? airports[0];
     items.push({
       id: 'airports',
-      label: `控制前线空港 (${ownedAirports.length}/${airports.length})`,
+      label: isEn
+        ? `Secure Frontline Airports (${ownedAirports.length}/${airports.length})`
+        : `控制前线空港 (${ownedAirports.length}/${airports.length})`,
       detail:
         ownedAirports.length === airports.length
-          ? '前线制空补给节点已全部掌握'
-          : '夺占空港可生产并修复空中部队',
+          ? isEn
+            ? 'All frontline air supply hubs secured'
+            : '前线制空补给节点已全部掌握'
+          : isEn
+            ? 'Capture airports to deploy and repair air units'
+            : '夺占空港可生产并修复空中部队',
       status:
         ownedAirports.length === airports.length
           ? 'done'
@@ -655,17 +731,27 @@ export function evaluateMissionChecklist(
 
   items.push({
     id: 's_rank_pace',
-    label: `S 级速度基准 · ≤ ${parDays} 天`,
+    label: isEn ? `S-Rank Speed Par · ≤ ${parDays}D` : `S 级速度基准 · ≤ ${parDays} 天`,
     detail:
       state.winner === 0
         ? state.day <= parDays
-          ? `第 ${state.day} 天达成胜利（符合 S 级速度满分）`
-          : `第 ${state.day} 天通关（超出基准 ${daysOver} 天）`
+          ? isEn
+            ? `Cleared on Day ${state.day} (Full S-Rank speed)`
+            : `第 ${state.day} 天达成胜利（符合 S 级速度满分）`
+          : isEn
+            ? `Cleared on Day ${state.day} (+${daysOver}D over par)`
+            : `第 ${state.day} 天通关（超出基准 ${daysOver} 天）`
         : state.winner !== null
-          ? `第 ${state.day} 天战局结束`
+          ? isEn
+            ? `Match ended on Day ${state.day}`
+            : `第 ${state.day} 天战局结束`
           : state.day <= parDays
-            ? `当前第 ${state.day}/${parDays} 天（尚余 ${parDays - state.day} 天缓冲）`
-            : `已超出基准 ${daysOver} 天（第 ${state.day}/${parDays} 天）`,
+            ? isEn
+              ? `Day ${state.day}/${parDays} (${parDays - state.day}D buffer left)`
+              : `当前第 ${state.day}/${parDays} 天（尚余 ${parDays - state.day} 天缓冲）`
+            : isEn
+              ? `Over par by ${daysOver}D (Day ${state.day}/${parDays})`
+              : `已超出基准 ${daysOver} 天（第 ${state.day}/${parDays} 天）`,
     status: paceStatus,
     kind: 'pace'
   });
@@ -678,9 +764,10 @@ export function evaluateMissionChecklist(
  */
 export function formatChecklistPillSummary(
   state: GameState,
-  mapSpec?: MapSpec
+  mapSpec?: MapSpec,
+  locale: LocaleId = 'zh-CN'
 ): ChecklistPillSummary {
-  const items = evaluateMissionChecklist(state, mapSpec);
+  const items = evaluateMissionChecklist(state, mapSpec, locale);
   const objectiveItems = items.filter((item) => item.kind !== 'pace');
   const pool = objectiveItems.length > 0 ? objectiveItems : items;
   const doneCount = pool.filter((item) => item.status === 'done').length;
@@ -690,7 +777,10 @@ export function formatChecklistPillSummary(
     code,
     doneCount,
     totalCount,
-    label: `${code} 要务 ${doneCount}/${totalCount}`
+    label:
+      locale === 'en-US'
+        ? `${code} Orders ${doneCount}/${totalCount}`
+        : `${code} 要务 ${doneCount}/${totalCount}`
   };
 }
 

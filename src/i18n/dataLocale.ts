@@ -263,6 +263,160 @@ export function localizeCoInfo(coId: CoId, locale: LocaleId): {
   };
 }
 
+interface EnCoCombatDetails {
+  readonly vehicleName: string;
+  readonly vehicleTraitDesc: string;
+  readonly d2dDesc: string;
+  readonly copDesc: string;
+  readonly scopDesc: string;
+}
+
+const EN_CO_COMBAT: Readonly<Record<CoId, EnCoCombatDetails>> = {
+  blaze: {
+    vehicleName: 'Crimson Baron',
+    vehicleTraitDesc: 'Direct attacks knock targets back 1 hex (+15 HP wall slam if blocked)',
+    d2dDesc: 'Direct ATK +10%, counterattacks at min 8 HP; Indirect ATK -10%, range -1',
+    copDesc: 'Direct ATK +10% more; direct units gain +1 Move',
+    scopDesc: 'Direct ATK +30% more, +2 Move; direct kills grant 1 extra action per turn'
+  },
+  dolly: {
+    vehicleName: 'Heavenly Drill',
+    vehicleTraitDesc: 'Deals 2× base damage against Brass Pipe Seams',
+    d2dDesc: 'Tread/Walk enter Mountains (cost 2), ground enters Marsh (cost 1); +15% ATK/DEF in Mountains/Marsh, +12% DEF elsewhere',
+    copDesc: 'Raises up to 3 empty plain/road hexes within 2 hexes into Mountain cover',
+    scopDesc: 'Bores straight toward enemy lines, turning terrain to Marsh and dealing 40 HP along the line'
+  },
+  celine: {
+    vehicleName: 'Azure Falcon',
+    vehicleTraitDesc: '7 Move and zero daily idle fuel upkeep',
+    d2dDesc: 'Hover/Air ATK +15%, Air 0 upkeep, Hover ignores ZOC; Tread/Walk ATK -10%',
+    copDesc: 'Hover & Air gain +1 Move and +10% ATK',
+    scopDesc: 'Hover & Air gain +2 Move, +25% ATK, and deal 10 HP splash to adjacent enemies'
+  },
+  noah: {
+    vehicleName: 'Cloud Throne',
+    vehicleTraitDesc: 'Flak base damage capped at 60; allies within 3 hexes +15% ATK/DEF, enemy Indirect range -1',
+    d2dDesc: '+7% ATK in non-clear weather; immune to weather penalties',
+    copDesc: 'Summons 2 days of Acid Rain; enemy ATK -10%',
+    scopDesc: 'Summons 2 days of Storm (enemy Air -2 Move / -15% ATK) and strikes all enemies for -20 HP'
+  },
+  claudia: {
+    vehicleName: 'Bullion Express',
+    vehicleTraitDesc: '+10% self DEF; resupplies and heals adjacent allies +1 HP at turn start',
+    d2dDesc: 'Unit cost -15%; non-CO losses refund 20% cost; all unit ATK -5%',
+    copDesc: 'Empty owned Cities can also deploy discounted ground units this turn',
+    scopDesc: 'All units heal +20 HP; +5% ATK per 2,000G funds on hand (up to +40%)'
+  },
+  seven: {
+    vehicleName: 'High Roller',
+    vehicleTraitDesc: 'Active fire gains +25% crit firepower when luck roll is 7 or higher',
+    d2dDesc: 'All units +12% ATK/DEF; attack luck range widens to -8 ~ +18',
+    copDesc: 'Rolls 1–6 for a gamble effect (damage surge, haste, bounty, or all-around boost)',
+    scopDesc: 'Spins the 3-slot Fortune Wheel (Golden Rain / All-In Charge / 777 Max-Luck Jackpot)'
+  },
+  hilda: {
+    vehicleName: 'Skyward Ear',
+    vehicleTraitDesc: 'Minimum range drops to 1, allowing point-blank direct fire',
+    d2dDesc: 'Indirect ATK +20% and max range +1; all units +8% DEF',
+    copDesc: 'Indirect units gain +1 more range and +10% ATK',
+    scopDesc: 'Indirect units gain +2 more range, +20% ATK, and ignore half of terrain defense stars'
+  },
+  robin: {
+    vehicleName: 'Gale Fox',
+    vehicleTraitDesc: '6 Move; entering Forests costs only 1 Move',
+    d2dDesc: 'All units ignore ZOC; +20% ATK/DEF and -30% counter damage in Forests; +5% ATK/DEF elsewhere',
+    copDesc: 'Units in Forests gain +30% ATK, +20% DEF, and take zero counterattack damage',
+    scopDesc: 'All units gain +1 Move, +20% ATK, and halve counterattack damage'
+  },
+  ariel: {
+    vehicleName: 'White Feather',
+    vehicleTraitDesc: 'Resupplies adjacent allies at turn start; self & adjacent allies have min +5 luck',
+    d2dDesc: 'All units 0~19 luck; infantry capture speed +20%; all units -5% DEF',
+    copDesc: 'Grants +2,000G war funds immediately and raises army luck to 10~29 this turn',
+    scopDesc: 'All units gain +1 Move and surge to 20~49 luck this turn'
+  },
+  cinder: {
+    vehicleName: 'Soot Citadel',
+    vehicleTraitDesc: 'Enemies within 2 hexes suffer -15% ATK and -15% DEF',
+    d2dDesc: '+7% ATK in Fog or Smog weather',
+    copDesc: 'Summons 2 days of Smog, cutting enemy Indirect range by -1',
+    scopDesc: 'Summons 2 days of Smog, halving enemy fuel and scorching all enemies for -10 HP'
+  },
+  cog: {
+    vehicleName: 'Motherworks',
+    vehicleTraitDesc: 'Repairs adjacent allies +1 HP for free at turn start',
+    d2dDesc: 'Factories repair +3 HP/turn; +12% ATK / +15% DEF; unit cost +10%',
+    copDesc: 'Newly deployed units can act immediately on the turn they are built',
+    scopDesc: 'Each empty owned Factory deploys a free 7 HP Light Tank ready to act immediately'
+  },
+  zero: {
+    vehicleName: 'Tower of Babel',
+    vehicleTraitDesc: 'Heavy 13,000G command hull with elite +10% ATK/DEF',
+    d2dDesc: 'Own attack luck fixed at 9, enemy luck fixed at 0; precision trim -10% ATK / -12% DEF',
+    copDesc: 'Own attacks take zero counterattack damage this turn',
+    scopDesc: 'All units +25% ATK; enemies suffer -2 Move next turn'
+  }
+};
+
+const EN_TAG_SYNERGIES: Readonly<Record<string, string>> = {
+  'cinder+cog': 'Soot Empire',
+  'cinder+zero': 'Ashen Curtain',
+  'cog+zero': 'Clockwork Oracle',
+  'ariel+blaze': 'Feather & Fist',
+  'ariel+zero': 'Fated Gambit',
+  'blaze+dolly': 'Blazing Drill',
+  'blaze+hilda': 'Thunder & Iron',
+  'hilda+robin': 'Voice of the Woods',
+  'ariel+celine': 'White Plume Sky',
+  'ariel+claudia': 'Golden Seal',
+  'ariel+hilda': 'Calibrated Notes',
+  'blaze+seven': 'Iron All-In',
+  'celine+hilda': 'Hawk-Eye Barrage',
+  'celine+noah': 'Storm Wings',
+  'celine+robin': 'Gale & Lightning',
+  'claudia+dolly': 'Heavy Industry Pact',
+  'claudia+seven': 'House Takes All',
+  'dolly+noah': 'Earth & Skyfall',
+  'hilda+noah': 'Thunder Salvo',
+  'robin+seven': 'Ambush Roulette'
+};
+
+export function localizeCoCombatDetails(coId: CoId, locale: LocaleId): EnCoCombatDetails {
+  if (locale === 'en-US') {
+    return EN_CO_COMBAT[coId];
+  }
+  const def = CO_DEFS[coId];
+  return {
+    vehicleName: def.vehicleName,
+    vehicleTraitDesc: def.vehicleTraitDesc,
+    d2dDesc: def.d2dDesc,
+    copDesc: def.copDesc,
+    scopDesc: def.scopDesc
+  };
+}
+
+export function localizeTagSynergyName(
+  coA: CoId,
+  coB: CoId | null,
+  fallbackName: string,
+  locale: LocaleId
+): string {
+  if (locale !== 'en-US') {
+    return fallbackName;
+  }
+  if (!coB || coA === coB) {
+    return 'Sync';
+  }
+  const pair = [coA, coB].sort().join('+');
+  return EN_TAG_SYNERGIES[pair] ?? 'Dual Tag';
+}
+
+export function localizeBossName(name: string, locale: LocaleId): string {
+  if (locale !== 'en-US') return name;
+  if (name.includes('雷鸣')) return 'Thunderbolt Rail Behemoth';
+  return name;
+}
+
 export function localizeMapName(mapId: string, fallbackName: string, locale: LocaleId): string {
   if (locale === 'en-US') {
     return EN_MAPS[mapId] ?? fallbackName;

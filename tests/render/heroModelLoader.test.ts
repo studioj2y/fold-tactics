@@ -34,16 +34,15 @@ function makeFakeGlbTemplate(includeChildName?: string): THREE.Group {
   return root;
 }
 
-describe('R2.2 & R2.3 HeroModelLoader + Visual Damage / Capture States', () => {
-  it('maps Batch 1 hero unit & boss keys and resolves paper materials without pure black', () => {
-    expect(Object.keys(HERO_ASSET_URLS)).toHaveLength(7);
-    expect(isHeroUnitKind('INF')).toBe(true);
-    expect(isHeroUnitKind('EXO')).toBe(true);
-    expect(isHeroUnitKind('WLK')).toBe(true);
-    expect(isHeroUnitKind('GUN')).toBe(true);
-    expect(isHeroUnitKind('LT')).toBe(false);
-    expect(unitKindToHeroKey('WLK')).toBe('unit_WLK');
-    expect(unitKindToHeroKey('LT')).toBeNull();
+describe('R2.2 & R2.3 HeroModelLoader (Batch 1 + Batch 2) + Visual Damage / Capture States', () => {
+  it('maps all 12 unit kinds & 3 boss cars and resolves paper materials without pure black', () => {
+    expect(Object.keys(HERO_ASSET_URLS)).toHaveLength(15);
+    for (const kind of ['INF', 'EXO', 'SCT', 'SUP', 'LT', 'HOV', 'WLK', 'LEV', 'HOW', 'KAT', 'FLK', 'GUN'] as const) {
+      expect(isHeroUnitKind(kind)).toBe(true);
+      expect(unitKindToHeroKey(kind)).toBe(`unit_${kind}`);
+    }
+    expect(bossPartToHeroKey('engine')).toBe('boss_engine');
+    expect(bossPartToHeroKey('boiler')).toBe('boss_boiler');
     expect(bossPartToHeroKey('turret')).toBe('boss_turret');
 
     const bucket = makeBucket();
@@ -54,12 +53,15 @@ describe('R2.2 & R2.3 HeroModelLoader + Visual Damage / Capture States', () => {
     }
   });
 
-  it('instantiates squad formations for INF/EXO, spinning rotor for GUN, and turretPivot for boss_turret', () => {
+  it('instantiates squad formations for INF/EXO, Batch 2 armor vehicles, spinning rotor for GUN, and turretPivot for boss_turret', () => {
     const lib = new HeroModelLibrary();
     const bucket = makeBucket();
     const mats = new CardstockMaterialLibrary(bucket);
 
     lib.registerTemplate('unit_INF', makeFakeGlbTemplate());
+    lib.registerTemplate('unit_LT', makeFakeGlbTemplate());
+    lib.registerTemplate('unit_LEV', makeFakeGlbTemplate());
+    lib.registerTemplate('unit_KAT', makeFakeGlbTemplate());
     lib.registerTemplate('unit_GUN', makeFakeGlbTemplate('Rotor'));
     lib.registerTemplate('boss_turret', makeFakeGlbTemplate('Turret'));
 
@@ -69,6 +71,14 @@ describe('R2.2 & R2.3 HeroModelLoader + Visual Damage / Capture States', () => {
     expect(inf1).not.toBeNull();
     expect(inf3!.hullPivot.children).toHaveLength(3);
     expect(inf1!.hullPivot.children).toHaveLength(1);
+
+    const lt = lib.instantiateHeroUnit('LT', 'crimson', mats, bucket);
+    const lev = lib.instantiateHeroUnit('LEV', 'soot', mats, bucket);
+    const kat = lib.instantiateHeroUnit('KAT', 'amber', mats, bucket);
+    expect(lt).not.toBeNull();
+    expect(lev).not.toBeNull();
+    expect(kat).not.toBeNull();
+    expect(lev!.hullPivot.children).toHaveLength(1);
 
     const gun = lib.instantiateHeroUnit('GUN', 'azure', mats, bucket);
     expect(gun).not.toBeNull();

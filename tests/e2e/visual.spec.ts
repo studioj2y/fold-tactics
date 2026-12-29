@@ -2508,6 +2508,24 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.getByTestId('story-skip-btn').click();
     await expect(page.getByTestId('story-theater-modal')).toBeHidden();
 
+    // 6. Active English Battle HUD + Projected Badges + Mission Checklist + Rail Boss HUD (zero CJK)
+    await expect(page.getByTestId('info-card')).toBeVisible({ timeout: 15_000 });
+    await waitForMoreFrames(page, 4, 60_000);
+    await assertZeroCjkAndNoOverflow('.hud-root');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-en-battle-batch2-1280x720.png') });
+
+    // Verify 2-4 Rail Boss English HUD + Replay Theater tab zero CJK
+    await page.goto('/?lang=en&map=campaign_2_4&autostart=1&unlock_all=1&instant_story=1');
+    if (await page.getByTestId('interlude-modal').isVisible({ timeout: 2500 }).catch(() => false)) {
+      await page.getByTestId('interlude-skip-btn').click();
+    }
+    if (await page.getByTestId('story-theater-modal').isVisible({ timeout: 2500 }).catch(() => false)) {
+      await page.getByTestId('story-skip-btn').click();
+    }
+    await expect(page.getByTestId('boss-status-bar')).toBeVisible({ timeout: 15_000 });
+    await waitForMoreFrames(page, 4, 60_000);
+    await assertZeroCjkAndNoOverflow('.hud-root');
+
     expect(errors).toEqual([]);
   });
 });
