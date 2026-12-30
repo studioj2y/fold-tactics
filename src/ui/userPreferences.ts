@@ -4,12 +4,15 @@ export const USER_PREFS_STORAGE_KEY = 'fold-tactics.prefs.v1';
 
 export type QualityPreset = 'extra' | 'standard' | 'eco';
 
+export type BattleCameraMode = 'player_dive' | 'dramatic_only' | 'off';
+
 export interface UserPreferences {
   readonly bgmVolume: number; // 0..1
   readonly sfxVolume: number; // 0..1
   readonly audioMuted: boolean;
   readonly qualityPreset: QualityPreset;
   readonly combatCutaway: boolean;
+  readonly battleCameraMode: BattleCameraMode;
   readonly difficulty?: DifficultyId;
 }
 
@@ -18,7 +21,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   sfxVolume: 0.80,
   audioMuted: false,
   qualityPreset: 'extra',
-  combatCutaway: true
+  combatCutaway: true,
+  battleCameraMode: 'player_dive'
 };
 
 export function hasSavedQualityPreset(storage: Storage | null = defaultStorage()): boolean {
@@ -72,6 +76,11 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
       parsed.difficulty === 'commander'
         ? parsed.difficulty
         : undefined;
+    const rawBattleCam = (parsed as { battleCameraMode?: string }).battleCameraMode;
+    const battleCameraMode: BattleCameraMode =
+      rawBattleCam === 'player_dive' || rawBattleCam === 'dramatic_only' || rawBattleCam === 'off'
+        ? rawBattleCam
+        : DEFAULT_USER_PREFERENCES.battleCameraMode;
     return {
       bgmVolume:
         typeof parsed.bgmVolume === 'number'
@@ -90,6 +99,7 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
         typeof parsed.combatCutaway === 'boolean'
           ? parsed.combatCutaway
           : DEFAULT_USER_PREFERENCES.combatCutaway,
+      battleCameraMode,
       ...(difficulty ? { difficulty } : {})
     };
   } catch {

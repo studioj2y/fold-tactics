@@ -5,7 +5,7 @@
 .interlude-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 110;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -914,18 +914,132 @@
 }
 
 /* ==========================================================================
-   M6.3 · 轻量战地手账贴纸风交战特写框（CombatCutawayOverlay）
+   M6.3 / Walk-In Dive · 精简底边战况徽章条 + 俯冲电影画幅边 + CO 重击切入条
    ========================================================================== */
 
-.combat-cutaway-wrap {
+.battle-dive-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  pointer-events: none;
+}
+
+.battle-dive-bar {
   position: absolute;
-  top: calc(64px * var(--ui-scale));
+  left: 0;
+  right: 0;
+  height: calc(24px * var(--ui-scale));
+  background: linear-gradient(180deg, rgba(43, 32, 25, 0.88) 0%, rgba(43, 32, 25, 0.72) 100%);
+  border-color: rgba(250, 245, 232, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px;
+  animation: battle-dive-bar-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.battle-dive-bar.is-top {
+  top: 0;
+  border-bottom: 1px solid rgba(250, 245, 232, 0.22);
+}
+
+.battle-dive-bar.is-bottom {
+  bottom: 0;
+  height: calc(18px * var(--ui-scale));
+  border-top: 1px solid rgba(250, 245, 232, 0.18);
+  background: linear-gradient(0deg, rgba(43, 32, 25, 0.84) 0%, rgba(43, 32, 25, 0.62) 100%);
+}
+
+.battle-dive-skip-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(250, 245, 232, 0.74);
+}
+
+.battle-co-cutin {
+  position: fixed;
+  top: calc(44px * var(--ui-scale));
+  left: calc(16px * var(--ui-scale));
+  z-index: 50;
+  pointer-events: none;
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  height: calc(82px * var(--ui-scale));
+  padding: 4px 12px 4px 6px;
+  border-radius: 8px;
+  border: 2px solid var(--paper-ink);
+  box-shadow: 3px 4px 0 rgba(58, 42, 30, 0.34);
+  background: linear-gradient(110deg, #faf3e2 0%, #f1e1bf 100%);
+  overflow: visible;
+  animation: battle-co-cutin-slide 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.battle-co-cutin.faction-cutin-crimson {
+  background: linear-gradient(110deg, #f8e4dc 0%, #eabcb0 100%);
+}
+.battle-co-cutin.faction-cutin-azure {
+  background: linear-gradient(110deg, #e3f0f8 0%, #bdd9ec 100%);
+}
+.battle-co-cutin.faction-cutin-amber {
+  background: linear-gradient(110deg, #faf0d4 0%, #eed28e 100%);
+}
+.battle-co-cutin.faction-cutin-verdant {
+  background: linear-gradient(110deg, #e4f1e2 0%, #bddab9 100%);
+}
+.battle-co-cutin.faction-cutin-soot {
+  background: linear-gradient(110deg, #eae4df 0%, #cec3ba 100%);
+}
+
+.battle-co-cutin-img {
+  height: calc(94px * var(--ui-scale));
+  width: auto;
+  object-fit: contain;
+  margin-top: -8px;
+  margin-bottom: -4px;
+  filter: drop-shadow(0 3px 4px rgba(48, 35, 25, 0.28));
+}
+
+.battle-co-cutin-tag {
+  align-self: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 2px solid var(--paper-ink);
+  background: #d1473b;
+  color: #fff8ea;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  transform: rotate(-6deg);
+  box-shadow: 2px 2px 0 rgba(58, 42, 30, 0.32);
+}
+
+.combat-cutaway-wrap {
+  position: fixed;
+  bottom: calc(20px * var(--ui-scale));
+  top: auto;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 52;
+  z-index: 54;
   pointer-events: none;
-  width: min(calc(460px * var(--ui-scale)), calc(92 * var(--app-vw)));
-  animation: combat-cutaway-slide-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  width: min(calc(540px * var(--ui-scale)), calc(92 * var(--app-vw)));
+  animation: combat-cutaway-slide-up 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 交战底边战报条激活期间，柔和隐去底部信息卡与教学便签，防止任何视窗重叠 */
+.viewport-shell.is-combat-strip-open .hud-bottom,
+.viewport-shell.is-combat-strip-open .tutorial-sticky,
+.viewport-shell.is-combat-strip-open .hud-top-right,
+.viewport-shell.is-combat-strip-open .hud-top-left {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 140ms ease;
+}
+
+.combat-cutaway-wrap.is-dive-active {
+  bottom: calc(24px * var(--ui-scale));
 }
 
 .combat-cutaway-card {
@@ -933,12 +1047,12 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: stretch;
-  background: var(--paper-ivory);
+  background: rgba(250, 245, 232, 0.96);
   border: 2.5px solid var(--paper-ink);
   border-radius: 8px;
   box-shadow:
-    0 8px 22px rgba(48, 35, 25, 0.28),
-    3px 5px 0 rgba(58, 42, 30, 0.32);
+    0 6px 20px rgba(48, 35, 25, 0.28),
+    2.5px 4px 0 rgba(58, 42, 30, 0.34);
   overflow: visible;
   pointer-events: auto;
   cursor: pointer;
@@ -946,9 +1060,9 @@
 
 .combat-cutaway-tape {
   position: absolute;
-  top: -8px;
-  width: 46px;
-  height: 14px;
+  top: -7px;
+  width: 38px;
+  height: 12px;
   background: rgba(235, 212, 152, 0.88);
   border: 1px solid rgba(120, 96, 68, 0.45);
   box-shadow: 0 1px 2px rgba(58, 42, 30, 0.16);
@@ -958,7 +1072,7 @@
 
 .combat-cutaway-tape.is-left {
   left: 16px;
-  transform: rotate(-6deg);
+  transform: rotate(-5deg);
 }
 
 .combat-cutaway-tape.is-right {
@@ -968,13 +1082,15 @@
 
 .combat-cutaway-pane {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px 7px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: 5px;
   background: #f6eedc;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  min-width: 0;
   transition: background-color 140ms ease;
 }
 
@@ -998,12 +1114,60 @@
   animation: combat-pane-shake 260ms ease-out;
 }
 
+.combat-strip-badge-col {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.combat-strip-avatar {
+  width: calc(36px * var(--ui-scale));
+  height: calc(36px * var(--ui-scale));
+  border-radius: 50%;
+  border: 2px solid var(--paper-ink);
+  background: var(--paper-ivory);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 1px 1.5px 0 rgba(58, 42, 30, 0.25);
+}
+
+.combat-strip-avatar.is-sticker {
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.combat-co-stamp-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.combat-strip-sticker-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.combat-strip-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .combat-pane-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 11.5px;
   line-height: 1.15;
 }
 
@@ -1021,78 +1185,16 @@
   color: var(--paper-ink-soft);
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(255, 250, 238, 0.72);
+  background: rgba(255, 250, 238, 0.78);
   border: 1px solid rgba(112, 88, 66, 0.35);
   white-space: nowrap;
-}
-
-.combat-pane-stage {
-  position: relative;
-  height: calc(64px * var(--ui-scale));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  perspective: 360px;
-}
-
-.combat-co-stamp {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 1.5px solid var(--paper-ink);
-  background: var(--paper-ivory);
-  overflow: hidden;
-  box-shadow: 1px 1.5px 0 rgba(58, 42, 30, 0.25);
-  z-index: 2;
-}
-
-.combat-co-stamp.is-right {
-  left: auto;
-  right: 0;
-}
-
-.combat-co-stamp-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-  display: block;
-}
-
-.combat-unit-sticker {
-  max-height: calc(60px * var(--ui-scale));
-  max-width: 82%;
-  object-fit: contain;
-  filter: drop-shadow(0 3px 2px rgba(58, 42, 30, 0.28));
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
-}
-
-.combat-cutaway-wrap.phase-impact .combat-unit-sticker.is-attacker-sticker {
-  transform: translateX(6px) scale(1.04);
-}
-
-.combat-cutaway-wrap.phase-impact .combat-unit-sticker.is-defender-sticker {
-  transform: translateX(4px) rotate(4deg);
-}
-
-.combat-unit-sticker.is-folded-down {
-  transform: rotateX(68deg) translateY(10px) scale(0.86) !important;
-  opacity: 0.34;
-}
-
-.combat-sticker-fallback {
-  font-size: 13px;
-  font-weight: 900;
-  color: var(--paper-ink);
+  flex-shrink: 0;
 }
 
 .combat-hit-burst {
   position: absolute;
-  right: 4px;
-  bottom: 2px;
+  top: -13px;
+  right: 8px;
   padding: 2px 7px;
   border-radius: 4px;
   border: 2px solid var(--paper-ink);
@@ -1101,37 +1203,37 @@
   font-size: 12px;
   font-weight: 900;
   box-shadow: 1.5px 2px 0 rgba(58, 42, 30, 0.35);
-  transform: rotate(-6deg);
+  transform: rotate(-5deg);
   animation: combat-burst-pop 200ms cubic-bezier(0.18, 1.32, 0.4, 1) both;
-  z-index: 3;
+  z-index: 4;
 }
 
 .combat-hit-burst.is-counter {
   right: auto;
-  left: 4px;
+  left: 8px;
   background: #c7762b;
   transform: rotate(5deg);
 }
 
 .combat-nocounter-pill {
-  position: absolute;
-  left: 4px;
-  bottom: 2px;
+  align-self: flex-start;
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(58, 42, 30, 0.72);
+  background: rgba(58, 42, 30, 0.74);
   color: var(--paper-ivory);
   font-size: 9.5px;
   font-weight: 700;
+  line-height: 1.2;
 }
 
 .combat-cutaway-seam {
-  width: 34px;
+  min-width: 44px;
+  padding: 4px 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   background: repeating-linear-gradient(
     -45deg,
     #ebe0c9 0px,
@@ -1146,7 +1248,7 @@
 }
 
 .combat-vs-chip {
-  padding: 2px 4px;
+  padding: 1.5px 5px;
   border-radius: 4px;
   background: var(--paper-ink);
   color: var(--paper-ivory);
@@ -1156,14 +1258,14 @@
 }
 
 .combat-stamp-tag {
-  padding: 2px 5px;
+  padding: 1.5px 6px;
   border-radius: 3px;
   border: 1.5px solid var(--paper-ink);
   background: #f6cf63;
   color: var(--paper-ink);
   font-size: 10px;
   font-weight: 900;
-  transform: rotate(-8deg);
+  transform: rotate(-7deg);
   box-shadow: 1px 2px 0 rgba(58, 42, 30, 0.3);
   animation: combat-burst-pop 210ms cubic-bezier(0.18, 1.32, 0.4, 1) both;
 }
@@ -1182,17 +1284,17 @@
 .combat-hp-track {
   position: relative;
   flex: 1;
-  height: 7px;
+  height: 8px;
   border-radius: 4px;
   background: rgba(58, 42, 30, 0.16);
-  border: 1px solid rgba(58, 42, 30, 0.42);
+  border: 1px solid rgba(58, 42, 30, 0.44);
   overflow: hidden;
 }
 
 .combat-hp-ghost {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgba(217, 134, 62, 0.55);
+  background: rgba(217, 134, 62, 0.58);
 }
 
 .combat-hp-fill {
@@ -1208,10 +1310,40 @@
   white-space: nowrap;
 }
 
-@keyframes combat-cutaway-slide-in {
+@keyframes battle-dive-bar-in {
   from {
-    opacity: 0.92;
-    transform: translate(-50%, -8px) scale(0.98);
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes battle-co-cutin-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(-36px) scale(0.95);
+  }
+  16% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0.96;
+    transform: translateX(-4px) scale(0.99);
+  }
+}
+
+@keyframes combat-cutaway-slide-up {
+  from {
+    opacity: 0.88;
+    transform: translate(-50%, 14px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -1241,7 +1373,7 @@
   }
   to {
     opacity: 1;
-    transform: scale(1) rotate(-6deg);
+    transform: scale(1) rotate(-5deg);
   }
 }
 
@@ -1249,10 +1381,11 @@
   .combat-cutaway-wrap,
   .combat-cutaway-pane.is-hit,
   .combat-hit-burst,
-  .combat-stamp-tag {
+  .combat-stamp-tag,
+  .battle-dive-bar,
+  .battle-co-cutin {
     animation: none !important;
   }
-  .combat-unit-sticker,
   .combat-hp-fill,
   .interlude-backdrop-img {
     transition: none !important;

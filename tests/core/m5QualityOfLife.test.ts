@@ -271,7 +271,14 @@ describe('M5.3 Enemy danger zone, 3D overlay, preferences, and audio volume slid
     const storage = makeMemoryStorage();
     expect(loadUserPreferences(storage)).toEqual(DEFAULT_USER_PREFERENCES);
     saveUserPreferences(
-      { bgmVolume: 0.45, sfxVolume: 0.65, audioMuted: false, qualityPreset: 'eco', combatCutaway: false },
+      {
+        bgmVolume: 0.45,
+        sfxVolume: 0.65,
+        audioMuted: false,
+        qualityPreset: 'eco',
+        combatCutaway: false,
+        battleCameraMode: 'dramatic_only'
+      },
       storage
     );
     expect(loadUserPreferences(storage)).toEqual({
@@ -279,7 +286,8 @@ describe('M5.3 Enemy danger zone, 3D overlay, preferences, and audio volume slid
       sfxVolume: 0.65,
       audioMuted: false,
       qualityPreset: 'eco',
-      combatCutaway: false
+      combatCutaway: false,
+      battleCameraMode: 'dramatic_only'
     });
 
     // BgmController volume scale updates active audio element live

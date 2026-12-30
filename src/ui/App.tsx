@@ -132,6 +132,7 @@ import {
   hasSavedQualityPreset,
   loadUserPreferences,
   saveUserPreferences,
+  type BattleCameraMode,
   type QualityPreset
 } from './userPreferences';
 import { TERRAIN_DEFS } from '../data/terrain';
@@ -174,10 +175,13 @@ import { EndgameCinematicOverlay, type EndgameStage } from './EndgameCinematicOv
 import { ProfileSlotsModal } from './ProfileSlotsModal';
 import { pickCoEndgameSpeech, type CoEndgameSpeech } from '../data/coEndgameSpeeches';
 import {
+  BATTLE_DIVE_IN_MS,
   BATTLE_MOVE_STEP_MS,
   buildStagedVisualState,
   computeBattleTimeline,
-  type BattleTimeline
+  shouldTriggerBattleDive,
+  type BattleTimeline,
+  type BattleTimelineOptions
 } from '../render/battlePacing';
 import { attachInputListeners } from '../input';
 import { hexToWorld } from '../render/hexGeometry';
@@ -359,6 +363,13 @@ export function App() {
   );
   const combatCutawayEnabledRef = useRef<boolean>(initialPrefs.combatCutaway);
   combatCutawayEnabledRef.current = combatCutawayEnabled;
+  const [battleCameraMode, setBattleCameraMode] = useState<BattleCameraMode>(
+    initialPrefs.battleCameraMode
+  );
+  const battleCameraModeRef = useRef<BattleCameraMode>(initialPrefs.battleCameraMode);
+  battleCameraModeRef.current = battleCameraMode;
+  const [battleDiveActive, setBattleDiveActive] = useState(false);
+  const battleDiveTimersRef = useRef<Set<number>>(new Set());
   const [combatCutawayEvent, setCombatCutawayEvent] = useState<CombatCutawayEvent | null>(null);
   const combatCutawaySeqRef = useRef(1);
   const combatCutawayTimerRef = useRef<number | null>(null);
@@ -433,6 +444,12 @@ export function App() {
       window.clearTimeout(id);
     }
     battleStageTimersRef.current.clear();
+    for (const id of battleDiveTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    battleDiveTimersRef.current.clear();
+    rendererRef.current?.endBattleDiveCamera(true);
+    setBattleDiveActive(false);
     setStagedVisualState(null);
   };
 
@@ -754,10 +771,11 @@ export function App() {
     nextState: GameState,
     cmd: Command,
     events: readonly DomainEvent[],
-    isFastAi = false
+    isFastAi = false,
+    options?: BattleTimelineOptions
   ): BattleTimeline | null => {
     clearBattleStaging();
-    const timeline = computeBattleTimeline(prevState, nextState, cmd, events, isFastAi);
+    const timeline = computeBattleTimeline(prevState, nextState, cmd, events, isFastAi, options);
     if (!timeline || timeline.stages.length === 0) {
       return null;
     }
@@ -804,6 +822,14 @@ export function App() {
       combatCutawayTimerRef.current = null;
     }
     setCombatCutawayEvent(null);
+    if (battleDiveActive || rendererRef.current?.isBattleDiveActive()) {
+      for (const id of battleDiveTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      battleDiveTimersRef.current.clear();
+      rendererRef.current?.endBattleDiveCamera(false);
+      setBattleDiveActive(false);
+    }
   };
 
   const triggerAttackPaperFx = (
@@ -847,6 +873,10 @@ export function App() {
             ? seamEv.damage
             : 35;
     const counterDamage = atkEv?.type === 'UnitAttacked' ? atkEv.counterDamage : 0;
+    const isIndirect =
+      Math.abs(attackerFrom.x - target.x) + Math.abs(attackerFrom.y - target.y) > 1 ||
+      Boolean(prevAtk && UNIT_DEFS[prevAtk.type].isIndirect);
+    const diveEnabled = Boolean(timeline?.hasDive && !isFastAi);
     const moveDelaySec = timeline
       ? timeline.attackerFireMs / 1000
       : computeAttackStartDelaySec(path.length);
@@ -857,6 +887,11 @@ export function App() {
         : null;
     const attackerHitSec =
       timeline && timeline.attackerHitMs !== null ? timeline.attackerHitMs / 1000 : null;
+    const aimLeadSec = diveEnabled
+      ? Math.max(0.18, BATTLE_DIVE_IN_MS / 1000 - 0.05)
+      : isFastAi
+        ? 0
+        : 0.10;
     rendererRef.current?.triggerCombatFx(
       unitId,
       attackerFrom,
@@ -865,6 +900,12 @@ export function App() {
       destroyedAttacker,
       {
         defenderUnitId: prevDef?.id ?? null,
+        attackerUnitType: prevAtk?.type ?? null,
+        attackerAmmo: prevAtk?.ammo ?? null,
+        defenderUnitType: prevDef?.type ?? null,
+        defenderAmmo: prevDef?.ammo ?? null,
+        isIndirect,
+        aimLeadSec,
         damage,
         counterDamage,
         moveDelaySec,
@@ -876,7 +917,61 @@ export function App() {
         destroyedAttackerUnit: destroyedAttacker && prevAtk ? prevAtk : null
       }
     );
-    if (combatCutawayEnabledRef.current) {
+
+    // 驱动真 3D Walk-In 战地俯冲机位（严格对齐时间轴，不触发 AI 回合俯冲）
+    if (diveEnabled && timeline) {
+      for (const id of battleDiveTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      battleDiveTimersRef.current.clear();
+      const holdBattleDive =
+        typeof window !== 'undefined' &&
+        (new URLSearchParams(window.location.search).has('hold_battle_dive') ||
+          new URLSearchParams(window.location.search).has('hold_cutaway'));
+      const diveStartMs = timeline.diveInStartMs ?? 0;
+      const startDive = (): void => {
+        setBattleDiveActive(true);
+        rendererRef.current?.beginBattleDiveCamera(attackerFrom, target, {
+          isIndirect,
+          diveDurationSec: Math.max(0.20, timeline.diveInDurationMs / 1000)
+        });
+      };
+      if (diveStartMs <= 0) {
+        startDive();
+      } else {
+        const startTid = window.setTimeout(() => {
+          battleDiveTimersRef.current.delete(startTid);
+          startDive();
+        }, diveStartMs);
+        battleDiveTimersRef.current.add(startTid);
+      }
+      if (timeline.defenderCounterFireMs !== null) {
+        const shiftAtMs = Math.max(
+          timeline.defenderHitMs + 130,
+          timeline.defenderCounterFireMs - 110
+        );
+        const shiftTid = window.setTimeout(() => {
+          battleDiveTimersRef.current.delete(shiftTid);
+          rendererRef.current?.shiftBattleDiveCameraForCounter(target, attackerFrom);
+        }, shiftAtMs);
+        battleDiveTimersRef.current.add(shiftTid);
+      }
+      if (!holdBattleDive) {
+        const pullOutTid = window.setTimeout(() => {
+          battleDiveTimersRef.current.delete(pullOutTid);
+          rendererRef.current?.endBattleDiveCamera(false);
+        }, timeline.settleMs);
+        battleDiveTimersRef.current.add(pullOutTid);
+
+        const doneTid = window.setTimeout(() => {
+          battleDiveTimersRef.current.delete(doneTid);
+          setBattleDiveActive(false);
+        }, timeline.totalMs);
+        battleDiveTimersRef.current.add(doneTid);
+      }
+    }
+
+    if (combatCutawayEnabledRef.current || diveEnabled) {
       const cutaway = buildCombatCutawayEvent(
         prevState,
         nextState,
@@ -887,10 +982,15 @@ export function App() {
         combatCutawaySeqRef.current++,
         {
           fastAi: isFastAi,
+          diveActive: diveEnabled,
           moveDelayMs: timeline ? timeline.attackerFireMs : Math.round(moveDelaySec * 1000),
           impactAtMs: timeline ? timeline.defenderHitMs : undefined,
           counterAtMs: timeline ? timeline.attackerHitMs : undefined,
-          totalDurationMs: timeline ? timeline.totalMs + (isFastAi ? 120 : 280) : undefined
+          totalDurationMs: timeline
+            ? diveEnabled
+              ? timeline.totalMs
+              : timeline.totalMs + (isFastAi ? 120 : 200)
+            : undefined
         }
       );
       if (cutaway) {
@@ -900,8 +1000,9 @@ export function App() {
         setCombatCutawayEvent(cutaway);
         const holdCutaway =
           typeof window !== 'undefined' &&
-          new URLSearchParams(window.location.search).has('hold_cutaway');
-        const totalMs = holdCutaway ? 45000 : cutaway.durationMs + cutaway.delayMs;
+          (new URLSearchParams(window.location.search).has('hold_cutaway') ||
+            new URLSearchParams(window.location.search).has('hold_battle_dive'));
+        const totalMs = holdCutaway ? 45000 : cutaway.durationMs;
         combatCutawayTimerRef.current = window.setTimeout(() => {
           combatCutawayTimerRef.current = null;
           setCombatCutawayEvent(null);
@@ -1259,8 +1360,14 @@ export function App() {
       const atkEv = events.find((e) => e.type === 'UnitAttacked');
       const hasHitDamage =
         Boolean(atkEv) || events.some((e) => e.type === 'PipeSeamDamaged' || e.type === 'BossDamaged');
+      const isHeavyHit =
+        (atkEv?.type === 'UnitAttacked' && atkEv.damage >= 50) ||
+        Boolean(atk && (atk.type === 'HOW' || atk.type === 'KAT' || atk.type === 'LEV' || atk.type === 'WLK'));
       if (hasHitDamage) {
-        scheduleAudioTimeout(() => soundBankRef.current?.play('hit_impact'), defHitDelayMs);
+        scheduleAudioTimeout(
+          () => soundBankRef.current?.play(isHeavyHit ? 'hit_heavy' : 'hit_impact'),
+          defHitDelayMs
+        );
       }
       const hasCounter = Boolean(atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0);
       if (hasCounter) {
@@ -1388,12 +1495,51 @@ export function App() {
       latestRef.current.hoveredCoord = null;
       setHoveredCoord(null);
       const movedEv = nextEvents.find((e) => e.type === 'UnitMoved');
+      let diveOpt: BattleTimelineOptions | undefined;
+      if (commandToDispatch.type === 'Attack') {
+        const atkUnit = cur.matchState.units.find((u) => u.id === commandToDispatch.unitId);
+        const atkEndPos =
+          commandToDispatch.path.length > 0
+            ? commandToDispatch.path[commandToDispatch.path.length - 1]!
+            : atkUnit?.pos ?? commandToDispatch.target;
+        const isIndirectAttack =
+          Math.abs(atkEndPos.x - commandToDispatch.target.x) +
+            Math.abs(atkEndPos.y - commandToDispatch.target.y) >
+            1 || Boolean(atkUnit && UNIT_DEFS[atkUnit.type].isIndirect);
+        const atkEv = nextEvents.find((e) => e.type === 'UnitAttacked');
+        const bossEv = nextEvents.find((e) => e.type === 'BossDamaged');
+        const seamEv = nextEvents.find((e) => e.type === 'PipeSeamDamaged');
+        const dmgVal =
+          atkEv?.type === 'UnitAttacked'
+            ? atkEv.damage
+            : bossEv?.type === 'BossDamaged'
+              ? bossEv.damage
+              : seamEv?.type === 'PipeSeamDamaged'
+                ? seamEv.damage
+                : 0;
+        const prevDef = getUnitAt(cur.matchState, commandToDispatch.target);
+        const nextDef = getUnitAt(nextState, commandToDispatch.target);
+        const targetKilled = Boolean(prevDef && (!nextDef || nextDef.id !== prevDef.id));
+        const attackerKilled = Boolean(
+          atkUnit && !nextState.units.some((u) => u.id === commandToDispatch.unitId)
+        );
+        const activePlayerObj = cur.matchState.players[cur.matchState.activePlayer];
+        const enableDive = shouldTriggerBattleDive(battleCameraModeRef.current, true, {
+          damage: dmgVal,
+          targetKilled,
+          attackerKilled,
+          isBossOrSeam: Boolean(bossEv || seamEv),
+          hasActivePower: Boolean(activePlayerObj && activePlayerObj.activePower !== 'none')
+        });
+        diveOpt = { enableDive, isIndirect: isIndirectAttack };
+      }
       const timeline = startBattleStaging(
         cur.matchState,
         nextState,
         commandToDispatch,
         nextEvents,
-        false
+        false,
+        diveOpt
       );
       const moveMs =
         timeline?.moveDurationMs ??
@@ -1910,9 +2056,10 @@ export function App() {
       audioMuted,
       qualityPreset,
       combatCutaway: combatCutawayEnabled,
+      battleCameraMode,
       difficulty
     });
-  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset, combatCutawayEnabled, difficulty]);
+  }, [bgmVolume, sfxVolume, audioMuted, qualityPreset, combatCutawayEnabled, battleCameraMode, difficulty]);
 
   useEffect(() => {
     if (titleOpen) {
@@ -2236,6 +2383,23 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isTurnBannerPaused, isAiTurn]);
+
+  useEffect(() => {
+    if (!battleDiveActive) {
+      return;
+    }
+    const onSkipDiveKey = (ev: KeyboardEvent): void => {
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) {
+        return;
+      }
+      if (ev.key === ' ' || ev.key === 'Spacebar' || ev.key === 'Escape') {
+        ev.preventDefault();
+        dismissCombatCutaway();
+      }
+    };
+    window.addEventListener('keydown', onSkipDiveKey);
+    return () => window.removeEventListener('keydown', onSkipDiveKey);
+  }, [battleDiveActive]);
 
   useEffect(() => {
     if (
@@ -3893,8 +4057,21 @@ export function App() {
     soundBankRef.current?.play('ui_tap');
   };
 
+  const handleBattleCameraModeChange = (mode: BattleCameraMode): void => {
+    setBattleCameraMode(mode);
+    if (mode === 'off') {
+      rendererRef.current?.endBattleDiveCamera(false);
+      setBattleDiveActive(false);
+    }
+    soundBankRef.current?.play('ui_tap');
+  };
+
   return (
-    <div class={`viewport-shell${viewportSize.isPortrait ? ' is-forced-landscape' : ''}`}>
+    <div
+      class={`viewport-shell${viewportSize.isPortrait ? ' is-forced-landscape' : ''}${
+        combatCutawayEvent !== null ? ' is-combat-strip-open' : ''
+      }`}
+    >
       <canvas ref={canvasRef} class="stage-canvas" />
 
       {viewMode === 'turntable' ? null : viewMode !== 'match' ? (
@@ -4010,7 +4187,10 @@ export function App() {
           }}
           onToggleAudioMute={toggleAudioMute}
         />
-      ) : endgameStage === 'banner' || endgameStage === 'co_speech' ? null : (
+      ) : endgameStage === 'banner' ||
+        endgameStage === 'co_speech' ||
+        battleDiveActive ||
+        combatCutawayEvent !== null ? null : (
         <MatchHud
           state={viewState}
           uiState={uiState}
@@ -4042,6 +4222,8 @@ export function App() {
           qualityPreset={qualityPreset}
           combatCutawayEnabled={combatCutawayEnabled}
           onToggleCombatCutaway={handleToggleCombatCutaway}
+          battleCameraMode={battleCameraMode}
+          onBattleCameraModeChange={handleBattleCameraModeChange}
           undoCount={undoStack.length}
           undoLabel={undoStack.length > 0 ? undoStack[undoStack.length - 1]!.label : null}
           dangerZoneActive={dangerZoneActive}
@@ -4312,7 +4494,11 @@ export function App() {
         !storyModalOpen &&
         !hotseatHandoffOpen &&
         !cutInBanner && (
-          <CombatCutawayOverlay event={combatCutawayEvent} onDismiss={dismissCombatCutaway} />
+          <CombatCutawayOverlay
+            event={combatCutawayEvent}
+            diveActive={battleDiveActive && Boolean(combatCutawayEvent?.diveActive)}
+            onDismiss={dismissCombatCutaway}
+          />
         )}
 
       {viewMode === 'match' &&

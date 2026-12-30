@@ -88,7 +88,7 @@ import {
   isSkirmishMapAllowedInBuild,
   isWebDemoBuild
 } from '../platform/buildTarget';
-import type { QualityPreset } from './userPreferences';
+import type { BattleCameraMode, QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
 import { CoPortraitSlot } from './CoPortraitSlot';
 import { formatSevenPowerOutcome, PowerCutInBanner, type CutInBannerPayload } from './PowerCutInBanner';
@@ -146,6 +146,8 @@ export interface MatchHudProps {
   readonly qualityPreset: QualityPreset;
   readonly combatCutawayEnabled: boolean;
   readonly onToggleCombatCutaway: () => void;
+  readonly battleCameraMode: BattleCameraMode;
+  readonly onBattleCameraModeChange: (mode: BattleCameraMode) => void;
   readonly undoCount: number;
   readonly undoLabel: string | null;
   readonly dangerZoneActive: boolean;
@@ -958,6 +960,7 @@ export function MatchHud(props: MatchHudProps) {
             sfxVolume={props.sfxVolume}
             qualityPreset={props.qualityPreset}
             combatCutawayEnabled={props.combatCutawayEnabled}
+            battleCameraMode={props.battleCameraMode}
             autoEndTurn={props.autoEndTurn}
             autoFocusEnabled={props.autoFocusEnabled}
             opponentMode={props.opponentMode}
@@ -966,6 +969,7 @@ export function MatchHud(props: MatchHudProps) {
             onToggleAudioMute={props.onToggleAudioMute}
             onQualityPresetChange={props.onQualityPresetChange}
             onToggleCombatCutaway={props.onToggleCombatCutaway}
+            onBattleCameraModeChange={props.onBattleCameraModeChange}
             onBgmVolumeChange={props.onBgmVolumeChange}
             onSfxVolumeChange={props.onSfxVolumeChange}
             onTogglePitch={props.onTogglePitch}

@@ -2197,24 +2197,15 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
   });
 
   test('m6-interlude-backdrops-replay-and-combat-cutaway', async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    // 1. 进入 0-1 战役 -> 触发 I0 幕间，验证水彩折纸 .webp 底图真实加载、选择红茶写入 choices 并截图
+    // 1. 点击战役模式默认先进入 I0 幕间，验证水彩折纸 .webp 底图真实加载、选择红茶写入 choices 并截图，随后跳过进入备战世界地图
     await page.goto('/?skip_welcome=1&prologue_idle_ms=0&instant_story=1&hold_cutaway=1');
     await waitForFrames(page, 2, 60_000);
     await page.getByTestId('title-campaign-btn').click();
-    await expect(page.getByTestId('world-map-view')).toBeVisible();
-
-    // 验证世界地图上 I0 幕间折页书签可见
-    await expect(page.getByTestId('world-interlude-bookmark-interlude_0')).toBeVisible();
-    await expect(page.getByTestId('world-drawer-interlude-btn')).toBeVisible();
-    expect(await collectButtonOverflows(page)).toEqual([]);
-
-    // 点击出击 0-1 自动触发 I0
-    await page.getByTestId('world-deploy-btn').click();
-    await expect(page.getByTestId('interlude-modal')).toBeVisible();
+    await expect(page.getByTestId('interlude-modal')).toBeVisible({ timeout: 15_000 });
     const backdropImg = page.getByTestId('interlude-backdrop-img-command_tent');
     await expect(backdropImg).toBeVisible();
     await expect
@@ -2240,9 +2231,16 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     );
     expect(savedChoices.interlude_0).toBe('tea');
 
-    // 跳过幕间与 0-1 战前卷宗进入实战棋盘
+    // 跳过幕间后进入备战世界地图，验证 I0 折页书签可见再出击 0-1
     await page.getByTestId('interlude-skip-btn').click();
     await expect(page.getByTestId('interlude-modal')).toBeHidden();
+    await expect(page.getByTestId('world-map-view')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('world-interlude-bookmark-interlude_0')).toBeVisible();
+    await expect(page.getByTestId('world-drawer-interlude-btn')).toBeVisible();
+    expect(await collectButtonOverflows(page)).toEqual([]);
+
+    // 出击 0-1 进入实战棋盘
+    await page.getByTestId('world-deploy-btn').click();
     await waitForFrames(page, 2, 60_000);
     if (await page.getByTestId('story-skip-btn').isVisible().catch(() => false)) {
       await page.getByTestId('story-skip-btn').dispatchEvent('click');
@@ -2284,8 +2282,8 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     await page.mouse.click(sctPt.x, sctPt.y);
 
     const cutaway = page.getByTestId('combat-cutaway-overlay');
-    await expect(cutaway).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 5_000 });
+    await expect(cutaway).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 20_000 });
     await waitForMoreFrames(page, 2, 30_000);
     await page.waitForTimeout(240);
     await page.screenshot({
@@ -2295,7 +2293,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     // 4. 回到主菜单打开战情档案馆：校验「幕间手记」分栏重温 & 羁绊手账记忆彩蛋
     await page.goto('/?skip_welcome=1&prologue_idle_ms=0&instant_story=1');
-    await waitForFrames(page, 2, 60_000);
+    await expect(page.getByTestId('title-archive-btn')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('title-archive-btn').click();
     await expect(page.getByTestId('archive-modal')).toBeVisible();
 
@@ -2651,6 +2649,86 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
 
     await page.getByTestId('speech-launcher-btn').click();
     await expect(page.getByTestId('launcher-modal')).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('battle-walkin-dive-camera-and-compact-strip', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?autostart=1&map=prologue_0_1&skip_welcome=1&skip_interlude=1&instant_story=1&hold_battle_dive=1');
+    await waitForFrames(page, 2, 60_000);
+
+    // 跳过开场剧情与引导便签
+    for (let i = 0; i < 12; i++) {
+      const skipStory = page.getByTestId('story-skip-btn');
+      if (await skipStory.isVisible().catch(() => false)) {
+        await skipStory.click();
+        await page.waitForTimeout(160);
+      } else {
+        break;
+      }
+    }
+    const turnBanner = page.getByTestId('turn-transition-banner');
+    if (await turnBanner.isVisible().catch(() => false)) {
+      await turnBanner.click();
+      await page.waitForTimeout(180);
+    }
+    if (await page.getByTestId('tutorial-sticky').isVisible().catch(() => false)) {
+      await page.getByTestId('dismiss-hint-btn').dispatchEvent('click');
+    }
+    const gotItBtn = page.getByRole('button', { name: '知道了' });
+    if (await gotItBtn.isVisible().catch(() => false)) {
+      await gotItBtn.click();
+    }
+
+    // 校验设置抽屉中的战地俯冲镜头三档默认 player_dive
+    await page.getByTestId('settings-btn').dispatchEvent('click');
+    await expect(page.getByTestId('battle-cam-player_dive-btn')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('battle-cam-dramatic_only-btn')).toBeVisible();
+    await expect(page.getByTestId('battle-cam-off-btn')).toBeVisible();
+    await page.getByTestId('settings-btn').dispatchEvent('click');
+
+    // 触发玩家攻击（0-1 轻坦 (2,4) 移动至 (5,4) 攻击 (6,4) 侦察车）进入 3D Walk-In 俯冲镜头
+    await waitForMoreFrames(page, 3, 30_000);
+    const ltPt = await projectTile(page, 2, 4, 6);
+    await page.mouse.click(ltPt.x, ltPt.y);
+    await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦', { timeout: 10_000 });
+    await waitForMoreFrames(page, 3, 30_000);
+    const bridgePt = await projectTile(page, 5, 4, 12);
+    await page.mouse.click(bridgePt.x, bridgePt.y);
+    await expect(page.getByTestId('action-menu')).toBeVisible({ timeout: 10_000 });
+    await page.locator('[data-testid="action-menu"] button.is-danger').click();
+    await waitForMoreFrames(page, 2, 30_000);
+    const sctPt = await projectTile(page, 6, 4, 6);
+    await page.mouse.click(sctPt.x, sctPt.y);
+
+    // 校验俯冲画幅边 + 精简底边战报条出现且贴底不遮挡中心 3D 舞台
+    await expect(page.getByTestId('battle-dive-letterbox')).toBeVisible({ timeout: 15_000 });
+    const strip = page.getByTestId('combat-cutaway-overlay');
+    await expect(strip).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('settings-btn')).toHaveCount(0);
+
+    const stripBox = await strip.boundingBox();
+    expect(stripBox).not.toBeNull();
+    expect(stripBox!.y).toBeGreaterThan(560);
+    expect(stripBox!.height).toBeLessThan(110);
+
+    await waitForMoreFrames(page, 4, 30_000);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'battle-walkin-dive-1280x720.png') });
+
+    // 按空格提前跳过俯冲并恢复 MatchHud
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('battle-dive-letterbox')).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId('settings-btn')).toBeVisible({ timeout: 5_000 });
 
     expect(errors).toEqual([]);
   });

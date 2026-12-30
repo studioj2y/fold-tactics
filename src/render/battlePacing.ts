@@ -1,8 +1,10 @@
 import type { Command, Coord, DomainEvent, GameState, UnitState } from '../core/types';
 import { getUnitAt } from '../core/pathfinding';
+import type { BattleCameraMode } from '../ui/userPreferences';
 
 export type BattleVisualStage =
   | 'moving'
+  | 'dive_in'
   | 'attacker_fire'
   | 'defender_hit'
   | 'defender_counter'
@@ -13,10 +15,13 @@ export interface BattleTimeline {
   readonly isAttack: boolean;
   readonly hasMove: boolean;
   readonly hasCounter: boolean;
+  readonly hasDive: boolean;
   readonly attackerId: string | null;
   readonly attackerEndPos: Coord | null;
   readonly defenderId: string | null;
   readonly moveDurationMs: number;
+  readonly diveInStartMs: number | null;
+  readonly diveInDurationMs: number;
   readonly attackerFireMs: number;
   readonly defenderHitMs: number;
   readonly defenderCounterFireMs: number | null;
@@ -26,19 +31,60 @@ export interface BattleTimeline {
   readonly stages: readonly { readonly atMs: number; readonly stage: BattleVisualStage }[];
 }
 
+export interface BattleTimelineOptions {
+  readonly enableDive?: boolean;
+  readonly isIndirect?: boolean;
+}
+
 export const BATTLE_MOVE_STEP_MS = 100;
 export const BATTLE_MOVE_SETTLE_MS = 160;
+export const BATTLE_DIVE_IN_MS = 310;
+export const BATTLE_DIVE_PULLOUT_MS = 300;
+
+/**
+ * 判断本次交火是否应触发 3D Walk-In 俯冲战地机位（纯函数）：
+ * - AI 回合绝不俯冲（避免敌方连续行动导致晕镜头与拖慢节奏）；
+ * - player_dive（默认）：玩家每次主动攻击均平滑俯冲；
+ * - dramatic_only：仅重创(>=55%)、击杀、Boss/管线攻坚或 CO 技能激活时俯冲；
+ * - off：全程保持战术俯视视角。
+ */
+export function shouldTriggerBattleDive(
+  mode: BattleCameraMode,
+  isPlayerTurn: boolean,
+  meta: {
+    readonly damage: number;
+    readonly targetKilled: boolean;
+    readonly attackerKilled: boolean;
+    readonly isBossOrSeam: boolean;
+    readonly hasActivePower: boolean;
+  }
+): boolean {
+  if (!isPlayerTurn || mode === 'off') {
+    return false;
+  }
+  if (mode === 'player_dive') {
+    return true;
+  }
+  return (
+    meta.targetKilled ||
+    meta.attackerKilled ||
+    meta.damage >= 55 ||
+    meta.isBossOrSeam ||
+    meta.hasActivePower
+  );
+}
 
 /**
  * 计算一次指令的清晰分阶段演出时间轴（纯函数，供音效、3D 特效、血量/减员切换与变灰同步驱动）：
- * 移动 → 进攻方开火 → 防御方受击（减员） → 防御方反击 → 进攻方受击（减员） → 结算变灰。
+ * 移动 → [可选：3D 俯冲入场与瞄准前摇] → 进攻方开火 → 防御方受击（减员） → 防御方反击 → 进攻方受击（减员） → 结算变灰（镜头拉回）。
  */
 export function computeBattleTimeline(
   prevState: GameState,
   _nextState: GameState,
   cmd: Command,
   events: readonly DomainEvent[],
-  isFastAi = false
+  isFastAi = false,
+  options?: BattleTimelineOptions
 ): BattleTimeline | null {
   const scale = isFastAi ? 0.45 : 1.0;
   const movedEv = events.find((e) => e.type === 'UnitMoved');
@@ -70,10 +116,13 @@ export function computeBattleTimeline(
       isAttack: false,
       hasMove: true,
       hasCounter: false,
+      hasDive: false,
       attackerId: unitId,
       attackerEndPos: 'path' in cmd && cmd.path.length > 0 ? cmd.path[cmd.path.length - 1]! : null,
       defenderId: null,
       moveDurationMs,
+      diveInStartMs: null,
+      diveInDurationMs: 0,
       attackerFireMs: settleMs,
       defenderHitMs: settleMs,
       defenderCounterFireMs: null,
@@ -92,15 +141,26 @@ export function computeBattleTimeline(
   const defenderId =
     atkEv && atkEv.type === 'UnitAttacked' ? atkEv.defenderId : prevDef?.id ?? null;
   const hasCounter = Boolean(atkEv && atkEv.type === 'UnitAttacked' && atkEv.counterDamage > 0);
+  const hasDive = Boolean(options?.enableDive && !isFastAi);
+  const diveInDurationMs = hasDive ? BATTLE_DIVE_IN_MS : 0;
+  const diveInStartMs = hasDive ? moveDurationMs : null;
 
-  const aimLeadMs = hasMove ? moveDurationMs : Math.round(70 * scale);
+  const aimLeadMs = hasDive
+    ? moveDurationMs + diveInDurationMs
+    : hasMove
+      ? moveDurationMs
+      : Math.round(70 * scale);
+  const flightMs = options?.isIndirect ? 290 : 210;
   const attackerFireMs = aimLeadMs;
-  const defenderHitMs = attackerFireMs + Math.round(210 * scale);
-  const defenderHitHoldMs = Math.round(380 * scale);
+  const defenderHitMs = attackerFireMs + Math.round(flightMs * scale);
+  const defenderHitHoldMs = Math.round((hasDive ? 410 : 380) * scale);
 
   const stages: Array<{ readonly atMs: number; readonly stage: BattleVisualStage }> = [];
   if (hasMove) {
     stages.push({ atMs: 0, stage: 'moving' });
+  }
+  if (hasDive && diveInStartMs !== null) {
+    stages.push({ atMs: diveInStartMs, stage: 'dive_in' });
   }
   stages.push({ atMs: attackerFireMs, stage: 'attacker_fire' });
   stages.push({ atMs: defenderHitMs, stage: 'defender_hit' });
@@ -112,7 +172,7 @@ export function computeBattleTimeline(
   if (hasCounter) {
     defenderCounterFireMs = defenderHitMs + defenderHitHoldMs + Math.round(70 * scale);
     attackerHitMs = defenderCounterFireMs + Math.round(210 * scale);
-    settleMs = attackerHitMs + Math.round(360 * scale);
+    settleMs = attackerHitMs + Math.round((hasDive ? 390 : 360) * scale);
     stages.push({ atMs: defenderCounterFireMs, stage: 'defender_counter' });
     stages.push({ atMs: attackerHitMs, stage: 'attacker_hit' });
   } else {
@@ -120,16 +180,19 @@ export function computeBattleTimeline(
   }
 
   stages.push({ atMs: settleMs, stage: 'settle' });
-  const totalMs = settleMs + Math.round(220 * scale);
+  const totalMs = settleMs + Math.round((hasDive ? BATTLE_DIVE_PULLOUT_MS : 220) * scale);
 
   return {
     isAttack: true,
     hasMove,
     hasCounter,
+    hasDive,
     attackerId,
     attackerEndPos: cmd.path.length > 0 ? cmd.path[cmd.path.length - 1]! : null,
     defenderId,
     moveDurationMs,
+    diveInStartMs,
+    diveInDurationMs,
     attackerFireMs,
     defenderHitMs,
     defenderCounterFireMs,

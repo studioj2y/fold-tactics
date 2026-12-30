@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { localizeTerrainName, localizeUnitName, t, useLocale } from '../i18n';
 import type { CombatCutawayEvent, CombatCutawaySide } from './combatCutaway';
-import { resolveCoPortraitUrl } from './portraitResolver';
+import { resolveCoCutoutPortraitUrl, resolveCoPortraitUrl } from './portraitResolver';
 
 export interface CombatCutawayOverlayProps {
   readonly event: CombatCutawayEvent | null;
+  readonly diveActive?: boolean;
   readonly onDismiss?: () => void;
 }
 
@@ -20,12 +21,12 @@ function formatHpTransition(side: CombatCutawaySide, destroyedLabel: string): st
   const before = toDisplayPips(side.hpBefore, side.maxHp);
   const after = toDisplayPips(side.hpAfter, side.maxHp);
   if (side.destroyed) {
-    return `${before} → 0 · ${destroyedLabel}`;
+    return `${before}➜0 · ${destroyedLabel}`;
   }
   if (before === after) {
     return `${after}/${side.maxHp === 100 ? 10 : side.maxHp}`;
   }
-  return `${before} → ${after}`;
+  return `${before}➜${after}`;
 }
 
 export function CombatCutawayOverlay(props: CombatCutawayOverlayProps) {
@@ -34,7 +35,7 @@ export function CombatCutawayOverlay(props: CombatCutawayOverlayProps) {
   const [phase, setPhase] = useState<'enter' | 'impact' | 'counter'>('enter');
   const [brokenUrls, setBrokenUrls] = useState<Record<string, true>>({});
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ev) {
       setPhase('enter');
       return;
@@ -97,60 +98,114 @@ export function CombatCutawayOverlay(props: CombatCutawayOverlayProps) {
   const showAtkCounter = phase === 'counter' && ev.counterDamage > 0;
   const atkCoUrl = ev.attacker.coId ? resolveCoPortraitUrl(ev.attacker.coId, 'default') : null;
   const defCoUrl = ev.defender.coId ? resolveCoPortraitUrl(ev.defender.coId, 'default') : null;
+  const atkCutoutUrl = ev.attacker.coId
+    ? resolveCoCutoutPortraitUrl(ev.attacker.coId, ev.attackerPowerActive ? 'power' : 'serious')
+    : null;
 
   const destroyedWord = t('combat.destroyed', undefined, locale);
+  const showDiveChrome = props.diveActive !== undefined ? props.diveActive : ev.diveActive;
 
   return (
-    <div
-      class={`combat-cutaway-wrap phase-${phase}`}
-      data-testid="combat-cutaway-overlay"
-      role="status"
-      aria-live="polite"
-      onClick={props.onDismiss}
-    >
-      <div class="combat-cutaway-card">
-        <span class="combat-cutaway-tape is-left" aria-hidden="true" />
-        <span class="combat-cutaway-tape is-right" aria-hidden="true" />
-
-        {/* 左侧：进攻方卡纸贴片 */}
+    <>
+      {showDiveChrome && (
         <div
-          class={`combat-cutaway-pane is-attacker faction-pane-${ev.attacker.faction} ${
-            showAtkCounter ? 'is-hit' : ''
-          } ${showAtkCounter && ev.attacker.destroyed ? 'is-ko' : ''}`}
+          class="battle-dive-frame"
+          data-testid="battle-dive-letterbox"
+          aria-hidden="true"
         >
-          <div class="combat-pane-top">
-            <span class="combat-pane-unit">{atkName}</span>
-            <span class="combat-pane-terrain">
-              {atkTerrain}
-              {ev.attacker.defenseStars > 0 ? ` ★${ev.attacker.defenseStars}` : ''}
+          <div class="battle-dive-bar is-top">
+            <span class="battle-dive-skip-hint">
+              {t('combat.diveSkipHint', undefined, locale)}
             </span>
           </div>
+          <div class="battle-dive-bar is-bottom" />
+        </div>
+      )}
 
-          <div class="combat-pane-stage">
-            {atkCoUrl && !brokenUrls[atkCoUrl] && (
-              <span class="combat-co-stamp">
-                <img
-                  src={atkCoUrl}
-                  alt=""
-                  class="combat-co-stamp-img"
-                  decoding="async"
-                  onError={() => markBroken(atkCoUrl)}
-                />
-              </span>
-            )}
-            {ev.attacker.stickerUrl && !brokenUrls[ev.attacker.stickerUrl] ? (
-              <img
-                src={ev.attacker.stickerUrl}
-                alt={atkName}
-                class={`combat-unit-sticker is-attacker-sticker ${
-                  showAtkCounter && ev.attacker.destroyed ? 'is-folded-down' : ''
-                }`}
-                decoding="async"
-                onError={() => markBroken(ev.attacker.stickerUrl!)}
-              />
-            ) : (
-              <span class="combat-sticker-fallback">{atkName}</span>
-            )}
+      {showDiveChrome && ev.showCoCutIn && atkCutoutUrl && !brokenUrls[atkCutoutUrl] && (
+        <div
+          class={`battle-co-cutin faction-cutin-${ev.attacker.faction}`}
+          data-testid="battle-co-cutin"
+          aria-hidden="true"
+        >
+          <img
+            src={atkCutoutUrl}
+            alt=""
+            class="battle-co-cutin-img"
+            decoding="async"
+            onError={() => markBroken(atkCutoutUrl)}
+          />
+          <span class="battle-co-cutin-tag">
+            {ev.defender.destroyed ? 'KO!' : ev.stampTag}
+          </span>
+        </div>
+      )}
+
+      <div
+        class={`combat-cutaway-wrap is-compact-strip phase-${phase} ${showDiveChrome ? 'is-dive-active' : ''}`}
+        data-testid="combat-cutaway-overlay"
+        role="status"
+        aria-live="polite"
+        onClick={props.onDismiss}
+      >
+        <div class="combat-cutaway-card is-compact-card">
+          <span class="combat-cutaway-tape is-left" aria-hidden="true" />
+          <span class="combat-cutaway-tape is-right" aria-hidden="true" />
+
+          {/* 左侧：进攻方精简血条与徽章 */}
+          <div
+            class={`combat-cutaway-pane is-attacker faction-pane-${ev.attacker.faction} ${
+              showAtkCounter ? 'is-hit' : ''
+            } ${showAtkCounter && ev.attacker.destroyed ? 'is-ko' : ''}`}
+          >
+            <div class="combat-strip-badge-col">
+              {atkCoUrl && !brokenUrls[atkCoUrl] ? (
+                <span class="combat-strip-avatar">
+                  <img
+                    src={atkCoUrl}
+                    alt=""
+                    class="combat-co-stamp-img"
+                    decoding="async"
+                    onError={() => markBroken(atkCoUrl)}
+                  />
+                </span>
+              ) : ev.attacker.stickerUrl && !brokenUrls[ev.attacker.stickerUrl] ? (
+                <span class="combat-strip-avatar is-sticker">
+                  <img
+                    src={ev.attacker.stickerUrl}
+                    alt={atkName}
+                    class="combat-strip-sticker-img"
+                    decoding="async"
+                    onError={() => markBroken(ev.attacker.stickerUrl!)}
+                  />
+                </span>
+              ) : null}
+            </div>
+
+            <div class="combat-strip-info">
+              <div class="combat-pane-top">
+                <span class="combat-pane-unit">{atkName}</span>
+                <span class="combat-pane-terrain">
+                  {atkTerrain}
+                  {ev.attacker.defenseStars > 0 ? ` ★${ev.attacker.defenseStars}` : ''}
+                </span>
+              </div>
+              <div class="combat-hp-row">
+                <div class="combat-hp-track">
+                  <div class="combat-hp-ghost" style={{ width: `${atkPctBefore}%` }} />
+                  <div
+                    class={`combat-hp-fill faction-bg-${ev.attacker.faction}`}
+                    style={{ width: `${showAtkCounter ? atkPctAfter : atkPctBefore}%` }}
+                  />
+                </div>
+                <span class="combat-hp-text">
+                  {showAtkCounter
+                    ? formatHpTransition(ev.attacker, destroyedWord)
+                    : `${toDisplayPips(ev.attacker.hpBefore, ev.attacker.maxHp)}/${ev.attacker.maxHp === 100 ? 10 : ev.attacker.maxHp}`}
+                </span>
+              </div>
+            </div>
+
             {showAtkCounter && (
               <span class="combat-hit-burst is-counter" data-testid="combat-counter-badge">
                 -{ev.counterDamage}%
@@ -158,110 +213,88 @@ export function CombatCutawayOverlay(props: CombatCutawayOverlayProps) {
             )}
           </div>
 
-          <div class="combat-hp-row">
-            <div class="combat-hp-track">
-              <div
-                class="combat-hp-ghost"
-                style={{ width: `${atkPctBefore}%` }}
-              />
-              <div
-                class={`combat-hp-fill faction-bg-${ev.attacker.faction}`}
-                style={{ width: `${showAtkCounter ? atkPctAfter : atkPctBefore}%` }}
-              />
-            </div>
-            <span class="combat-hp-text">
-              {showAtkCounter
-                ? formatHpTransition(ev.attacker, destroyedWord)
-                : `${toDisplayPips(ev.attacker.hpBefore, ev.attacker.maxHp)}/${ev.attacker.maxHp === 100 ? 10 : ev.attacker.maxHp}`}
+          {/* 中缝折痕 + 伤害数字与印章 */}
+          <div class="combat-cutaway-seam" aria-hidden="true">
+            <span class="combat-vs-chip">
+              {ev.isIndirect ? t('combat.indirect', undefined, locale) : 'VS'}
             </span>
-          </div>
-        </div>
-
-        {/* 中缝折痕 + 打击印章 */}
-        <div class="combat-cutaway-seam" aria-hidden="true">
-          <span class="combat-vs-chip">
-            {ev.isIndirect ? t('combat.indirect', undefined, locale) : 'VS'}
-          </span>
-          {showDefImpact && (
-            <span
-              class={`combat-stamp-tag ${ev.defender.destroyed ? 'is-ko-stamp' : ''}`}
-              data-testid="combat-stamp-tag"
-            >
-              {ev.stampTag}
-            </span>
-          )}
-        </div>
-
-        {/* 右侧：防守方卡纸贴片 */}
-        <div
-          class={`combat-cutaway-pane is-defender faction-pane-${ev.defender.faction} ${
-            showDefImpact ? 'is-hit' : ''
-          } ${showDefImpact && ev.defender.destroyed ? 'is-ko' : ''}`}
-        >
-          <div class="combat-pane-top">
-            <span class="combat-pane-terrain">
-              {defTerrain}
-              {ev.defender.defenseStars > 0 ? ` ★${ev.defender.defenseStars}` : ''}
-            </span>
-            <span class="combat-pane-unit">{defName}</span>
-          </div>
-
-          <div class="combat-pane-stage">
-            {defCoUrl && !brokenUrls[defCoUrl] && (
-              <span class="combat-co-stamp is-right">
-                <img
-                  src={defCoUrl}
-                  alt=""
-                  class="combat-co-stamp-img"
-                  decoding="async"
-                  onError={() => markBroken(defCoUrl)}
-                />
+            {showDefImpact && (
+              <span
+                class={`combat-stamp-tag ${ev.defender.destroyed ? 'is-ko-stamp' : ''}`}
+                data-testid="combat-stamp-tag"
+              >
+                {ev.stampTag}
               </span>
             )}
-            {ev.defender.stickerUrl && !brokenUrls[ev.defender.stickerUrl] ? (
-              <img
-                src={ev.defender.stickerUrl}
-                alt={defName}
-                class={`combat-unit-sticker is-defender-sticker ${
-                  showDefImpact && ev.defender.destroyed ? 'is-folded-down' : ''
-                }`}
-                decoding="async"
-                onError={() => markBroken(ev.defender.stickerUrl!)}
-              />
-            ) : (
-              <span class="combat-sticker-fallback">{defName}</span>
-            )}
+          </div>
+
+          {/* 右侧：防守方精简血条与徽章 */}
+          <div
+            class={`combat-cutaway-pane is-defender faction-pane-${ev.defender.faction} ${
+              showDefImpact ? 'is-hit' : ''
+            } ${showDefImpact && ev.defender.destroyed ? 'is-ko' : ''}`}
+          >
             {showDefImpact && (
               <span class="combat-hit-burst is-primary" data-testid="combat-damage-badge">
                 -{ev.damageDealt}%
               </span>
             )}
-            {showDefImpact && ev.counterDamage === 0 && !ev.defender.destroyed && (
-              <span class="combat-nocounter-pill">
-                {t('combat.noCounter', undefined, locale)}
-              </span>
-            )}
-          </div>
 
-          <div class="combat-hp-row">
-            <div class="combat-hp-track">
-              <div
-                class="combat-hp-ghost"
-                style={{ width: `${defPctBefore}%` }}
-              />
-              <div
-                class={`combat-hp-fill faction-bg-${ev.defender.faction}`}
-                style={{ width: `${showDefImpact ? defPctAfter : defPctBefore}%` }}
-              />
+            <div class="combat-strip-info">
+              <div class="combat-pane-top">
+                <span class="combat-pane-terrain">
+                  {defTerrain}
+                  {ev.defender.defenseStars > 0 ? ` ★${ev.defender.defenseStars}` : ''}
+                </span>
+                <span class="combat-pane-unit">{defName}</span>
+              </div>
+              <div class="combat-hp-row">
+                <span class="combat-hp-text" data-testid="combat-defender-hp">
+                  {showDefImpact
+                    ? formatHpTransition(ev.defender, destroyedWord)
+                    : `${toDisplayPips(ev.defender.hpBefore, ev.defender.maxHp)}/${ev.defender.maxHp === 100 ? 10 : ev.defender.maxHp}`}
+                </span>
+                <div class="combat-hp-track">
+                  <div class="combat-hp-ghost" style={{ width: `${defPctBefore}%` }} />
+                  <div
+                    class={`combat-hp-fill faction-bg-${ev.defender.faction}`}
+                    style={{ width: `${showDefImpact ? defPctAfter : defPctBefore}%` }}
+                  />
+                </div>
+              </div>
+              {showDefImpact && ev.counterDamage === 0 && !ev.defender.destroyed && (
+                <span class="combat-nocounter-pill">
+                  {t('combat.noCounter', undefined, locale)}
+                </span>
+              )}
             </div>
-            <span class="combat-hp-text" data-testid="combat-defender-hp">
-              {showDefImpact
-                ? formatHpTransition(ev.defender, destroyedWord)
-                : `${toDisplayPips(ev.defender.hpBefore, ev.defender.maxHp)}/${ev.defender.maxHp === 100 ? 10 : ev.defender.maxHp}`}
-            </span>
+
+            <div class="combat-strip-badge-col">
+              {defCoUrl && !brokenUrls[defCoUrl] ? (
+                <span class="combat-strip-avatar">
+                  <img
+                    src={defCoUrl}
+                    alt=""
+                    class="combat-co-stamp-img"
+                    decoding="async"
+                    onError={() => markBroken(defCoUrl)}
+                  />
+                </span>
+              ) : ev.defender.stickerUrl && !brokenUrls[ev.defender.stickerUrl] ? (
+                <span class="combat-strip-avatar is-sticker">
+                  <img
+                    src={ev.defender.stickerUrl}
+                    alt={defName}
+                    class="combat-strip-sticker-img"
+                    decoding="async"
+                    onError={() => markBroken(ev.defender.stickerUrl!)}
+                  />
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import { setLocale, t, type LocaleId } from '../i18n';
 import type { CameraPitch, IntegerZoom, SceneViewMode } from '../render/SceneRenderer';
 import type { ControlScheme } from './interaction';
-import type { QualityPreset } from './userPreferences';
+import type { BattleCameraMode, QualityPreset } from './userPreferences';
 
 export interface MatchHudSettingsDrawerProps {
   readonly locale: LocaleId;
@@ -14,6 +14,7 @@ export interface MatchHudSettingsDrawerProps {
   readonly sfxVolume: number;
   readonly qualityPreset: QualityPreset;
   readonly combatCutawayEnabled: boolean;
+  readonly battleCameraMode: BattleCameraMode;
   readonly autoEndTurn: boolean;
   readonly autoFocusEnabled: boolean;
   readonly opponentMode: 'ai' | 'hotseat';
@@ -22,6 +23,7 @@ export interface MatchHudSettingsDrawerProps {
   readonly onToggleAudioMute: () => void;
   readonly onQualityPresetChange: (preset: QualityPreset) => void;
   readonly onToggleCombatCutaway: () => void;
+  readonly onBattleCameraModeChange: (mode: BattleCameraMode) => void;
   readonly onBgmVolumeChange: (volume: number) => void;
   readonly onSfxVolumeChange: (volume: number) => void;
   readonly onTogglePitch: () => void;
@@ -102,6 +104,28 @@ export function MatchHudSettingsDrawer(props: MatchHudSettingsDrawerProps) {
               ? t('settings.cutawayOn', undefined, locale)
               : t('settings.cutawayOff', undefined, locale)}
           </button>
+        </div>
+      </div>
+      <div class="drawer-row">
+        <span class="drawer-label">{t('settings.battleCamera', undefined, locale)}</span>
+        <div class="drawer-seg">
+          {(
+            [
+              ['player_dive', t('settings.camPlayerDive', undefined, locale)],
+              ['dramatic_only', t('settings.camDramatic', undefined, locale)],
+              ['off', t('settings.camOff', undefined, locale)]
+            ] as const
+          ).map(([camMode, label]) => (
+            <button
+              key={camMode}
+              type="button"
+              class={`touch-btn ${props.battleCameraMode === camMode ? 'is-active' : ''}`}
+              data-testid={`battle-cam-${camMode}-btn`}
+              onClick={() => props.onBattleCameraModeChange(camMode)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
       <div class="drawer-row">

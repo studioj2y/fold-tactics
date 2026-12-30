@@ -12,6 +12,9 @@ export type SoundCueId =
   | 'fire_cannon'
   | 'fire_rocket'
   | 'fire_mg'
+  | 'fire_artillery'
+  | 'fire_air'
+  | 'fire_hover'
   | 'explode'
   | 'capture'
   | 'capture_tick'
@@ -27,7 +30,8 @@ export type SoundCueId =
   | 'power_tag'
   | 'boss_horn'
   | 'boss_bombard'
-  | 'hit_impact';
+  | 'hit_impact'
+  | 'hit_heavy';
 
 export interface AudioParamLike {
   setValueAtTime(value: number, startTime: number): void;
@@ -100,16 +104,22 @@ export function mapMoveTypeToCue(moveType: MoveType): SoundCueId {
 }
 
 export function mapAttackToCue(unitType: UnitTypeId, ammoBefore: number | null): SoundCueId {
+  if (ammoBefore !== null && ammoBefore <= 0) {
+    return 'fire_mg';
+  }
   if (unitType === 'KAT') {
     return 'fire_rocket';
   }
-  if (
-    unitType === 'INF' ||
-    unitType === 'SCT' ||
-    unitType === 'FLK' ||
-    unitType === 'GUN' ||
-    (ammoBefore !== null && ammoBefore <= 0)
-  ) {
+  if (unitType === 'HOW') {
+    return 'fire_artillery';
+  }
+  if (unitType === 'GUN') {
+    return 'fire_air';
+  }
+  if (unitType === 'HOV') {
+    return 'fire_hover';
+  }
+  if (unitType === 'INF' || unitType === 'SCT' || unitType === 'FLK') {
     return 'fire_mg';
   }
   return 'fire_cannon';
@@ -936,6 +946,27 @@ export class SoundBank {
           this.scheduleTone(ctx, now + i * 0.048, 0.032, 'square', 280 * jitter, 130 * jitter, 0.12, 950);
         }
         break;
+      case 'fire_artillery':
+        // 低沉高抛发射闷响 + 炮弹升空/下坠呼啸哨音
+        this.playFoleySlice(ctx, 'wood_stamp', now, 0.40, 0.74);
+        this.scheduleTone(ctx, now, 0.25, 'sawtooth', 150 * jitter, 38 * jitter, 0.42, 620);
+        this.scheduleNoise(ctx, now, 0.20, 'lowpass', 520 * jitter, 0.9, 0.30);
+        this.scheduleTone(ctx, now + 0.09, 0.17, 'sine', 780 * jitter, 310 * jitter, 0.13);
+        break;
+      case 'fire_air':
+        // 武装直升机掠袭气流嗖声 + 双联装点射
+        this.scheduleNoise(ctx, now, 0.22, 'bandpass', 1240 * jitter, 2.2, 0.24);
+        for (let i = 0; i < 2; i++) {
+          this.scheduleTone(ctx, now + 0.03 + i * 0.06, 0.055, 'sawtooth', 340 * jitter, 155 * jitter, 0.18, 1280);
+          this.scheduleNoise(ctx, now + 0.03 + i * 0.06, 0.045, 'bandpass', 1650 * jitter, 1.6, 0.20);
+        }
+        break;
+      case 'fire_hover':
+        // 气垫突击艇脉冲炮 + 水面气浪尾音
+        this.playFoleySlice(ctx, 'washi_tear', now, 0.18, 1.12);
+        this.scheduleTone(ctx, now, 0.18, 'triangle', 260 * jitter, 96 * jitter, 0.32);
+        this.scheduleNoise(ctx, now + 0.02, 0.18, 'bandpass', 1050 * jitter, 2.0, 0.24);
+        break;
       case 'explode':
         this.scheduleTone(ctx, now, 0.34, 'sine', 135 * jitter, 34 * jitter, 0.44);
         this.playFoleySlice(ctx, 'confetti_burst', now + 0.015, 0.40, 0.96);
@@ -983,6 +1014,12 @@ export class SoundBank {
         this.scheduleTone(ctx, now, 0.11, 'triangle', 215, 56, 0.40);
         this.scheduleTone(ctx, now + 0.01, 0.065, 'square', 360, 118, 0.16, 1250);
         this.scheduleNoise(ctx, now, 0.07, 'bandpass', 1080, 1.3, 0.28);
+        break;
+      case 'hit_heavy':
+        this.playFoleySlice(ctx, 'wood_stamp', now, 0.32, 0.78);
+        this.scheduleTone(ctx, now, 0.18, 'sine', 165 * jitter, 38 * jitter, 0.48);
+        this.scheduleTone(ctx, now + 0.012, 0.09, 'sawtooth', 310 * jitter, 82 * jitter, 0.22, 980);
+        this.scheduleNoise(ctx, now, 0.14, 'lowpass', 920 * jitter, 0.9, 0.34);
         break;
       case 'victory':
         this.playFoleySlice(ctx, 'wood_stamp', now, 0.30, 1.0);

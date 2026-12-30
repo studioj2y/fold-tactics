@@ -29,6 +29,9 @@ export interface CombatCutawayEvent {
   readonly counterDamage: number;
   readonly stampTag: 'KO!' | 'CRIT!' | 'BOOM!' | 'BANG!';
   readonly isIndirect: boolean;
+  readonly diveActive: boolean;
+  readonly showCoCutIn: boolean;
+  readonly attackerPowerActive: boolean;
   readonly delayMs: number;
   readonly impactAtMs?: number;
   readonly counterAtMs?: number | null;
@@ -81,6 +84,7 @@ export function buildCombatCutawayEvent(
   seqId: number,
   options?: {
     readonly fastAi?: boolean;
+    readonly diveActive?: boolean;
     readonly moveDelayMs?: number;
     readonly impactAtMs?: number;
     readonly counterAtMs?: number | null;
@@ -213,6 +217,14 @@ export function buildCombatCutawayEvent(
 
   const dist = Math.abs(attackerPos.x - target.x) + Math.abs(attackerPos.y - target.y);
   const fastAi = Boolean(options?.fastAi);
+  const diveActive = Boolean(options?.diveActive && !fastAi);
+  const atkPlayer = prevState.players[prevAtk.owner];
+  const attackerPowerActive = Boolean(atkPlayer && atkPlayer.activePower !== 'none');
+  const showCoCutIn = Boolean(
+    diveActive &&
+      attackerSide.coId &&
+      (defenderSide.destroyed || damageDealt >= 65 || attackerPowerActive)
+  );
   const delayMs = Math.max(0, Math.min(700, Math.round(options?.moveDelayMs ?? 0)));
   const durationMs =
     options?.totalDurationMs !== undefined
@@ -231,6 +243,9 @@ export function buildCombatCutawayEvent(
     counterDamage,
     stampTag: resolveStampTag(damageDealt, defenderSide.destroyed),
     isIndirect: dist > 1,
+    diveActive,
+    showCoCutIn,
+    attackerPowerActive,
     delayMs,
     impactAtMs: options?.impactAtMs,
     counterAtMs: options?.counterAtMs,

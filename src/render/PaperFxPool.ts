@@ -1,7 +1,53 @@
 import * as THREE from 'three';
-import type { Coord, FactionId, WeatherType } from '../core/types';
+import type { Coord, FactionId, UnitTypeId, WeatherType } from '../core/types';
 import { HEX_SLAB_HEIGHT, getBoardWorldBounds, hexToWorld, sampleMildBookArchY } from './hexGeometry';
 import { PAPER_PALETTE } from './palette';
+
+export type WeaponFxProfile =
+  | 'mg_burst'
+  | 'heavy_cannon'
+  | 'artillery_arc'
+  | 'rocket_salvo'
+  | 'air_dive'
+  | 'hover_skirmish'
+  | 'boss_cannon';
+
+/**
+ * 将兵种与弹药状态映射到 3D 差异化武器演出家族（纯函数）。
+ */
+export function resolveWeaponFxProfile(
+  unitType: UnitTypeId | null | undefined,
+  ammoBefore: number | null | undefined = null,
+  isIndirect = false
+): WeaponFxProfile {
+  if (!unitType) {
+    return isIndirect ? 'artillery_arc' : 'boss_cannon';
+  }
+  if (unitType === 'KAT') {
+    return 'rocket_salvo';
+  }
+  if (unitType === 'HOW') {
+    return 'artillery_arc';
+  }
+  if (unitType === 'GUN') {
+    return 'air_dive';
+  }
+  if (unitType === 'HOV') {
+    return 'hover_skirmish';
+  }
+  if (
+    unitType === 'INF' ||
+    unitType === 'SCT' ||
+    unitType === 'FLK' ||
+    (ammoBefore !== null && ammoBefore !== undefined && ammoBefore <= 0)
+  ) {
+    return 'mg_burst';
+  }
+  if (isIndirect) {
+    return 'artillery_arc';
+  }
+  return 'heavy_cannon';
+}
 
 interface PuffParticle {
   readonly mesh: THREE.Mesh;
@@ -12,6 +58,9 @@ interface PuffParticle {
   delay: number;
   age: number;
   readonly life: number;
+  readonly baseScale?: number;
+  readonly growScale?: number;
+  readonly maxOpacity?: number;
 }
 
 interface ConfettiShard {
@@ -37,6 +86,9 @@ interface TracerBeam {
   readonly endX: number;
   readonly endY: number;
   readonly endZ: number;
+  readonly arcHeight: number;
+  readonly widthScale: number;
+  readonly lengthScale: number;
   delay: number;
   age: number;
   readonly life: number;
@@ -45,7 +97,9 @@ interface TracerBeam {
 interface ImpactRing {
   readonly mesh: THREE.Mesh;
   readonly material: THREE.MeshBasicMaterial;
+  readonly startScale: number;
   readonly maxScale: number;
+  readonly peakOpacity: number;
   delay: number;
   age: number;
   readonly life: number;
@@ -55,6 +109,24 @@ interface ImpactBurst {
   readonly mesh: THREE.Mesh;
   readonly material: THREE.MeshBasicMaterial;
   readonly peakScale: number;
+  delay: number;
+  age: number;
+  readonly life: number;
+}
+
+interface AimGuideItem {
+  readonly mesh: THREE.Mesh;
+  readonly material: THREE.MeshBasicMaterial;
+  readonly peakOpacity: number;
+  delay: number;
+  age: number;
+  readonly life: number;
+}
+
+interface ScorchDecalItem {
+  readonly mesh: THREE.Mesh;
+  readonly material: THREE.MeshBasicMaterial;
+  readonly peakOpacity: number;
   delay: number;
   age: number;
   readonly life: number;
@@ -83,6 +155,10 @@ export interface AttackImpactOptions {
   readonly damage?: number;
   readonly delaySec?: number;
   readonly impactDelayOffsetSec?: number;
+  /** 武器家族差异化演出；缺省时保持经典精简 13-mesh 默认演出 */
+  readonly weaponProfile?: WeaponFxProfile;
+  /** 开火前的瞄准线/落地预警持续秒数（俯冲入场阶段展示） */
+  readonly aimLeadSec?: number;
 }
 
 function defaultHexSurfaceY(wx: number, cols: number, rows: number): number {
@@ -103,11 +179,25 @@ export class PaperFxPool {
   private readonly tracers: TracerBeam[] = [];
   private readonly rings: ImpactRing[] = [];
   private readonly bursts: ImpactBurst[] = [];
+  private readonly aimGuides: AimGuideItem[] = [];
+  private readonly scorchDecals: ScorchDecalItem[] = [];
   private readonly hops = new Map<string, MoveHopState>();
-  private readonly recoils = new Map<string, { elapsed: number; delay: number; dirX: number; dirZ: number }>();
+  private readonly recoils = new Map<
+    string,
+    {
+      elapsed: number;
+      delay: number;
+      dirX: number;
+      dirZ: number;
+      strength: number;
+      duration: number;
+      pitchKick: number;
+      airDive: boolean;
+    }
+  >();
   private readonly hitJolts = new Map<
     string,
-    { elapsed: number; delay: number; dirX: number; dirZ: number; strength: number }
+    { elapsed: number; delay: number; dirX: number; dirZ: number; strength: number; rapid: boolean }
   >();
 
   private readonly puffGeo = new THREE.CircleGeometry(0.18, 12);
@@ -115,6 +205,8 @@ export class PaperFxPool {
   private readonly tracerGeo = new THREE.PlaneGeometry(0.085, 0.58);
   private readonly ringGeo = new THREE.RingGeometry(0.18, 0.32, 20);
   private readonly burstGeo = new THREE.CircleGeometry(0.28, 4);
+  private readonly aimLineGeo = new THREE.PlaneGeometry(0.06, 1.0);
+  private readonly scorchGeo = new THREE.CircleGeometry(0.42, 8);
   private readonly rainGeo = new THREE.PlaneGeometry(0.032, 0.42);
   private readonly fleckGeo = new THREE.CircleGeometry(0.075, 6);
 
@@ -160,6 +252,7 @@ export class PaperFxPool {
     recoilZ: number;
     hitTiltX: number;
     hitTiltZ: number;
+    hitFlashAlpha: number;
   } | null {
     const hop = this.hops.get(unitId);
     let x = 0;
@@ -198,13 +291,32 @@ export class PaperFxPool {
     const recoil = this.recoils.get(unitId);
     let recoilX = 0;
     let recoilZ = 0;
+    let hitTiltX = 0;
+    let hitTiltZ = 0;
     if (recoil) {
       if (recoil.elapsed >= recoil.delay) {
-        const t = (recoil.elapsed - recoil.delay) / 0.18;
+        const t = (recoil.elapsed - recoil.delay) / recoil.duration;
         if (t < 1) {
-          const kick = Math.sin(t * Math.PI) * (1 - t) * 0.16;
-          recoilX = -recoil.dirX * kick;
-          recoilZ = -recoil.dirZ * kick;
+          if (recoil.airDive) {
+            // 空中单位俯冲掠袭前冲 -> 压低机身 -> 拉升回位
+            const lunge = Math.sin(t * Math.PI);
+            recoilX = recoil.dirX * lunge * 0.34;
+            recoilZ = recoil.dirZ * lunge * 0.34;
+            yLift += -Math.sin(t * Math.PI) * 0.14 + Math.sin(t * Math.PI * 2) * 0.04;
+            const divePitch = Math.sin(t * Math.PI) * (1 - t * 0.45) * 0.28;
+            hitTiltX += recoil.dirZ * divePitch;
+            hitTiltZ += -recoil.dirX * divePitch;
+          } else {
+            const kick = Math.sin(t * Math.PI) * (1 - t) * 0.16 * recoil.strength;
+            recoilX = -recoil.dirX * kick;
+            recoilZ = -recoil.dirZ * kick;
+            if (recoil.pitchKick > 0) {
+              const lift = Math.sin(t * Math.PI) * (1 - t) * recoil.pitchKick;
+              yLift += lift * 0.14;
+              hitTiltX += -recoil.dirZ * lift * 0.65;
+              hitTiltZ += recoil.dirX * lift * 0.65;
+            }
+          }
         } else {
           this.recoils.delete(unitId);
         }
@@ -212,27 +324,51 @@ export class PaperFxPool {
     }
 
     const jolt = this.hitJolts.get(unitId);
-    let hitTiltX = 0;
-    let hitTiltZ = 0;
+    let hitFlashAlpha = 0;
     if (jolt && jolt.elapsed >= jolt.delay) {
-      const t = (jolt.elapsed - jolt.delay) / 0.24;
+      const dur = jolt.rapid ? 0.28 : 0.24;
+      const t = (jolt.elapsed - jolt.delay) / dur;
       if (t < 1) {
+        const freq = jolt.rapid ? 4.5 : 2.5;
         const knock = Math.sin(t * Math.PI) * (1 - t) * 0.22 * jolt.strength;
         recoilX += jolt.dirX * knock;
         recoilZ += jolt.dirZ * knock;
         yLift += Math.sin(t * Math.PI) * 0.075 * jolt.strength;
-        const wobble = Math.sin(t * Math.PI * 2.5) * (1 - t) * 0.24 * jolt.strength;
-        hitTiltX = jolt.dirZ * wobble;
-        hitTiltZ = -jolt.dirX * wobble;
+        const wobble = Math.sin(t * Math.PI * freq) * (1 - t) * 0.24 * jolt.strength;
+        hitTiltX += jolt.dirZ * wobble;
+        hitTiltZ += -jolt.dirX * wobble;
+        // 受击瞬间暖白纸面闪光（前 0.11s 快速闪烁消退）
+        if (t < 0.45) {
+          hitFlashAlpha = Math.sin((t / 0.45) * Math.PI);
+        }
       } else {
         this.hitJolts.delete(unitId);
       }
     }
 
-    if (!hasHop && recoilX === 0 && recoilZ === 0 && hitTiltX === 0 && hitTiltZ === 0) {
+    if (
+      !hasHop &&
+      recoilX === 0 &&
+      recoilZ === 0 &&
+      hitTiltX === 0 &&
+      hitTiltZ === 0 &&
+      hitFlashAlpha === 0
+    ) {
       return null;
     }
-    return { hasHop, hopYaw, x, yLift, z, shadowScale, recoilX, recoilZ, hitTiltX, hitTiltZ };
+    return {
+      hasHop,
+      hopYaw,
+      x,
+      yLift,
+      z,
+      shadowScale,
+      recoilX,
+      recoilZ,
+      hitTiltX,
+      hitTiltZ,
+      hitFlashAlpha
+    };
   }
 
   public triggerAttack(
@@ -253,13 +389,63 @@ export class PaperFxPool {
     const nz = dz / len;
     const delaySec = Math.max(0, impactOptions?.delaySec ?? 0);
     const damage = Math.max(0, impactOptions?.damage ?? 35);
+    const profile = impactOptions?.weaponProfile;
 
     if (unitId) {
-      this.recoils.set(unitId, { elapsed: 0, delay: delaySec, dirX: nx, dirZ: nz });
+      const isHeavyRecoil = profile === 'heavy_cannon' || profile === 'boss_cannon' || profile === 'artillery_arc';
+      this.recoils.set(unitId, {
+        elapsed: 0,
+        delay: delaySec,
+        dirX: nx,
+        dirZ: nz,
+        strength: isHeavyRecoil ? 1.45 : profile === 'mg_burst' ? 0.68 : 1.0,
+        duration: profile === 'air_dive' ? 0.34 : isHeavyRecoil ? 0.24 : 0.18,
+        pitchKick: profile === 'heavy_cannon' || profile === 'boss_cannon' ? 0.34 : profile === 'artillery_arc' ? 0.42 : 0,
+        airDive: profile === 'air_dive'
+      });
     }
 
     const baseY = attackerSurfaceY ?? defaultHexSurfaceY(atkW.wx, cols, rows);
     const targetY = impactOptions?.targetSurfaceY ?? defaultHexSurfaceY(tgtW.wx, cols, rows);
+    const impactOffset = Math.max(0.075, impactOptions?.impactDelayOffsetSec ?? 0.075);
+    const impactDelay = delaySec + impactOffset;
+    const strength = Math.max(0.65, Math.min(1.45, damage / 45));
+
+    // 当显式指定 weaponProfile 时启用全套兵种差异化 3D 武器演出
+    if (profile) {
+      this.spawnProfiledAttackFx(
+        profile,
+        atkW.wx,
+        baseY,
+        atkW.wz,
+        tgtW.wx,
+        targetY,
+        tgtW.wz,
+        dx,
+        dz,
+        nx,
+        nz,
+        len,
+        delaySec,
+        impactOffset,
+        impactDelay,
+        damage,
+        strength,
+        impactOptions?.aimLeadSec ?? 0
+      );
+      if (impactOptions?.defenderUnitId) {
+        this.hitJolts.set(impactOptions.defenderUnitId, {
+          elapsed: 0,
+          delay: impactDelay,
+          dirX: nx,
+          dirZ: nz,
+          strength: profile === 'heavy_cannon' || profile === 'artillery_arc' || profile === 'boss_cannon' ? strength * 1.18 : strength,
+          rapid: profile === 'mg_burst' || profile === 'rocket_salvo'
+        });
+      }
+      return;
+    }
+
     const wx = atkW.wx + nx * 0.34;
     const wz = atkW.wz + nz * 0.34;
 
@@ -290,7 +476,6 @@ export class PaperFxPool {
       });
     }
 
-    const impactOffset = Math.max(0.075, impactOptions?.impactDelayOffsetSec ?? 0.075);
     // 弹道曳光条纹
     if (Math.hypot(dx, dz) > 0.1) {
       const tracerMat = new THREE.MeshBasicMaterial({
@@ -324,14 +509,14 @@ export class PaperFxPool {
         endX,
         endY,
         endZ,
+        arcHeight: 0,
+        widthScale: 1,
+        lengthScale: 1,
         delay: delaySec,
         age: 0,
         life: Math.max(0.085, impactOffset * 0.92)
       });
     }
-
-    const impactDelay = delaySec + impactOffset;
-    const strength = Math.max(0.65, Math.min(1.45, damage / 45));
 
     // 朱红印章冲击波纹圈
     const ringMat = new THREE.MeshBasicMaterial({
@@ -352,7 +537,9 @@ export class PaperFxPool {
     this.rings.push({
       mesh: ringMesh,
       material: ringMat,
+      startScale: 0.38,
       maxScale: 1.55 + Math.min(0.7, damage / 100),
+      peakOpacity: 0.94,
       delay: impactDelay,
       age: 0,
       life: 0.26
@@ -434,7 +621,611 @@ export class PaperFxPool {
         delay: impactDelay,
         dirX: nx,
         dirZ: nz,
-        strength
+        strength,
+        rapid: false
+      });
+    }
+  }
+
+  private spawnProfiledAttackFx(
+    profile: WeaponFxProfile,
+    atkX: number,
+    baseY: number,
+    atkZ: number,
+    tgtX: number,
+    targetY: number,
+    tgtZ: number,
+    dx: number,
+    dz: number,
+    nx: number,
+    nz: number,
+    len: number,
+    delaySec: number,
+    impactOffset: number,
+    impactDelay: number,
+    damage: number,
+    strength: number,
+    aimLeadSec: number
+  ): void {
+    const sideX = -nz;
+    const sideZ = nx;
+
+    // 1) 开火前地面瞄准折纸引导线 + 目标红环预警
+    if (aimLeadSec > 0.04 && len > 0.15) {
+      const aimStart = Math.max(0, delaySec - aimLeadSec);
+      const aimDur = Math.max(0.08, delaySec - aimStart + 0.04);
+      const guideMat = new THREE.MeshBasicMaterial({
+        color: profile === 'artillery_arc' || profile === 'rocket_salvo' ? PAPER_PALETTE.stampRed : PAPER_PALETTE.washiPath,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const guideMesh = new THREE.Mesh(this.aimLineGeo, guideMat);
+      guideMesh.position.set((atkX + tgtX) * 0.5, Math.max(baseY, targetY) + 0.055, (atkZ + tgtZ) * 0.5);
+      guideMesh.rotation.order = 'YXZ';
+      guideMesh.rotation.y = Math.atan2(dx, dz);
+      guideMesh.rotation.x = -Math.PI * 0.5;
+      guideMesh.scale.set(1, Math.max(0.3, len - 0.35), 1);
+      guideMesh.visible = aimStart <= 0;
+      guideMesh.renderOrder = 892;
+      guideMesh.userData.skipGtao = true;
+      this.group.add(guideMesh);
+      this.aimGuides.push({
+        mesh: guideMesh,
+        material: guideMat,
+        peakOpacity: 0.52,
+        delay: aimStart,
+        age: 0,
+        life: aimDur
+      });
+
+      const warnMat = new THREE.MeshBasicMaterial({
+        color: PAPER_PALETTE.stampRed,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const warnMesh = new THREE.Mesh(this.ringGeo, warnMat);
+      warnMesh.position.set(tgtX, targetY + 0.055, tgtZ);
+      warnMesh.rotation.x = -Math.PI * 0.5;
+      warnMesh.scale.set(1.15, 1.15, 1);
+      warnMesh.visible = aimStart <= 0;
+      warnMesh.renderOrder = 894;
+      warnMesh.userData.skipGtao = true;
+      this.group.add(warnMesh);
+      this.rings.push({
+        mesh: warnMesh,
+        material: warnMat,
+        startScale: 1.28,
+        maxScale: 0.72,
+        peakOpacity: 0.72,
+        delay: aimStart,
+        age: 0,
+        life: aimDur + (profile === 'artillery_arc' || profile === 'rocket_salvo' ? impactOffset * 0.8 : 0)
+      });
+    }
+
+    const addPuff = (
+      px: number,
+      py: number,
+      pz: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      color: string,
+      delay: number,
+      life: number,
+      baseScale = 0.65,
+      growScale = 1.15,
+      maxOpacity = 0.92
+    ): void => {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: maxOpacity,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this.puffGeo, mat);
+      mesh.position.set(px, py, pz);
+      mesh.rotation.x = -0.35;
+      mesh.visible = delay <= 0;
+      mesh.renderOrder = 900;
+      mesh.userData.skipGtao = true;
+      this.group.add(mesh);
+      this.puffs.push({ mesh, material: mat, vx, vy, vz, delay, age: 0, life, baseScale, growScale, maxOpacity });
+    };
+
+    const addTracer = (
+      sx: number,
+      sy: number,
+      sz: number,
+      ex: number,
+      ey: number,
+      ez: number,
+      color: string,
+      delay: number,
+      life: number,
+      arcHeight: number,
+      widthScale: number,
+      lengthScale: number
+    ): void => {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this.tracerGeo, mat);
+      mesh.position.set(sx, sy, sz);
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.y = Math.atan2(ex - sx, ez - sz);
+      mesh.rotation.x = -Math.PI * 0.5;
+      mesh.scale.set(widthScale, lengthScale, 1);
+      mesh.visible = delay <= 0;
+      mesh.renderOrder = 915;
+      mesh.userData.skipGtao = true;
+      this.group.add(mesh);
+      this.tracers.push({
+        mesh,
+        material: mat,
+        startX: sx,
+        startY: sy,
+        startZ: sz,
+        endX: ex,
+        endY: ey,
+        endZ: ez,
+        arcHeight,
+        widthScale,
+        lengthScale,
+        delay,
+        age: 0,
+        life: Math.max(0.06, life)
+      });
+    };
+
+    const addRing = (
+      rx: number,
+      ry: number,
+      rz: number,
+      color: string,
+      delay: number,
+      life: number,
+      startScale: number,
+      maxScale: number,
+      peakOpacity = 0.94
+    ): void => {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: peakOpacity,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this.ringGeo, mat);
+      mesh.position.set(rx, ry, rz);
+      mesh.rotation.x = -Math.PI * 0.5;
+      mesh.scale.set(startScale, startScale, 1);
+      mesh.visible = delay <= 0;
+      mesh.renderOrder = 905;
+      mesh.userData.skipGtao = true;
+      this.group.add(mesh);
+      this.rings.push({ mesh, material: mat, startScale, maxScale, peakOpacity, delay, age: 0, life });
+    };
+
+    const addBurst = (
+      bx: number,
+      by: number,
+      bz: number,
+      color: string,
+      delay: number,
+      life: number,
+      peakScale: number,
+      rotZ: number,
+      orderOffset = 0
+    ): void => {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this.burstGeo, mat);
+      mesh.position.set(bx, by, bz);
+      mesh.rotation.x = -0.35;
+      mesh.rotation.z = rotZ;
+      mesh.scale.set(0.2, 0.2, 1);
+      mesh.visible = delay <= 0;
+      mesh.renderOrder = 920 + orderOffset;
+      mesh.userData.skipGtao = true;
+      this.group.add(mesh);
+      this.bursts.push({ mesh, material: mat, peakScale, delay, age: 0, life });
+    };
+
+    const addSparks = (
+      sx: number,
+      sy: number,
+      sz: number,
+      count: number,
+      palette: readonly string[],
+      delay: number,
+      speedScale = 1,
+      liftBias = 1.05,
+      scale = 0.72
+    ): void => {
+      for (let i = 0; i < count; i++) {
+        const ang = (i / Math.max(1, count)) * Math.PI * 2 + 0.32;
+        const spd = (0.72 + (i % 3) * 0.28) * speedScale;
+        const sparkMat = new THREE.MeshBasicMaterial({
+          color: palette[i % palette.length]!,
+          transparent: true,
+          opacity: 1,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        const sparkMesh = new THREE.Mesh(this.shardGeo, sparkMat);
+        sparkMesh.position.set(sx, sy, sz);
+        sparkMesh.rotation.set(i * 0.5, i * 0.8, i * 0.35);
+        sparkMesh.scale.set(scale, scale, 1);
+        sparkMesh.visible = false;
+        sparkMesh.renderOrder = 912;
+        sparkMesh.userData.skipGtao = true;
+        this.group.add(sparkMesh);
+        this.confetti.push({
+          mesh: sparkMesh,
+          material: sparkMat,
+          vx: Math.cos(ang) * spd,
+          vy: liftBias + (i % 3) * 0.26,
+          vz: Math.sin(ang) * spd,
+          spinX: 5.0 + (i % 2) * 2.4,
+          spinY: 4.6 + (i % 3) * 1.8,
+          spinZ: 4.2 + (i % 2) * 2.0,
+          delay,
+          age: 0,
+          life: 0.34 + (i % 2) * 0.08
+        });
+      }
+    };
+
+    const muzzleX = atkX + nx * 0.36;
+    const muzzleZ = atkZ + nz * 0.36;
+    const sparkWarm = [PAPER_PALETTE.stampRed, PAPER_PALETTE.washiPath, PAPER_PALETTE.stickyYellow, PAPER_PALETTE.ink];
+
+    if (profile === 'mg_burst') {
+      // 轻武器/防空机炮：4 发错峰高速短曳光 + 侧向跳出纸弹壳 + 连点小爆闪
+      for (let shot = 0; shot < 4; shot++) {
+        const shotDelay = delaySec + shot * 0.036;
+        const lat = (shot % 2 === 0 ? 1 : -1) * 0.09;
+        addTracer(
+          muzzleX + sideX * lat,
+          baseY + 0.30,
+          muzzleZ + sideZ * lat,
+          tgtX + sideX * (lat * 1.2) - nx * 0.10,
+          targetY + 0.26 + (shot % 2) * 0.05,
+          tgtZ + sideZ * (lat * 1.2) - nz * 0.10,
+          shot % 2 === 0 ? PAPER_PALETTE.stickyYellow : PAPER_PALETTE.ivory,
+          shotDelay,
+          Math.max(0.065, impactOffset * 0.72),
+          0,
+          0.55,
+          0.72
+        );
+        // 弹壳纸屑向右侧弹出
+        const shellMat = new THREE.MeshBasicMaterial({
+          color: PAPER_PALETTE.stickyYellow,
+          transparent: true,
+          opacity: 0.95,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        const shellMesh = new THREE.Mesh(this.shardGeo, shellMat);
+        shellMesh.position.set(atkX + sideX * 0.12, baseY + 0.28, atkZ + sideZ * 0.12);
+        shellMesh.scale.set(0.36, 0.26, 1);
+        shellMesh.visible = false;
+        shellMesh.renderOrder = 911;
+        shellMesh.userData.skipGtao = true;
+        this.group.add(shellMesh);
+        this.confetti.push({
+          mesh: shellMesh,
+          material: shellMat,
+          vx: sideX * (0.55 + shot * 0.1) - nx * 0.22,
+          vy: 0.95 + (shot % 2) * 0.22,
+          vz: sideZ * (0.55 + shot * 0.1) - nz * 0.22,
+          spinX: 9,
+          spinY: 7,
+          spinZ: 8,
+          delay: shotDelay,
+          age: 0,
+          life: 0.28
+        });
+      }
+      addPuff(muzzleX, baseY + 0.28, muzzleZ, nx * 0.45, 0.36, nz * 0.45, PAPER_PALETTE.ivory, delaySec, 0.28, 0.45, 0.8);
+      addPuff(muzzleX + nx * 0.08, baseY + 0.32, muzzleZ + nz * 0.08, nx * 0.55, 0.44, nz * 0.55, PAPER_PALETTE.cream, delaySec + 0.06, 0.30, 0.48, 0.85);
+      addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.24, 0.34, 1.32);
+      for (let b = 0; b < 3; b++) {
+        const bx = tgtX + sideX * ((b - 1) * 0.14);
+        const bz = tgtZ + sideZ * ((b - 1) * 0.14);
+        addBurst(bx, targetY + 0.28 + b * 0.03, bz, b % 2 === 0 ? PAPER_PALETTE.stickyYellow : PAPER_PALETTE.stampRed, impactDelay + b * 0.04, 0.14, 0.88 * strength, b * 0.7, b);
+      }
+      addSparks(tgtX, targetY + 0.24, tgtZ, 6, sparkWarm, impactDelay, 0.92, 0.98, 0.62);
+      return;
+    }
+
+    if (profile === 'artillery_arc') {
+      // 高抛曲射榴弹炮：高贝塞尔抛物线 + 途经白烟纸卷 + 落地双环重爆
+      const arcH = Math.max(1.35, Math.min(2.35, 1.15 + len * 0.36));
+      for (let i = 0; i < 4; i++) {
+        addPuff(
+          muzzleX + nx * (i * 0.09),
+          baseY + 0.34 + i * 0.09,
+          muzzleZ + nz * (i * 0.09),
+          nx * (0.35 + i * 0.2),
+          0.62 + i * 0.2,
+          nz * (0.35 + i * 0.2),
+          i === 0 ? PAPER_PALETTE.stickyYellow : PAPER_PALETTE.ivory,
+          delaySec,
+          0.44 + i * 0.08,
+          0.72,
+          1.35
+        );
+      }
+      addBurst(muzzleX, baseY + 0.38, muzzleZ, PAPER_PALETTE.stickyYellow, delaySec, 0.15, 0.95, 0.4, 0);
+      addTracer(
+        muzzleX,
+        baseY + 0.38,
+        muzzleZ,
+        tgtX,
+        targetY + 0.22,
+        tgtZ,
+        PAPER_PALETTE.stampRed,
+        delaySec,
+        Math.max(0.16, impactOffset * 0.96),
+        arcH,
+        1.55,
+        1.25
+      );
+      // 抛物线中段 3 朵高空纸卷烟
+      for (let k = 1; k <= 3; k++) {
+        const u = k * 0.24;
+        const px = muzzleX + (tgtX - muzzleX) * u;
+        const pz = muzzleZ + (tgtZ - muzzleZ) * u;
+        const py = baseY + (targetY - baseY) * u + 4 * arcH * u * (1 - u) + 0.32;
+        addPuff(px, py, pz, 0, 0.24, 0, PAPER_PALETTE.cream, delaySec + impactOffset * u, 0.46, 0.42, 0.95, 0.72);
+      }
+      addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.34, 0.36, 2.05 + Math.min(0.6, damage / 110));
+      addRing(tgtX, targetY + 0.08, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.04, 0.28, 0.28, 1.48, 0.86);
+      addBurst(tgtX, targetY + 0.34, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.24, 1.72 * strength, 0, 0);
+      addBurst(tgtX, targetY + 0.38, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.02, 0.20, 1.24 * strength, Math.PI * 0.25, 1);
+      addSparks(tgtX, targetY + 0.28, tgtZ, 10, sparkWarm, impactDelay, 1.22, 1.38, 0.82);
+      return;
+    }
+
+    if (profile === 'rocket_salvo') {
+      // 喀秋莎多联装火箭：4 发错峰高弧线齐射 + 连环轰炸
+      const arcH = Math.max(1.05, Math.min(1.95, 0.92 + len * 0.28));
+      for (let r = 0; r < 4; r++) {
+        const rDelay = delaySec + r * 0.045;
+        const rHit = impactDelay + r * 0.045;
+        const lat = (r - 1.5) * 0.12;
+        const spreadX = sideX * lat * 1.4 + nx * ((r % 2 === 0 ? -1 : 1) * 0.08);
+        const spreadZ = sideZ * lat * 1.4 + nz * ((r % 2 === 0 ? -1 : 1) * 0.08);
+        addPuff(
+          atkX - nx * 0.18 + sideX * lat,
+          baseY + 0.32,
+          atkZ - nz * 0.18 + sideZ * lat,
+          -nx * 0.55,
+          0.48,
+          -nz * 0.55,
+          PAPER_PALETTE.cream,
+          rDelay,
+          0.38,
+          0.55,
+          1.1
+        );
+        addTracer(
+          muzzleX + sideX * lat,
+          baseY + 0.36,
+          muzzleZ + sideZ * lat,
+          tgtX + spreadX,
+          targetY + 0.22,
+          tgtZ + spreadZ,
+          r % 2 === 0 ? PAPER_PALETTE.stickyYellow : PAPER_PALETTE.stampRed,
+          rDelay,
+          Math.max(0.14, impactOffset * 0.94),
+          arcH + (r % 2) * 0.22,
+          1.15,
+          1.18
+        );
+        addBurst(
+          tgtX + spreadX,
+          targetY + 0.30,
+          tgtZ + spreadZ,
+          r % 2 === 0 ? PAPER_PALETTE.stampRed : PAPER_PALETTE.stickyYellow,
+          rHit,
+          0.18,
+          1.18 * strength,
+          r * 0.6,
+          r % 2
+        );
+        if (r === 0 || r === 2) {
+          addRing(tgtX + spreadX * 0.5, targetY + 0.06, tgtZ + spreadZ * 0.5, PAPER_PALETTE.stampRed, rHit, 0.28, 0.32, 1.75);
+        }
+      }
+      addSparks(tgtX, targetY + 0.26, tgtZ, 10, sparkWarm, impactDelay + 0.03, 1.15, 1.28, 0.76);
+      return;
+    }
+
+    if (profile === 'air_dive') {
+      // 武装直升机/空中掠袭：高位俯冲双联装齐射火线 + 地面爆炸
+      for (let side = -1; side <= 1; side += 2) {
+        const sx = atkX + nx * 0.26 + sideX * (side * 0.16);
+        const sz = atkZ + nz * 0.26 + sideZ * (side * 0.16);
+        const ex = tgtX + sideX * (side * 0.12);
+        const ez = tgtZ + sideZ * (side * 0.12);
+        addTracer(
+          sx,
+          baseY + 0.62,
+          sz,
+          ex,
+          targetY + 0.22,
+          ez,
+          side < 0 ? PAPER_PALETTE.stickyYellow : PAPER_PALETTE.stampRed,
+          delaySec + (side > 0 ? 0.035 : 0),
+          Math.max(0.085, impactOffset * 0.88),
+          0.08,
+          1.05,
+          1.1
+        );
+      }
+      addPuff(atkX + nx * 0.2, baseY + 0.58, atkZ + nz * 0.2, nx * 0.3, 0.2, nz * 0.3, PAPER_PALETTE.ivory, delaySec, 0.32, 0.55, 1.0);
+      addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.28, 0.38, 1.72);
+      addBurst(tgtX, targetY + 0.32, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.21, 1.42 * strength, 0.2, 0);
+      addBurst(tgtX, targetY + 0.35, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.03, 0.18, 1.02 * strength, 0.9, 1);
+      addSparks(tgtX, targetY + 0.26, tgtZ, 8, sparkWarm, impactDelay, 1.08, 1.2, 0.74);
+      return;
+    }
+
+    if (profile === 'hover_skirmish') {
+      // 气垫突击艇：贴地高速曳光 + 青白浪花/气浪冲击环与水花纸片
+      const sprayPalette = ['#EAF6FA', '#8AC7DD', PAPER_PALETTE.ivory, PAPER_PALETTE.stickyYellow];
+      addPuff(muzzleX, baseY + 0.24, muzzleZ, nx * 0.5, 0.32, nz * 0.5, '#EAF6FA', delaySec, 0.34, 0.6, 1.1);
+      addTracer(
+        muzzleX,
+        baseY + 0.26,
+        muzzleZ,
+        tgtX - nx * 0.1,
+        targetY + 0.24,
+        tgtZ - nz * 0.1,
+        '#9BE3F6',
+        delaySec,
+        Math.max(0.085, impactOffset * 0.88),
+        0,
+        1.15,
+        1.15
+      );
+      addRing(tgtX, targetY + 0.06, tgtZ, '#5CA9C9', impactDelay, 0.30, 0.4, 1.82);
+      addRing(tgtX, targetY + 0.07, tgtZ, PAPER_PALETTE.stampRed, impactDelay + 0.02, 0.24, 0.32, 1.35);
+      addBurst(tgtX, targetY + 0.30, tgtZ, '#EAF6FA', impactDelay, 0.19, 1.32 * strength, 0.3, 0);
+      addBurst(tgtX, targetY + 0.33, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.015, 0.17, 0.96 * strength, 1.05, 1);
+      addSparks(tgtX, targetY + 0.24, tgtZ, 8, sprayPalette, impactDelay, 1.05, 1.35, 0.78);
+      return;
+    }
+
+    // heavy_cannon / boss_cannon：重型直瞄主炮（炮口大火球 + 浓烟 + 粗炮弹 + 双层冲击波 + 强火星）
+    const isBoss = profile === 'boss_cannon';
+    const scaleBoost = isBoss ? 1.32 : 1.05;
+    addBurst(muzzleX, baseY + 0.34, muzzleZ, PAPER_PALETTE.stickyYellow, delaySec, 0.14, 1.08 * scaleBoost, 0.35, 0);
+    addBurst(muzzleX + nx * 0.06, baseY + 0.34, muzzleZ + nz * 0.06, PAPER_PALETTE.stampRed, delaySec + 0.01, 0.12, 0.76 * scaleBoost, 1.1, 1);
+    for (let i = 0; i < 4; i++) {
+      addPuff(
+        muzzleX + nx * (i * 0.09),
+        baseY + 0.28 + i * 0.065,
+        muzzleZ + nz * (i * 0.09),
+        nx * (0.48 + i * 0.26),
+        0.44 + i * 0.18,
+        nz * (0.48 + i * 0.24),
+        i === 0 ? PAPER_PALETTE.ivory : PAPER_PALETTE.cream,
+        delaySec,
+        0.40 + i * 0.08,
+        0.70 * scaleBoost,
+        1.25
+      );
+    }
+    if (len > 0.1) {
+      addTracer(
+        muzzleX,
+        baseY + 0.34,
+        muzzleZ,
+        tgtX - nx * 0.10,
+        targetY + 0.28,
+        tgtZ - nz * 0.10,
+        isBoss ? PAPER_PALETTE.stampRed : PAPER_PALETTE.stickyYellow,
+        delaySec,
+        Math.max(0.085, impactOffset * 0.90),
+        0,
+        1.45 * scaleBoost,
+        1.22
+      );
+    }
+    addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.30, 0.38, (1.72 + Math.min(0.65, damage / 100)) * scaleBoost);
+    addRing(tgtX, targetY + 0.08, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.03, 0.24, 0.28, 1.24 * scaleBoost, 0.85);
+    addBurst(tgtX, targetY + 0.32, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.22, 1.52 * strength * scaleBoost, 0, 0);
+    addBurst(tgtX, targetY + 0.36, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.015, 0.18, 1.08 * strength * scaleBoost, Math.PI * 0.25, 1);
+    addSparks(tgtX, targetY + 0.26, tgtZ, isBoss ? 12 : 8, sparkWarm, impactDelay, 1.15, 1.25, 0.78);
+  }
+
+  /**
+   * 单位被击毁后的战损余韵：在地面留下暖灰折纸焦痕 + 3 朵缓缓升腾的袅袅纸烟（全 skipGtao）。
+   */
+  public triggerScorchRemnant(
+    coord: Coord,
+    cols: number,
+    rows: number,
+    surfaceY?: number,
+    delaySec = 0
+  ): void {
+    const pos = hexToWorld(coord.x, coord.y, cols, rows);
+    const y = surfaceY ?? defaultHexSurfaceY(pos.wx, cols, rows);
+    const scorchMat = new THREE.MeshBasicMaterial({
+      color: '#4E433B',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const scorchMesh = new THREE.Mesh(this.scorchGeo, scorchMat);
+    scorchMesh.position.set(pos.wx, y + 0.025, pos.wz);
+    scorchMesh.rotation.x = -Math.PI * 0.5;
+    scorchMesh.rotation.z = ((coord.x * 3 + coord.y * 5) % 8) * 0.4;
+    scorchMesh.visible = delaySec <= 0;
+    scorchMesh.renderOrder = 885;
+    scorchMesh.userData.skipGtao = true;
+    this.group.add(scorchMesh);
+    this.scorchDecals.push({
+      mesh: scorchMesh,
+      material: scorchMat,
+      peakOpacity: 0.46,
+      delay: Math.max(0, delaySec),
+      age: 0,
+      life: 2.8
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const smokeDelay = Math.max(0, delaySec) + 0.14 + i * 0.34;
+      const mat = new THREE.MeshBasicMaterial({
+        color: i === 0 ? '#8E8378' : '#B9AFA3',
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this.puffGeo, mat);
+      mesh.position.set(
+        pos.wx + (i - 1) * 0.08,
+        y + 0.16,
+        pos.wz + (i % 2 === 0 ? 0.06 : -0.05)
+      );
+      mesh.rotation.x = -0.35;
+      mesh.visible = false;
+      mesh.renderOrder = 898;
+      mesh.userData.skipGtao = true;
+      this.group.add(mesh);
+      this.puffs.push({
+        mesh,
+        material: mat,
+        vx: (i - 1) * 0.12,
+        vy: 0.52 + i * 0.06,
+        vz: (i % 2 === 0 ? 0.08 : -0.08),
+        delay: smokeDelay,
+        age: 0,
+        life: 0.95,
+        baseScale: 0.55,
+        growScale: 1.45,
+        maxOpacity: 0.58
       });
     }
   }
@@ -583,6 +1374,8 @@ export class PaperFxPool {
       this.tracers.length > 0 ||
       this.rings.length > 0 ||
       this.bursts.length > 0 ||
+      this.aimGuides.length > 0 ||
+      this.scorchDecals.length > 0 ||
       this.hops.size > 0 ||
       this.recoils.size > 0 ||
       this.hitJolts.size > 0
@@ -624,9 +1417,9 @@ export class PaperFxPool {
       p.mesh.position.x += p.vx * stepDt;
       p.mesh.position.y += p.vy * stepDt;
       p.mesh.position.z += p.vz * stepDt;
-      const sc = 0.65 + t * 1.15;
+      const sc = (p.baseScale ?? 0.65) + t * (p.growScale ?? 1.15);
       p.mesh.scale.set(sc, sc, 1);
-      p.material.opacity = Math.max(0, 0.92 * (1 - t));
+      p.material.opacity = Math.max(0, (p.maxOpacity ?? 0.92) * (1 - t));
     }
 
     for (let i = this.tracers.length - 1; i >= 0; i--) {
@@ -650,13 +1443,20 @@ export class PaperFxPool {
         this.tracers.splice(i, 1);
         continue;
       }
+      const arcLift = tr.arcHeight > 0 ? 4 * tr.arcHeight * t * (1 - t) : 0;
       tr.mesh.position.set(
         tr.startX + (tr.endX - tr.startX) * t,
-        tr.startY + (tr.endY - tr.startY) * t,
+        tr.startY + (tr.endY - tr.startY) * t + arcLift,
         tr.startZ + (tr.endZ - tr.startZ) * t
       );
-      const lenScale = Math.max(0.35, 1.15 - t * 0.75);
-      tr.mesh.scale.set(1, lenScale, 1);
+      if (tr.arcHeight > 0) {
+        const horizDist = Math.max(0.05, Math.hypot(tr.endX - tr.startX, tr.endZ - tr.startZ));
+        const dyDt = tr.endY - tr.startY + 4 * tr.arcHeight * (1 - 2 * t);
+        const slopePitch = Math.atan2(dyDt, horizDist);
+        tr.mesh.rotation.x = -Math.PI * 0.5 - slopePitch;
+      }
+      const lenScale = Math.max(0.35, 1.15 - t * 0.75) * tr.lengthScale;
+      tr.mesh.scale.set(tr.widthScale, lenScale, 1);
       tr.material.opacity = Math.max(0, 0.95 * (1 - t * 0.45));
     }
 
@@ -682,9 +1482,58 @@ export class PaperFxPool {
         continue;
       }
       const easeOut = 1 - (1 - t) * (1 - t);
-      const sc = 0.38 + (rg.maxScale - 0.38) * easeOut;
+      const sc = rg.startScale + (rg.maxScale - rg.startScale) * easeOut;
       rg.mesh.scale.set(sc, sc, 1);
-      rg.material.opacity = Math.max(0, 0.94 * (1 - t));
+      rg.material.opacity = Math.max(0, rg.peakOpacity * (1 - t));
+    }
+
+    for (let i = this.aimGuides.length - 1; i >= 0; i--) {
+      const ag = this.aimGuides[i]!;
+      let stepDt = dt;
+      if (ag.delay > 0) {
+        if (dt <= ag.delay) {
+          ag.delay -= dt;
+          ag.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - ag.delay;
+        ag.delay = 0;
+      }
+      ag.mesh.visible = true;
+      ag.age += stepDt;
+      const t = ag.age / ag.life;
+      if (t >= 1) {
+        this.group.remove(ag.mesh);
+        ag.material.dispose();
+        this.aimGuides.splice(i, 1);
+        continue;
+      }
+      const fade = t < 0.2 ? t / 0.2 : t > 0.78 ? (1 - t) / 0.22 : 1;
+      ag.material.opacity = Math.max(0, ag.peakOpacity * fade);
+    }
+
+    for (let i = this.scorchDecals.length - 1; i >= 0; i--) {
+      const sc = this.scorchDecals[i]!;
+      let stepDt = dt;
+      if (sc.delay > 0) {
+        if (dt <= sc.delay) {
+          sc.delay -= dt;
+          sc.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - sc.delay;
+        sc.delay = 0;
+      }
+      sc.mesh.visible = true;
+      sc.age += stepDt;
+      const t = sc.age / sc.life;
+      if (t >= 1) {
+        this.group.remove(sc.mesh);
+        sc.material.dispose();
+        this.scorchDecals.splice(i, 1);
+        continue;
+      }
+      sc.material.opacity = t > 0.55 ? Math.max(0, sc.peakOpacity * (1 - (t - 0.55) / 0.45)) : sc.peakOpacity;
     }
 
     for (let i = this.bursts.length - 1; i >= 0; i--) {
@@ -766,11 +1615,21 @@ export class PaperFxPool {
       this.group.remove(bs.mesh);
       bs.material.dispose();
     }
+    for (const ag of this.aimGuides) {
+      this.group.remove(ag.mesh);
+      ag.material.dispose();
+    }
+    for (const sc of this.scorchDecals) {
+      this.group.remove(sc.mesh);
+      sc.material.dispose();
+    }
     this.puffs.length = 0;
     this.confetti.length = 0;
     this.tracers.length = 0;
     this.rings.length = 0;
     this.bursts.length = 0;
+    this.aimGuides.length = 0;
+    this.scorchDecals.length = 0;
     this.hops.clear();
     this.recoils.clear();
     this.hitJolts.clear();
@@ -867,6 +1726,8 @@ export class PaperFxPool {
     this.tracerGeo.dispose();
     this.ringGeo.dispose();
     this.burstGeo.dispose();
+    this.aimLineGeo.dispose();
+    this.scorchGeo.dispose();
     this.rainGeo.dispose();
     this.fleckGeo.dispose();
   }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   PaperFxPool,
   computeAttackStartDelaySec,
-  computeMoveHopDurationSec
+  computeMoveHopDurationSec,
+  resolveWeaponFxProfile
 } from '../../src/render/PaperFxPool';
 
 describe('PaperFxPool combat impact visuals', () => {
@@ -119,6 +120,40 @@ describe('PaperFxPool combat impact visuals', () => {
       pool.update(0.06);
       pool.sampleUnitTransform('atk-1', 10, 8);
       pool.sampleUnitTransform('def-1', 10, 8);
+    }
+    expect(pool.group.children.length).toBe(0);
+    pool.dispose();
+  });
+
+  it('resolves distinct weapon profiles and spawns curved arcs, aim guides, and scorch remnants cleanly', () => {
+    expect(resolveWeaponFxProfile('INF', null, false)).toBe('mg_burst');
+    expect(resolveWeaponFxProfile('LT', 9, false)).toBe('heavy_cannon');
+    expect(resolveWeaponFxProfile('LT', 0, false)).toBe('mg_burst');
+    expect(resolveWeaponFxProfile('HOW', 6, true)).toBe('artillery_arc');
+    expect(resolveWeaponFxProfile('KAT', 6, true)).toBe('rocket_salvo');
+    expect(resolveWeaponFxProfile('GUN', 6, false)).toBe('air_dive');
+    expect(resolveWeaponFxProfile('HOV', 6, false)).toBe('hover_skirmish');
+
+    const pool = new PaperFxPool();
+    pool.triggerAttack('how-1', { x: 1, y: 2 }, { x: 4, y: 2 }, 10, 8, 0.2, {
+      defenderUnitId: 'def-2',
+      targetSurfaceY: 0.2,
+      damage: 65,
+      delaySec: 0.24,
+      impactDelayOffsetSec: 0.28,
+      weaponProfile: 'artillery_arc',
+      aimLeadSec: 0.20
+    });
+    pool.triggerScorchRemnant({ x: 4, y: 2 }, 10, 8, 0.2, 0.52);
+
+    expect(pool.group.children.length).toBeGreaterThan(15);
+    expect(pool.group.children.every((c) => c.userData.skipGtao === true)).toBe(true);
+
+    // Advance past all lifetimes (including 2.8s scorch decal)
+    for (let i = 0; i < 80; i++) {
+      pool.update(0.06);
+      pool.sampleUnitTransform('how-1', 10, 8);
+      pool.sampleUnitTransform('def-2', 10, 8);
     }
     expect(pool.group.children.length).toBe(0);
     pool.dispose();

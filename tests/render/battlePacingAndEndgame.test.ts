@@ -7,7 +7,8 @@ import { CO_DEFS } from '../../src/data/cos';
 import { pickCoEndgameSpeech } from '../../src/data/coEndgameSpeeches';
 import {
   buildStagedVisualState,
-  computeBattleTimeline
+  computeBattleTimeline,
+  shouldTriggerBattleDive
 } from '../../src/render/battlePacing';
 import {
   detectRecommendedQualityPreset,
@@ -122,6 +123,78 @@ describe('Battle pacing staged visual state machine', () => {
     expect(sMoving.units.find((u) => u.id === atk.id)?.acted).toBe(false);
     const sSettle = buildStagedVisualState(prev, next, timeline!, 'settle');
     expect(sSettle.units.find((u) => u.id === atk.id)?.acted).toBe(true);
+  });
+
+  it('inserts dive_in stage when walk-in battle dive is enabled and never dives on AI turns', () => {
+    expect(
+      shouldTriggerBattleDive('player_dive', true, {
+        damage: 25,
+        targetKilled: false,
+        attackerKilled: false,
+        isBossOrSeam: false,
+        hasActivePower: false
+      })
+    ).toBe(true);
+    expect(
+      shouldTriggerBattleDive('player_dive', false, {
+        damage: 99,
+        targetKilled: true,
+        attackerKilled: false,
+        isBossOrSeam: true,
+        hasActivePower: true
+      })
+    ).toBe(false);
+    expect(
+      shouldTriggerBattleDive('dramatic_only', true, {
+        damage: 30,
+        targetKilled: false,
+        attackerKilled: false,
+        isBossOrSeam: false,
+        hasActivePower: false
+      })
+    ).toBe(false);
+    expect(
+      shouldTriggerBattleDive('dramatic_only', true, {
+        damage: 70,
+        targetKilled: false,
+        attackerKilled: false,
+        isBossOrSeam: false,
+        hasActivePower: false
+      })
+    ).toBe(true);
+    expect(
+      shouldTriggerBattleDive('off', true, {
+        damage: 99,
+        targetKilled: true,
+        attackerKilled: true,
+        isBossOrSeam: true,
+        hasActivePower: true
+      })
+    ).toBe(false);
+
+    const prev = createInitialStateFromMap(makeDuelMap(), 1234, { fixedZeroLuck: true });
+    const atk = prev.units.find((u) => u.owner === 0)!;
+    const cmd: Command = {
+      type: 'Attack',
+      unitId: atk.id,
+      path: [
+        { x: 1, y: 1 },
+        { x: 2, y: 1 }
+      ],
+      target: { x: 3, y: 1 }
+    };
+    const { state: next, events } = applyCommand(prev, cmd);
+    const diveTimeline = computeBattleTimeline(prev, next, cmd, events, false, {
+      enableDive: true,
+      isIndirect: false
+    });
+    expect(diveTimeline).not.toBeNull();
+    expect(diveTimeline!.hasDive).toBe(true);
+    expect(diveTimeline!.diveInStartMs).toBe(diveTimeline!.moveDurationMs);
+    expect(diveTimeline!.attackerFireMs).toBeGreaterThan(diveTimeline!.moveDurationMs);
+    expect(diveTimeline!.stages.some((s) => s.stage === 'dive_in')).toBe(true);
+    const sDive = buildStagedVisualState(prev, next, diveTimeline!, 'dive_in');
+    expect(sDive.units.find((u) => u.id === atk.id)?.acted).toBe(false);
   });
 });
 

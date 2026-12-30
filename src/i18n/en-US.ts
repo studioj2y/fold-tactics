@@ -51,9 +51,13 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'settings.qualityHigh': 'Extra',
   'settings.qualityStandard': 'Med',
   'settings.qualityEco': 'Eco',
-  'settings.combatCutaway': 'FX',
-  'settings.cutawayOn': 'Cutaway On',
-  'settings.cutawayOff': 'Cutaway Off',
+  'settings.combatCutaway': 'Strip',
+  'settings.cutawayOn': 'Battle Strip On',
+  'settings.cutawayOff': 'Battle Strip Off',
+  'settings.battleCamera': 'Dive',
+  'settings.camPlayerDive': 'Player Dive',
+  'settings.camDramatic': 'Dramatic',
+  'settings.camOff': 'Off',
   'settings.bgm': 'BGM',
   'settings.sfx': 'SFX',
   'settings.language': 'Lang',
@@ -181,5 +185,7 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'world.interludeBtn': 'Note · {title}',
   'combat.destroyed': 'KO',
   'combat.noCounter': 'No Counter',
-  'combat.indirect': 'Artillery'
+  'combat.indirect': 'Artillery',
+  'combat.counterLabel': 'Counter',
+  'combat.diveSkipHint': 'Click or Space to skip'
 };

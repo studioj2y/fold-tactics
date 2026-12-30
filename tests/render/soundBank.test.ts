@@ -166,10 +166,14 @@ describe('SoundBank procedural Web Audio engine', () => {
     expect(mapMoveTypeToCue('TREAD')).toBe('move_tread');
 
     expect(mapAttackToCue('KAT', 6)).toBe('fire_rocket');
+    expect(mapAttackToCue('HOW', 6)).toBe('fire_artillery');
+    expect(mapAttackToCue('GUN', 6)).toBe('fire_air');
+    expect(mapAttackToCue('HOV', 6)).toBe('fire_hover');
     expect(mapAttackToCue('INF', null)).toBe('fire_mg');
     expect(mapAttackToCue('LT', 0)).toBe('fire_mg');
     expect(mapAttackToCue('LT', 9)).toBe('fire_cannon');
     expect(mapAttackToCue('WLK', 5)).toBe('fire_cannon');
+    expect(mapAttackToCue('GUN', 0)).toBe('fire_mg');
   });
 
   it('synthesizes deterministic R2 papercraft foley presets with ±6% pitch jitter and sample overrides', () => {

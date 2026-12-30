@@ -130,7 +130,7 @@ import {
   stepPaperLifeItem
 } from './paperLife';
 import { enablePaperSoftShadows } from './PaperSoftShadows';
-import { PaperFxPool } from './PaperFxPool';
+import { PaperFxPool, resolveWeaponFxProfile, type WeaponFxProfile } from './PaperFxPool';
 import {
   computePeekBuildingCoords,
   pickPaperGrid,
@@ -296,6 +296,37 @@ export class SceneRenderer {
   private attractElapsedSec = 0;
   private attractWeight = 0;
   private transitionCamRateOverride: number | null = null;
+  private battleDive: {
+    phase: 'diving' | 'holding' | 'returning';
+    elapsedSec: number;
+    diveDurationSec: number;
+    returnDurationSec: number;
+    fromPanX: number;
+    fromPanZ: number;
+    fromZoomFactor: number;
+    fromPitchDeg: number;
+    fromYawDeg: number;
+    targetPanX: number;
+    targetPanZ: number;
+    targetZoomFactor: number;
+    targetPitchDeg: number;
+    targetYawDeg: number;
+    shiftStartPanX: number;
+    shiftStartPanZ: number;
+    shiftStartYawDeg: number;
+    shiftElapsedSec: number;
+    shiftDurationSec: number;
+    curPanX: number;
+    curPanZ: number;
+    curZoomFactor: number;
+    curPitchDeg: number;
+    curYawDeg: number;
+    retStartPanX: number;
+    retStartPanZ: number;
+    retStartZoomFactor: number;
+    retStartPitchDeg: number;
+    retStartYawDeg: number;
+  } | null = null;
   private turnPaused = false;
   private cameraDirty = true;
   private lastViewSig = '';
@@ -2184,6 +2215,12 @@ export class SceneRenderer {
     destroyedAttacker?: { readonly coord: Coord; readonly faction: FactionId } | null,
     impactMeta?: {
       readonly defenderUnitId?: string | null;
+      readonly attackerUnitType?: UnitTypeId | null;
+      readonly attackerAmmo?: number | null;
+      readonly defenderUnitType?: UnitTypeId | null;
+      readonly defenderAmmo?: number | null;
+      readonly isIndirect?: boolean;
+      readonly aimLeadSec?: number;
       readonly damage?: number;
       readonly counterDamage?: number;
       readonly moveDelaySec?: number;
@@ -2216,6 +2253,14 @@ export class SceneRenderer {
     const atkY = atkSurf ? atkSurf.baseY + atkSurf.mountOffset.y : undefined;
     const tgtSurf = this.terrainSurfaceMap.get(`${targetCoord.x},${targetCoord.y}`);
     const tgtY = tgtSurf ? tgtSurf.baseY + tgtSurf.mountOffset.y : undefined;
+    const atkProfile: WeaponFxProfile | undefined =
+      impactMeta?.attackerUnitType !== undefined
+        ? resolveWeaponFxProfile(
+            impactMeta.attackerUnitType,
+            impactMeta.attackerAmmo,
+            Boolean(impactMeta.isIndirect)
+          )
+        : undefined;
     this.fxPool.triggerAttack(
       attackerUnitId,
       attackerCoord,
@@ -2228,7 +2273,9 @@ export class SceneRenderer {
         targetSurfaceY: tgtY,
         damage: impactMeta?.damage,
         delaySec: atkFireSec,
-        impactDelayOffsetSec: atkImpactOffset
+        impactDelayOffsetSec: atkImpactOffset,
+        weaponProfile: atkProfile,
+        aimLeadSec: impactMeta?.aimLeadSec ?? 0
       }
     );
     const counterFireSec =
@@ -2248,6 +2295,10 @@ export class SceneRenderer {
           turretYaw: counterYaw
         });
       }
+      const defProfile: WeaponFxProfile | undefined =
+        impactMeta?.defenderUnitType !== undefined
+          ? resolveWeaponFxProfile(impactMeta.defenderUnitType, impactMeta.defenderAmmo, false)
+          : undefined;
       this.fxPool.triggerAttack(
         defUnitId,
         targetCoord,
@@ -2260,13 +2311,19 @@ export class SceneRenderer {
           targetSurfaceY: atkY,
           damage: impactMeta?.counterDamage,
           delaySec: counterFireSec,
-          impactDelayOffsetSec: Math.max(0.075, atkHitSec - counterFireSec)
+          impactDelayOffsetSec: Math.max(0.075, atkHitSec - counterFireSec),
+          weaponProfile: defProfile,
+          aimLeadSec: 0
         }
       );
     }
     const isHeavy =
-      Boolean(destroyedTarget || destroyedAttacker) || (impactMeta?.damage ?? 0) >= 45;
-    this.triggerScreenShake(isHeavy ? 0.115 : 0.065, isHeavy ? 0.25 : 0.18, defHitSec);
+      Boolean(destroyedTarget || destroyedAttacker) ||
+      (impactMeta?.damage ?? 0) >= 45 ||
+      atkProfile === 'artillery_arc' ||
+      atkProfile === 'rocket_salvo' ||
+      atkProfile === 'boss_cannon';
+    this.triggerScreenShake(isHeavy ? 0.125 : 0.068, isHeavy ? 0.27 : 0.18, defHitSec);
     if (destroyedTarget) {
       this.fxPool.triggerDestroyConfetti(
         destroyedTarget.coord,
@@ -2275,6 +2332,13 @@ export class SceneRenderer {
         this.boardRows,
         tgtSurf?.baseY,
         defHitSec
+      );
+      this.fxPool.triggerScorchRemnant(
+        destroyedTarget.coord,
+        this.boardCols,
+        this.boardRows,
+        tgtSurf?.baseY,
+        defHitSec + 0.04
       );
       if (impactMeta?.destroyedTargetUnit) {
         this.spawnDyingUnitStandIn(
@@ -2294,6 +2358,13 @@ export class SceneRenderer {
         this.boardRows,
         atkY,
         atkDeathDelay
+      );
+      this.fxPool.triggerScorchRemnant(
+        destroyedAttacker.coord,
+        this.boardCols,
+        this.boardRows,
+        atkSurf?.baseY,
+        atkDeathDelay + 0.04
       );
       if (impactMeta?.destroyedAttackerUnit) {
         this.spawnDyingUnitStandIn(
@@ -2392,6 +2463,7 @@ export class SceneRenderer {
     this.attractActive = false;
     this.attractWeight = 0;
     this.transitionCamRateOverride = null;
+    this.battleDive = null;
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.96;
@@ -2484,6 +2556,7 @@ export class SceneRenderer {
       return;
     }
     this.autoFocusActive = false;
+    this.battleDive = null;
     this.targetZoomFactor = Math.max(0.76, Math.min(1.05, opts?.zoomFactor ?? 0.84));
     this.targetPanOffsetX = 0;
     this.targetPanOffsetZ = 0;
@@ -2517,6 +2590,176 @@ export class SceneRenderer {
     this.targetPitchDeg = DEFAULT_PITCH_DEG;
     this.transitionCamRateOverride = rate;
     this.cameraDirty = true;
+  }
+
+  /**
+   * 真 3D Walk-In 战地俯冲机位：从高空战术俯视平滑压低推近至攻防连线的 3/4 过肩侧机位，
+   * 自动避开山脉/高层建筑更密集的一侧，并在结算后无缝拉回原机位。
+   */
+  public beginBattleDiveCamera(
+    attackerCoord: Coord,
+    targetCoord: Coord,
+    opts?: {
+      readonly isIndirect?: boolean;
+      readonly diveDurationSec?: number;
+      readonly returnDurationSec?: number;
+    }
+  ): void {
+    if (this.attractActive || this.viewMode !== 'match') {
+      return;
+    }
+    const atkW = hexToWorld(attackerCoord.x, attackerCoord.y, this.boardCols, this.boardRows);
+    const tgtW = hexToWorld(targetCoord.x, targetCoord.y, this.boardCols, this.boardRows);
+    const dx = tgtW.wx - atkW.wx;
+    const dz = tgtW.wz - atkW.wz;
+    const distWorld = Math.max(0.6, Math.hypot(dx, dz));
+    const isIndirect = Boolean(opts?.isIndirect) || distWorld > 1.9;
+
+    const midX = atkW.wx * 0.44 + tgtW.wx * 0.56;
+    const midZ = atkW.wz * 0.44 + tgtW.wz * 0.56;
+
+    const fromPanX = this.battleDive ? this.battleDive.fromPanX : this.panOffsetX;
+    const fromPanZ = this.battleDive ? this.battleDive.fromPanZ : this.panOffsetZ;
+    const fromZoomFactor = this.battleDive ? this.battleDive.fromZoomFactor : this.currentZoomFactor;
+    const fromPitchDeg = this.battleDive ? this.battleDive.fromPitchDeg : this.currentPitchDeg;
+    const fromYawDeg = this.battleDive ? this.battleDive.fromYawDeg : this.currentPeekYawDeg;
+
+    // 选攻防连线后侧左右两个 3/4 过肩候选机位，避开高障碍地形一侧并走最短旋转角
+    const behindYawDeg = (Math.atan2(-dx, -dz) * 180) / Math.PI;
+    const candA = behindYawDeg - 54;
+    const candB = behindYawDeg + 54;
+    const normDelta = (targetDeg: number, baseDeg: number): number => {
+      let d = (targetDeg - baseDeg) % 360;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      return d;
+    };
+    const sampleSideObstruction = (yawDeg: number): number => {
+      const rad = (yawDeg * Math.PI) / 180;
+      const sx = Math.round((attackerCoord.x + targetCoord.x) * 0.5 + Math.sin(rad) * 1.4);
+      const sy = Math.round((attackerCoord.y + targetCoord.y) * 0.5 + Math.cos(rad) * 1.4);
+      const surf = this.terrainSurfaceMap.get(`${sx},${sy}`);
+      return surf ? surf.baseY : 0;
+    };
+    const obsA = sampleSideObstruction(candA);
+    const obsB = sampleSideObstruction(candB);
+    const deltaA = normDelta(candA, fromYawDeg);
+    const deltaB = normDelta(candB, fromYawDeg);
+    let chosenDelta: number;
+    if (Math.abs(obsA - obsB) > 0.16) {
+      chosenDelta = obsA < obsB ? deltaA : deltaB;
+    } else {
+      chosenDelta = Math.abs(deltaA) <= Math.abs(deltaB) ? deltaA : deltaB;
+    }
+    // 限制单次俯冲旋转幅度，兼顾电影过肩构图与防眩晕
+    const clampedDelta = Math.max(-68, Math.min(68, chosenDelta));
+    const targetYawDeg = fromYawDeg + clampedDelta;
+
+    const targetPitchDeg = isIndirect ? 28 : 23.5;
+    const targetZoomFactor = isIndirect
+      ? Math.max(1.62, Math.min(2.15, 3.35 / Math.max(1.45, distWorld * 0.55)))
+      : Math.max(Math.min(2.65, fromZoomFactor * 1.15), 2.35);
+
+    const curPanX = this.battleDive ? this.battleDive.curPanX : this.panOffsetX;
+    const curPanZ = this.battleDive ? this.battleDive.curPanZ : this.panOffsetZ;
+    const curZoomFactor = this.battleDive ? this.battleDive.curZoomFactor : this.currentZoomFactor;
+    const curPitchDeg = this.battleDive ? this.battleDive.curPitchDeg : this.currentPitchDeg;
+    const curYawDeg = this.battleDive ? this.battleDive.curYawDeg : this.currentPeekYawDeg;
+
+    this.battleDive = {
+      phase: 'diving',
+      elapsedSec: 0,
+      diveDurationSec: Math.max(0.16, opts?.diveDurationSec ?? 0.30),
+      returnDurationSec: Math.max(0.14, opts?.returnDurationSec ?? 0.28),
+      fromPanX,
+      fromPanZ,
+      fromZoomFactor,
+      fromPitchDeg,
+      fromYawDeg,
+      targetPanX: midX,
+      targetPanZ: midZ,
+      targetZoomFactor,
+      targetPitchDeg,
+      targetYawDeg,
+      shiftStartPanX: midX,
+      shiftStartPanZ: midZ,
+      shiftStartYawDeg: targetYawDeg,
+      shiftElapsedSec: 0,
+      shiftDurationSec: 0,
+      curPanX,
+      curPanZ,
+      curZoomFactor,
+      curPitchDeg,
+      curYawDeg,
+      retStartPanX: curPanX,
+      retStartPanZ: curPanZ,
+      retStartZoomFactor: curZoomFactor,
+      retStartPitchDeg: curPitchDeg,
+      retStartYawDeg: curYawDeg
+    };
+    this.cameraDirty = true;
+  }
+
+  /**
+   * 反击阶段镜头重心微调：焦点由防御方微移向原进攻方，并轻转约 11° 呈现电影级反打机位。
+   */
+  public shiftBattleDiveCameraForCounter(defenderCoord: Coord, attackerCoord: Coord): void {
+    const dive = this.battleDive;
+    if (!dive || dive.phase === 'returning') {
+      return;
+    }
+    const defW = hexToWorld(defenderCoord.x, defenderCoord.y, this.boardCols, this.boardRows);
+    const atkW = hexToWorld(attackerCoord.x, attackerCoord.y, this.boardCols, this.boardRows);
+    dive.shiftStartPanX = dive.curPanX;
+    dive.shiftStartPanZ = dive.curPanZ;
+    dive.shiftStartYawDeg = dive.curYawDeg;
+    dive.targetPanX = atkW.wx * 0.58 + defW.wx * 0.42;
+    dive.targetPanZ = atkW.wz * 0.58 + defW.wz * 0.42;
+    const yawDir = dive.targetYawDeg >= dive.fromYawDeg ? -1 : 1;
+    dive.targetYawDeg = dive.curYawDeg + yawDir * 11;
+    dive.shiftElapsedSec = 0;
+    dive.shiftDurationSec = 0.24;
+    this.cameraDirty = true;
+  }
+
+  /**
+   * 平滑结束战地俯冲，无缝拉回战前原始视角；immediate=true 时立即恢复。
+   */
+  public endBattleDiveCamera(immediate = false): void {
+    const dive = this.battleDive;
+    if (!dive) {
+      return;
+    }
+    if (immediate) {
+      this.panOffsetX = dive.fromPanX;
+      this.panOffsetZ = dive.fromPanZ;
+      this.targetPanOffsetX = dive.fromPanX;
+      this.targetPanOffsetZ = dive.fromPanZ;
+      this.currentZoomFactor = dive.fromZoomFactor;
+      this.targetZoomFactor = dive.fromZoomFactor;
+      this.currentPitchDeg = dive.fromPitchDeg;
+      this.currentPeekYawDeg = dive.fromYawDeg;
+      this.targetPeekYawDeg = dive.fromYawDeg;
+      this.battleDive = null;
+      this.cameraDirty = true;
+      this.updateCameraTransform();
+      return;
+    }
+    if (dive.phase === 'returning') {
+      return;
+    }
+    dive.phase = 'returning';
+    dive.elapsedSec = 0;
+    dive.retStartPanX = dive.curPanX;
+    dive.retStartPanZ = dive.curPanZ;
+    dive.retStartZoomFactor = dive.curZoomFactor;
+    dive.retStartPitchDeg = dive.curPitchDeg;
+    dive.retStartYawDeg = dive.curYawDeg;
+    this.cameraDirty = true;
+  }
+
+  public isBattleDiveActive(): boolean {
+    return this.battleDive !== null;
   }
 
   public getViewMode(): SceneViewMode {
@@ -2706,6 +2949,7 @@ export class SceneRenderer {
     if (this.attractActive) {
       return;
     }
+    this.battleDive = null;
     this.panOffsetX = 0;
     this.panOffsetZ = 0;
     this.targetPanOffsetX = 0;
@@ -2787,6 +3031,11 @@ export class SceneRenderer {
   }
 
   private computeDesiredFocalDistance(): number {
+    if (this.viewMode === 'match' && this.battleDive) {
+      return this.camera.position.distanceTo(
+        this.focalScratch.set(this.battleDive.curPanX, 0.24, this.battleDive.curPanZ)
+      );
+    }
     if (this.viewMode === 'match' && this.focalOverrideCoord) {
       const { wx, wz } = hexToWorld(
         this.focalOverrideCoord.x,
@@ -2842,9 +3091,16 @@ export class SceneRenderer {
       return;
     }
 
+    const dive = this.viewMode === 'match' ? this.battleDive : null;
     const parallaxScale = this.viewMode === 'match' ? 0 : this.attractActive ? 0.35 : 1.0;
-    const effPitchDeg = this.currentPitchDeg + this.parallaxY * 1.4 * parallaxScale;
-    const effYawDeg = this.currentPeekYawDeg + this.parallaxX * 2.4 * parallaxScale;
+    const basePitchDeg = dive ? dive.curPitchDeg : this.currentPitchDeg;
+    const baseYawDeg = dive ? dive.curYawDeg : this.currentPeekYawDeg;
+    const baseZoomFactor = dive ? dive.curZoomFactor : this.currentZoomFactor;
+    const basePanX = dive ? dive.curPanX : this.panOffsetX;
+    const basePanZ = dive ? dive.curPanZ : this.panOffsetZ;
+
+    const effPitchDeg = basePitchDeg + this.parallaxY * 1.4 * parallaxScale;
+    const effYawDeg = baseYawDeg + this.parallaxX * 2.4 * parallaxScale;
     const pitchRad = (effPitchDeg * Math.PI) / 180;
     const yawRad = (effYawDeg * Math.PI) / 180;
 
@@ -2861,8 +3117,8 @@ export class SceneRenderer {
       this.boardCols,
       this.boardRows,
       width / height,
-      this.currentPitchDeg,
-      this.currentZoomFactor,
+      basePitchDeg,
+      baseZoomFactor,
       true,
       this.camera.fov
     );
@@ -2877,9 +3133,9 @@ export class SceneRenderer {
       shakeZ = Math.cos(this.shakeElapsed * 43) * env * 0.85;
     }
 
-    const lookX = this.panOffsetX + shakeX;
-    const lookY = 0.12;
-    const lookZ = this.panOffsetZ + shakeZ;
+    const lookX = basePanX + shakeX;
+    const lookY = dive ? 0.22 : 0.12;
+    const lookZ = basePanZ + shakeZ;
 
     this.camera.position.set(
       lookX + horiz * Math.sin(yawRad),
@@ -2889,20 +3145,21 @@ export class SceneRenderer {
     this.camera.lookAt(lookX, lookY, lookZ);
     this.camera.updateMatrixWorld();
     const desiredFocal = this.computeDesiredFocalDistance();
-    if (this.currentFocalDist <= 0) {
+    if (this.currentFocalDist <= 0 || dive) {
       this.currentFocalDist = desiredFocal;
     }
+    const dofBoostWeight = dive ? Math.max(this.attractWeight, 0.52) : this.attractWeight;
     this.macroPost?.updateFocus(
       this.currentFocalDist,
-      this.currentZoomFactor,
+      baseZoomFactor,
       this.camera.near,
       this.camera.far,
-      this.attractWeight
+      dofBoostWeight
     );
     this.macroPost?.markGtaoDirty();
     this.cameraDirty = false;
 
-    const sig = `${effPitchDeg.toFixed(2)},${effYawDeg.toFixed(2)},${lookX.toFixed(3)},${lookZ.toFixed(3)},${this.currentZoomFactor.toFixed(3)},${width}x${height},${this.boardCols}x${this.boardRows}`;
+    const sig = `${effPitchDeg.toFixed(2)},${effYawDeg.toFixed(2)},${lookX.toFixed(3)},${lookZ.toFixed(3)},${baseZoomFactor.toFixed(3)},${width}x${height},${this.boardCols}x${this.boardRows}`;
     if (sig !== this.lastViewSig) {
       this.lastViewSig = sig;
       this.onViewChange?.();
@@ -3007,6 +3264,60 @@ export class SceneRenderer {
         }
       }
 
+      if (this.battleDive && this.viewMode === 'match') {
+        const dive = this.battleDive;
+        const easeInOut = (u: number): number =>
+          u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        const easeOut = (u: number): number => 1 - Math.pow(1 - u, 3);
+        if (dive.phase === 'diving') {
+          dive.elapsedSec += dt;
+          const t = Math.min(1, dive.elapsedSec / dive.diveDurationSec);
+          const e = easeInOut(t);
+          dive.curPanX = dive.fromPanX + (dive.targetPanX - dive.fromPanX) * e;
+          dive.curPanZ = dive.fromPanZ + (dive.targetPanZ - dive.fromPanZ) * e;
+          dive.curZoomFactor = dive.fromZoomFactor + (dive.targetZoomFactor - dive.fromZoomFactor) * e;
+          dive.curPitchDeg = dive.fromPitchDeg + (dive.targetPitchDeg - dive.fromPitchDeg) * e;
+          dive.curYawDeg = dive.fromYawDeg + (dive.targetYawDeg - dive.fromYawDeg) * e;
+          if (t >= 1) {
+            dive.phase = 'holding';
+            dive.elapsedSec = 0;
+          }
+          camMoved = true;
+        } else if (dive.phase === 'holding') {
+          if (dive.shiftDurationSec > 0 && dive.shiftElapsedSec < dive.shiftDurationSec) {
+            dive.shiftElapsedSec += dt;
+            const st = Math.min(1, dive.shiftElapsedSec / dive.shiftDurationSec);
+            const se = easeOut(st);
+            dive.curPanX = dive.shiftStartPanX + (dive.targetPanX - dive.shiftStartPanX) * se;
+            dive.curPanZ = dive.shiftStartPanZ + (dive.targetPanZ - dive.shiftStartPanZ) * se;
+            dive.curYawDeg = dive.shiftStartYawDeg + (dive.targetYawDeg - dive.shiftStartYawDeg) * se;
+            camMoved = true;
+          }
+        } else {
+          dive.elapsedSec += dt;
+          const t = Math.min(1, dive.elapsedSec / dive.returnDurationSec);
+          const e = easeOut(t);
+          dive.curPanX = dive.retStartPanX + (dive.fromPanX - dive.retStartPanX) * e;
+          dive.curPanZ = dive.retStartPanZ + (dive.fromPanZ - dive.retStartPanZ) * e;
+          dive.curZoomFactor = dive.retStartZoomFactor + (dive.fromZoomFactor - dive.retStartZoomFactor) * e;
+          dive.curPitchDeg = dive.retStartPitchDeg + (dive.fromPitchDeg - dive.retStartPitchDeg) * e;
+          dive.curYawDeg = dive.retStartYawDeg + (dive.fromYawDeg - dive.retStartYawDeg) * e;
+          camMoved = true;
+          if (t >= 1) {
+            this.panOffsetX = dive.fromPanX;
+            this.panOffsetZ = dive.fromPanZ;
+            this.targetPanOffsetX = dive.fromPanX;
+            this.targetPanOffsetZ = dive.fromPanZ;
+            this.currentZoomFactor = dive.fromZoomFactor;
+            this.targetZoomFactor = dive.fromZoomFactor;
+            this.currentPitchDeg = dive.fromPitchDeg;
+            this.currentPeekYawDeg = dive.fromYawDeg;
+            this.targetPeekYawDeg = dive.fromYawDeg;
+            this.battleDive = null;
+          }
+        }
+      }
+
       if (this.shakeDuration > 0) {
         if (this.shakeDelay > 0) {
           this.shakeDelay = Math.max(0, this.shakeDelay - dt);
@@ -3033,6 +3344,7 @@ export class SceneRenderer {
         this.viewMode === 'match' &&
         !camMoved &&
         !this.attractActive &&
+        this.battleDive === null &&
         this.unitFlapSprings.size === 0 &&
         this.terrainFlapSprings.size === 0 &&
         !this.overlayCtrl.hasActiveFogPeels() &&
@@ -3149,6 +3461,13 @@ export class SceneRenderer {
           b.root.position.set(targetX, b.baseY + fx.yLift, targetZ);
           b.hullPivot.rotation.x = flapRad + fx.hitTiltX;
           b.hullPivot.rotation.z = fx.hitTiltZ;
+          if (fx.hitFlashAlpha > 0.01) {
+            const squash = 1 - fx.hitFlashAlpha * 0.08;
+            const stretch = 1 + fx.hitFlashAlpha * 0.09;
+            b.hullPivot.scale.set(stretch, squash, stretch);
+          } else if (b.hullPivot.scale.x !== 1 || b.hullPivot.scale.y !== 1) {
+            b.hullPivot.scale.set(1, 1, 1);
+          }
           if (fx.hasHop && fx.hopYaw !== null) {
             b.hullPivot.rotation.y = fx.hopYaw;
             if (b.turretPivot) {
@@ -3176,6 +3495,9 @@ export class SceneRenderer {
           }
         }
         b.hullPivot.rotation.x = flapRad;
+        if (b.hullPivot.scale.x !== 1 || b.hullPivot.scale.y !== 1) {
+          b.hullPivot.scale.set(1, 1, 1);
+        }
         b.root.position.set(b.baseX, b.baseY, b.baseZ);
         b.contactDecal.scale.set(1, 1, 1);
         const unitMotionPaused = this.turnPaused || ambientFrozen;
