@@ -44,7 +44,12 @@ export const BATTLE_MOVE_STEP_MS = 100;
 export const BATTLE_MOVE_SETTLE_MS = 160;
 export const BATTLE_DIVE_IN_MS = 310;
 export const BATTLE_DIVE_PULLOUT_MS = 300;
-export const BATTLE_THEATER_INTRO_MS = 340;
+/** 大画面分幕导演节奏：立体书展开(240ms) → 攻方CO喊台词(680ms) → 单位开火(480/560ms) → 受击+防方CO发言(1140ms) → [反击CO喊台词(620ms) → 反击开火(460ms) → 攻方受击+CO发言(1080ms)] */
+export const BATTLE_THEATER_INTRO_MS = 240;
+export const BATTLE_THEATER_ATK_CALLOUT_MS = 680;
+export const BATTLE_THEATER_DEF_REACT_HOLD_MS = 1140;
+export const BATTLE_THEATER_COUNTER_CALLOUT_MS = 620;
+export const BATTLE_THEATER_ATK_REACT_HOLD_MS = 1080;
 export const BATTLE_THEATER_OUTRO_MS = 280;
 
 /**
@@ -177,7 +182,7 @@ export function computeBattleTimeline(
   const theaterOpenMs = hasTheater ? moveDurationMs : null;
 
   const aimLeadMs = hasTheater
-    ? moveDurationMs + BATTLE_THEATER_INTRO_MS
+    ? moveDurationMs + BATTLE_THEATER_INTRO_MS + BATTLE_THEATER_ATK_CALLOUT_MS
     : hasDive
       ? moveDurationMs + diveInDurationMs
       : hasMove
@@ -185,14 +190,16 @@ export function computeBattleTimeline(
         : Math.round(70 * scale);
   const flightMs = hasTheater
     ? options?.isIndirect
-      ? 520
-      : 420
+      ? 560
+      : 480
     : options?.isIndirect
       ? 290
       : 210;
   const attackerFireMs = aimLeadMs;
   const defenderHitMs = attackerFireMs + Math.round(flightMs * scale);
-  const defenderHitHoldMs = Math.round((hasTheater ? 600 : hasDive ? 410 : 380) * scale);
+  const defenderHitHoldMs = Math.round(
+    (hasTheater ? BATTLE_THEATER_DEF_REACT_HOLD_MS : hasDive ? 410 : 380) * scale
+  );
 
   const stages: Array<{ readonly atMs: number; readonly stage: BattleVisualStage }> = [];
   if (hasMove) {
@@ -211,13 +218,19 @@ export function computeBattleTimeline(
   let settleMs: number;
 
   if (hasCounter) {
-    defenderCounterFireMs = defenderHitMs + defenderHitHoldMs + Math.round((hasTheater ? 80 : 70) * scale);
-    attackerHitMs = defenderCounterFireMs + Math.round((hasTheater ? 400 : 210) * scale);
-    settleMs = attackerHitMs + Math.round((hasTheater ? 540 : hasDive ? 390 : 360) * scale);
+    defenderCounterFireMs =
+      defenderHitMs +
+      defenderHitHoldMs +
+      Math.round((hasTheater ? BATTLE_THEATER_COUNTER_CALLOUT_MS : 70) * scale);
+    attackerHitMs = defenderCounterFireMs + Math.round((hasTheater ? 460 : 210) * scale);
+    settleMs =
+      attackerHitMs +
+      Math.round((hasTheater ? BATTLE_THEATER_ATK_REACT_HOLD_MS : hasDive ? 390 : 360) * scale);
     stages.push({ atMs: defenderCounterFireMs, stage: 'defender_counter' });
     stages.push({ atMs: attackerHitMs, stage: 'attacker_hit' });
   } else {
-    settleMs = defenderHitMs + defenderHitHoldMs;
+    // 无反击时，防方CO受击发言后给攻方CO留 540ms 简短收尾台词
+    settleMs = defenderHitMs + defenderHitHoldMs + (hasTheater ? 540 : 0);
   }
 
   stages.push({ atMs: settleMs, stage: 'settle' });

@@ -2720,21 +2720,29 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     const sctPt = await projectTile(page, 6, 4, 6);
     await page.mouse.click(sctPt.x, sctPt.y);
 
-    // 校验大画面立体书剧场、编队群、Canvas 特效层、双方 CO 立绘与伤害印章
+    // 校验大画面立体书剧场、2.5D 透视地台、CO 台词气泡、分幕进度条与伤害印章
     const theater = page.getByTestId('battle-theater-overlay');
     await expect(theater).toBeVisible({ timeout: 18_000 });
     await expect(page.getByTestId('battle-theater-canvas')).toBeVisible();
     await expect(page.getByTestId('battle-theater-attacker-squad')).toBeVisible();
     await expect(page.getByTestId('battle-theater-defender-squad')).toBeVisible();
-    await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('battle-theater-beat-indicator')).toBeVisible();
     await expect(page.getByTestId('settings-btn')).toHaveCount(0);
+
+    // 等待推进到命中受击与 CO 发言阶段（左侧或右侧台词气泡均视为分幕台词生效）
+    await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 20_000 });
+    const anyCoSpeech = page.locator(
+      '[data-testid="battle-theater-co-speech-right"], [data-testid="battle-theater-co-speech-left"]'
+    );
+    await expect(anyCoSpeech.first()).toBeVisible({ timeout: 10_000 });
 
     const stageBox = await page.getByTestId('battle-theater-stage').boundingBox();
     expect(stageBox).not.toBeNull();
     expect(stageBox!.width).toBeGreaterThan(800);
     expect(stageBox!.height).toBeGreaterThan(420);
 
-    await page.waitForTimeout(320);
+    await page.waitForTimeout(550);
+    await waitForMoreFrames(page, 2, 30_000);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'battle-theater-1280x720.png') });
 
     // 按空格提前跳过大剧场并恢复 MatchHud

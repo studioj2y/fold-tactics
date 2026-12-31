@@ -98,8 +98,6 @@ export class BattleTheaterFxRunner {
   private startNow = 0;
   private lastNow = 0;
   private elapsed = 0;
-  private lingerSpawnTimer = 0;
-  private lingerSeed = 0;
   private width = 960;
   private height = 420;
   private disposed = false;
@@ -133,14 +131,13 @@ export class BattleTheaterFxRunner {
     this.startNow = performance.now();
     this.lastNow = this.startNow;
     // 立刻绘制首帧（含天气与初始状态）
-    this.renderFrame(0.016);
+    this.renderFrame();
     const tick = (now: number): void => {
       if (this.disposed) return;
-      const dt = Math.max(0.004, Math.min(0.05, (now - this.lastNow) / 1000));
       this.lastNow = now;
       // 使用真实壁钟时间驱动阶段触发，确保与 React 阶段切换、音效和任意帧率设备毫秒级同步
       this.elapsed = Math.max(0, (now - this.startNow) / 1000);
-      this.renderFrame(dt);
+      this.renderFrame();
       this.rafId = window.requestAnimationFrame(tick);
     };
     this.rafId = window.requestAnimationFrame(tick);
@@ -224,20 +221,20 @@ export class BattleTheaterFxRunner {
       const sx = originX + (i % 2 === 0 ? -w * 0.035 : w * 0.025) * dirSign;
       const sy =
         profile === 'air_dive'
-          ? h * 0.30 + laneOffset * 0.6
-          : h * 0.60 + laneOffset;
+          ? h * 0.34 + laneOffset * 0.6
+          : h * 0.64 + laneOffset;
       const ex = targetX + ((i % 3) - 1) * (w * 0.055);
-      const ey = h * 0.62 + (((i + 1) % 3) - 1) * (h * 0.08);
+      const ey = h * 0.65 + (((i + 1) % 3) - 1) * (h * 0.08);
       const shotDelay = fireSec + stagger;
 
-      // 炮口火球爆发
+      // 炮口火球爆发（紧凑精致，不遮挡整队坦克轮廓）
       this.explosions.push({
-        x: sx + dirSign * 18,
+        x: sx + dirSign * 22,
         y: sy - 4,
         delay: shotDelay,
         age: 0,
-        life: profile === 'mg_burst' ? 0.14 : 0.24,
-        maxR: profile === 'mg_burst' ? 22 : profile === 'heavy_cannon' || profile === 'boss_cannon' ? 46 : 36,
+        life: profile === 'mg_burst' ? 0.12 : 0.19,
+        maxR: profile === 'mg_burst' ? 16 : profile === 'heavy_cannon' || profile === 'boss_cannon' ? 28 : 23,
         colorOuter: profile === 'hover_skirmish' ? '#63BCE0' : '#E35B35',
         colorInner: '#FFF4C8',
         spiky: true
@@ -343,37 +340,40 @@ export class BattleTheaterFxRunner {
       }
     }
 
-    // 2) 命中瞬间：暖白顿帧冲击闪光 + 多层纸艺爆炸云 + 阵营彩纸爆发
+    // 2) 命中瞬间：暖白顿帧冲击闪光 + 克制分档的纸艺爆炸云 + 阵营彩纸爆发（保证编队与战损残骸清晰可见）
     const impactSide = isLTR ? 'right' : 'left';
+    const isGlancing = damage < 18 && !destroyed;
     this.flashes.push({
       delay: hitSec,
       age: 0,
-      life: destroyed || damage >= 60 ? 0.16 : 0.11,
-      alpha: destroyed || damage >= 60 ? 0.52 : 0.34,
+      life: destroyed || damage >= 60 ? 0.14 : isGlancing ? 0.08 : 0.10,
+      alpha: destroyed || damage >= 60 ? 0.44 : isGlancing ? 0.18 : 0.28,
       side: impactSide
     });
 
-    const blastCount = destroyed ? 6 : damage >= 55 ? 4 : 3;
+    const blastCount = isGlancing ? 1 : destroyed ? 4 : damage >= 55 ? 3 : 2;
     for (let b = 0; b < blastCount; b++) {
-      const bx = targetX + ((b % 3) - 1) * (w * 0.068) + (b >= 3 ? dirSign * 18 : 0);
-      const by = h * 0.58 + (((b + 1) % 3) - 1) * (h * 0.09);
-      const bDelay = hitSec + b * 0.055;
+      const bx = targetX + ((b % 3) - 1) * (w * 0.058) + (b >= 3 ? dirSign * 16 : 0);
+      const by = h * 0.60 + (((b + 1) % 3) - 1) * (h * 0.075);
+      const bDelay = hitSec + b * 0.05;
       this.explosions.push({
         x: bx,
         y: by,
         delay: bDelay,
         age: 0,
-        life: 0.42 + (b % 2) * 0.12,
-        maxR: (destroyed ? 78 : damage >= 55 ? 64 : 48) * (b === 0 ? 1.15 : 0.85),
+        life: isGlancing ? 0.22 : 0.34 + (b % 2) * 0.08,
+        maxR: isGlancing
+          ? 24
+          : (destroyed ? 48 : damage >= 55 ? 42 : 34) * (b === 0 ? 1.12 : 0.84),
         colorOuter: profile === 'hover_skirmish' ? '#5CAED1' : '#D64537',
         colorInner: '#F9DC82',
-        spiky: b % 2 === 0
+        spiky: isGlancing || b % 2 === 0
       });
     }
 
     // 漫天翻飞彩纸屑与火星（按受击方阵营配色）
     const palette = FACTION_CONFETTI_COLORS[targetFaction];
-    const confettiCount = destroyed ? 48 : damage >= 50 ? 32 : 20;
+    const confettiCount = isGlancing ? 8 : destroyed ? 38 : damage >= 50 ? 26 : 16;
     for (let c = 0; c < confettiCount; c++) {
       const ang = (c / confettiCount) * Math.PI * 2 + (c % 5) * 0.13;
       const spd = 120 + (c % 7) * 52;
@@ -396,7 +396,7 @@ export class BattleTheaterFxRunner {
     }
   }
 
-  private renderFrame(dt: number): void {
+  private renderFrame(): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const w = this.width;
@@ -406,104 +406,17 @@ export class BattleTheaterFxRunner {
     // 1) 天气前景氛围粒子
     this.drawWeatherLayer(ctx, w, h);
 
-    // 1.5) 命中后持续战火残烟与飘浮余烬（保证停帧与结算阶段舞台依旧饱满有氛围）
-    if (this.elapsed >= this.plan.impactDelaySec + 0.05) {
-      // 若在低帧率下首次跨过命中时刻，立刻预埋一组已展开的战场硝烟与彩纸余烬
-      if (this.lingerSeed === 0) {
-        const pal = FACTION_CONFETTI_COLORS[this.plan.defenderFaction];
-        for (let k = 0; k < 6; k++) {
-          const rx = w * (0.60 + ((k * 37) % 28) * 0.01);
-          const ry = h * (0.50 + ((k * 19) % 22) * 0.01);
-          this.particles.push({
-            x: rx,
-            y: ry,
-            vx: ((k % 3) - 1) * 16,
-            vy: -38 - (k % 3) * 12,
-            rot: k * 0.9,
-            vrot: (k % 2 === 0 ? 1 : -1) * 1.4,
-            w: 28 + (k % 3) * 10,
-            h: 28 + (k % 3) * 10,
-            gravity: -10,
-            color: k % 3 === 0 ? '#786C62' : k % 3 === 1 ? '#B8AE9E' : '#E5DAC4',
-            delay: 0,
-            age: 0.12 + k * 0.05,
-            life: 1.35,
-            kind: 'smoke'
-          });
-        }
-        for (let k = 0; k < 14; k++) {
-          const rx = w * (0.58 + ((k * 29) % 30) * 0.01);
-          const ry = h * (0.42 + ((k * 23) % 30) * 0.01);
-          this.particles.push({
-            x: rx,
-            y: ry,
-            vx: ((k % 5) - 2) * 28,
-            vy: -50 - (k % 4) * 18,
-            rot: k * 0.7,
-            vrot: 5.5,
-            w: 9 + (k % 3) * 2,
-            h: 6 + (k % 2) * 2,
-            gravity: 110,
-            color: k % 4 === 0 ? '#F9DC82' : pal[k % pal.length]!,
-            delay: 0,
-            age: 0.08,
-            life: 1.15,
-            kind: k % 4 === 0 ? 'spark' : 'confetti'
-          });
-        }
-        this.lingerSeed = 1;
-      }
-      this.lingerSpawnTimer += dt;
-      if (this.lingerSpawnTimer >= 0.09 && this.particles.length < 78) {
-        this.lingerSpawnTimer = 0;
-        this.lingerSeed += 1;
-        const s = this.lingerSeed;
-        const rx = w * (0.60 + ((s * 37) % 26) * 0.01);
-        const ry = h * (0.56 + ((s * 19) % 18) * 0.01);
-        this.particles.push({
-          x: rx,
-          y: ry,
-          vx: ((s % 3) - 1) * 18,
-          vy: -42 - (s % 4) * 14,
-          rot: s * 0.8,
-          vrot: (s % 2 === 0 ? 1 : -1) * 1.4,
-          w: 24 + (s % 3) * 9,
-          h: 24 + (s % 3) * 9,
-          gravity: -12,
-          color: s % 3 === 0 ? '#786C62' : s % 3 === 1 ? '#B8AE9E' : '#E5DAC4',
-          delay: 0,
-          age: 0,
-          life: 1.15,
-          kind: 'smoke'
-        });
-        if (s % 2 === 0) {
-          const pal = FACTION_CONFETTI_COLORS[this.plan.defenderFaction];
-          this.particles.push({
-            x: rx + ((s % 5) - 2) * 14,
-            y: ry - 8,
-            vx: ((s % 5) - 2) * 34,
-            vy: -82 - (s % 3) * 24,
-            rot: s * 1.1,
-            vrot: 6.5,
-            w: 8,
-            h: 6,
-            gravity: 130,
-            color: s % 4 === 0 ? '#F9DC82' : pal[s % pal.length]!,
-            delay: 0,
-            age: 0,
-            life: 1.05,
-            kind: s % 4 === 0 ? 'spark' : 'confetti'
-          });
-        }
-      }
+    // 1.5) 命中后持续战火硝烟、彩纸与暖金星芒（纯相位函数驱动，任何帧率与停帧阶段皆丝滑连贯、永不空场）
+    if (this.elapsed >= this.plan.impactDelaySec + 0.08) {
+      this.drawLingeringAftermath(ctx, w, h);
     }
 
-    // 2) 弹道（带速度尾迹）
+    // 2) 弹道（严格使用真实壁钟 age = elapsed - delay，低帧率下绝不堆积历史帧！）
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i]!;
-      if (this.elapsed < pr.delay) continue;
-      pr.age += dt;
-      const t = pr.age / pr.life;
+      const age = this.elapsed - pr.delay;
+      if (age < 0) continue;
+      const t = age / pr.life;
       if (t >= 1) {
         this.projectiles.splice(i, 1);
         continue;
@@ -518,17 +431,14 @@ export class BattleTheaterFxRunner {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
-      // 暖墨外描边增强纸艺漫画质感
       ctx.fillStyle = '#3A2A1E';
       ctx.beginPath();
       ctx.roundRect(-pr.length - 2, -pr.width * 0.65 - 1.5, pr.length + 6, pr.width * 1.3 + 3, pr.width);
       ctx.fill();
-      // 主尾迹
       ctx.fillStyle = pr.color;
       ctx.beginPath();
       ctx.roundRect(-pr.length, -pr.width * 0.55, pr.length + 3, pr.width * 1.1, pr.width * 0.6);
       ctx.fill();
-      // 亮核弹头
       ctx.fillStyle = pr.coreColor;
       ctx.beginPath();
       ctx.roundRect(-pr.length * 0.45, -pr.width * 0.3, pr.length * 0.52, pr.width * 0.6, pr.width * 0.4);
@@ -536,12 +446,12 @@ export class BattleTheaterFxRunner {
       ctx.restore();
     }
 
-    // 3) 漫画感多层纸艺爆炸云与星芒
+    // 3) 漫画感多层纸艺爆炸云与星芒（按真实壁钟 age 精准起止，不与其它幕次堆积重叠）
     for (let i = this.explosions.length - 1; i >= 0; i--) {
       const ex = this.explosions[i]!;
-      if (this.elapsed < ex.delay) continue;
-      ex.age += dt;
-      const t = ex.age / ex.life;
+      const age = this.elapsed - ex.delay;
+      if (age < 0) continue;
+      const t = age / ex.life;
       if (t >= 1) {
         this.explosions.splice(i, 1);
         continue;
@@ -563,31 +473,30 @@ export class BattleTheaterFxRunner {
       ctx.restore();
     }
 
-    // 4) 彩纸屑、烟团、弹壳与火花
+    // 4) 彩纸屑、烟团、弹壳与火花（严格按真实壁钟时间积分）
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i]!;
-      if (this.elapsed < pt.delay) continue;
-      pt.age += dt;
-      const t = pt.age / pt.life;
+      const age = this.elapsed - pt.delay;
+      if (age < 0) continue;
+      const t = age / pt.life;
       if (t >= 1) {
         this.particles.splice(i, 1);
         continue;
       }
-      pt.vy += pt.gravity * dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.rot += pt.vrot * dt;
+      const px = pt.x + pt.vx * age;
+      const py = pt.y + pt.vy * age + 0.5 * pt.gravity * age * age;
+      const rot = pt.rot + pt.vrot * age;
 
-      const alpha = pt.kind === 'smoke' ? (1 - t) * 0.78 : t > 0.65 ? (1 - t) / 0.35 : 1;
+      const alpha = pt.kind === 'smoke' ? (1 - t) * 0.68 : t > 0.65 ? (1 - t) / 0.35 : 1;
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(pt.rot);
+      ctx.translate(px, py);
+      ctx.rotate(rot);
       if (pt.kind === 'smoke') {
-        const sc = 0.75 + t * 1.15;
+        const sc = 0.72 + t * 1.05;
         ctx.fillStyle = pt.color;
-        ctx.strokeStyle = 'rgba(58, 42, 30, 0.35)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(58, 42, 30, 0.32)';
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(0, 0, pt.w * 0.5 * sc, 0, Math.PI * 2);
         ctx.fill();
@@ -622,9 +531,9 @@ export class BattleTheaterFxRunner {
     // 5) 命中瞬间暖白高光顿帧闪屏
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const fl = this.flashes[i]!;
-      if (this.elapsed < fl.delay) continue;
-      fl.age += dt;
-      const t = fl.age / fl.life;
+      const age = this.elapsed - fl.delay;
+      if (age < 0) continue;
+      const t = age / fl.life;
       if (t >= 1) {
         this.flashes.splice(i, 1);
         continue;
@@ -639,6 +548,85 @@ export class BattleTheaterFxRunner {
       } else {
         ctx.fillRect(0, 0, w, h);
       }
+      ctx.restore();
+    }
+  }
+
+  private drawLingeringAftermath(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    const tSince = Math.max(0, this.elapsed - this.plan.impactDelaySec);
+    const pal = FACTION_CONFETTI_COLORS[this.plan.defenderFaction];
+    const smokeColors = ['#7A6E64', '#ACA193', '#DFD4BF'];
+
+    // 6 朵柔和升腾的纸艺战场残烟（分布于右侧残骸上方，不遮挡单位主体）
+    for (let i = 0; i < 6; i++) {
+      const period = 1.65 + (i % 3) * 0.25;
+      const u = ((tSince + i * 0.31) % period) / period;
+      const baseX = w * (0.58 + (i % 3) * 0.095 + (i >= 3 ? 0.04 : 0));
+      const baseY = h * (0.66 + (i % 2) * 0.08);
+      const sx = baseX + Math.sin(u * Math.PI * 2 + i) * 12;
+      const sy = baseY - u * (h * 0.26);
+      const r = 10 + u * 16;
+      const alpha = Math.sin(u * Math.PI) * 0.62;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = smokeColors[i % smokeColors.length]!;
+      ctx.strokeStyle = 'rgba(58, 42, 30, 0.34)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 10 片缓慢飘落的受击阵营彩纸屑
+    for (let c = 0; c < 10; c++) {
+      const period = 1.9 + (c % 4) * 0.22;
+      const u = ((tSince + c * 0.23) % period) / period;
+      const cx = w * (0.56 + ((c * 31) % 30) * 0.01) + Math.sin(u * Math.PI * 3 + c) * 16;
+      const cy = h * (0.34 + (c % 3) * 0.07) + u * (h * 0.40);
+      const alpha = u < 0.15 ? u / 0.15 : u > 0.78 ? (1 - u) / 0.22 : 0.94;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.translate(cx, cy);
+      ctx.rotate(tSince * (2.6 + (c % 3)) + c * 0.9);
+      ctx.fillStyle = pal[c % pal.length]!;
+      ctx.strokeStyle = '#3A2A1E';
+      ctx.lineWidth = 1.1;
+      const pw = 8 + (c % 3) * 2;
+      const ph = 5 + (c % 2) * 2;
+      ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
+      ctx.strokeRect(-pw * 0.5, -ph * 0.5, pw, ph);
+      ctx.restore();
+    }
+
+    // 5 颗闪烁跃动的暖金四角星芒余烬
+    for (let s = 0; s < 5; s++) {
+      const period = 1.25 + (s % 3) * 0.2;
+      const u = ((tSince + s * 0.27) % period) / period;
+      const sx = w * (0.59 + ((s * 43) % 24) * 0.01) + Math.cos(u * Math.PI * 2 + s) * 10;
+      const sy = h * (0.64 + (s % 2) * 0.09) - u * (h * 0.20);
+      const pulse = Math.sin(u * Math.PI);
+      const sr = 6.5 + pulse * 4.5;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pulse * 0.95);
+      ctx.translate(sx, sy);
+      ctx.rotate(u * 1.4 + s);
+      ctx.fillStyle = '#FFE275';
+      ctx.strokeStyle = '#3A2A1E';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -sr);
+      ctx.lineTo(sr * 0.34, -sr * 0.34);
+      ctx.lineTo(sr, 0);
+      ctx.lineTo(sr * 0.34, sr * 0.34);
+      ctx.lineTo(0, sr);
+      ctx.lineTo(-sr * 0.34, sr * 0.34);
+      ctx.lineTo(-sr, 0);
+      ctx.lineTo(-sr * 0.34, -sr * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
   }

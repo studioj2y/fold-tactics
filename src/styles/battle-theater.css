@@ -1,5 +1,5 @@
 /* ==========================================================================
-   大画面「立体书 Pop-Up 交战大剧场」（BattleTheaterOverlay）
+   大画面「立体书 Pop-Up 交战大剧场」（2.5D 透视地台 + 8 幕 CO 台词与行动分阶段演出）
    ========================================================================== */
 
 .battle-theater-backdrop {
@@ -13,7 +13,7 @@
   background: radial-gradient(
     ellipse at center,
     rgba(43, 32, 25, 0.54) 0%,
-    rgba(35, 25, 19, 0.78) 100%
+    rgba(35, 25, 19, 0.80) 100%
   );
   backdrop-filter: blur(4px);
   perspective: 1300px;
@@ -23,8 +23,8 @@
 
 .battle-theater-book {
   position: relative;
-  width: min(calc(1040px * var(--ui-scale)), calc(90 * var(--app-vw)));
-  height: min(calc(540px * var(--ui-scale)), calc(78 * var(--app-vh)));
+  width: min(calc(1060px * var(--ui-scale)), calc(92 * var(--app-vw)));
+  height: min(calc(560px * var(--ui-scale)), calc(80 * var(--app-vh)));
   display: flex;
   flex-direction: column;
   background: #faf4e6;
@@ -34,7 +34,7 @@
     0 22px 54px rgba(38, 27, 20, 0.48),
     6px 8px 0 rgba(58, 42, 30, 0.42);
   transform-origin: center 70%;
-  animation: battle-theater-pop-open 280ms cubic-bezier(0.2, 1.15, 0.35, 1) both;
+  animation: battle-theater-pop-open 260ms cubic-bezier(0.2, 1.15, 0.35, 1) both;
 }
 
 .battle-theater-book.is-shake-right {
@@ -54,7 +54,7 @@
   border: 1px solid rgba(118, 92, 64, 0.45);
   box-shadow: 0 2px 4px rgba(58, 42, 30, 0.18);
   pointer-events: none;
-  z-index: 9;
+  z-index: 12;
 }
 
 .battle-theater-tape.is-tl {
@@ -70,15 +70,15 @@
 }
 
 .battle-theater-tape.is-bl {
-  bottom: -8px;
-  left: 28px;
-  transform: rotate(5deg);
+  bottom: 52px;
+  left: -24px;
+  transform: rotate(84deg);
 }
 
 .battle-theater-tape.is-br {
-  bottom: -8px;
-  right: 28px;
-  transform: rotate(-6deg);
+  bottom: 52px;
+  right: -24px;
+  transform: rotate(-84deg);
 }
 
 /* 顶部双侧大抬头栏 */
@@ -86,7 +86,6 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: stretch;
-  gap: 0;
   border-bottom: 2.5px solid var(--paper-ink);
   border-radius: 9px 9px 0 0;
   overflow: visible;
@@ -188,21 +187,23 @@
   flex: 1;
   height: 12px;
   border-radius: 6px;
-  background: rgba(58, 42, 30, 0.16);
+  background: rgba(43, 32, 25, 0.24);
   border: 1.5px solid rgba(58, 42, 30, 0.56);
   overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(43, 32, 25, 0.22);
 }
 
 .battle-theater-hp-ghost {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgba(217, 134, 62, 0.62);
+  background: rgba(232, 146, 68, 0.55);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
 }
 
 .battle-theater-hp-fill {
   position: relative;
   height: 100%;
-  transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .battle-theater-hp-num {
@@ -259,7 +260,7 @@
   color: #fff8ea;
 }
 
-/* 对开立体书大舞台主体 */
+/* 对开立体书 2.5D 透视大舞台主体 */
 .battle-theater-arena {
   position: relative;
   flex: 1 1 auto;
@@ -272,12 +273,18 @@
 .battle-theater-page {
   position: relative;
   overflow: hidden;
+  transition: filter 220ms ease;
 }
 
-/* 天空层（按天气动态变色） */
+/* 非当前焦点页柔和退暗，突出当前发言/受击/行动的舞台焦点 */
+.battle-theater-page.is-dimmed {
+  filter: brightness(0.84) saturate(0.88);
+}
+
+/* 天空层（地平线压高至 45% 给足 3/4 俯角地台纵深） */
 .battle-theater-sky {
   position: absolute;
-  inset: 0 0 38% 0;
+  inset: 0 0 54% 0;
   background: linear-gradient(180deg, #b8dcf0 0%, #e7f0e6 68%, #f8ebd0 100%);
   pointer-events: none;
 }
@@ -301,7 +308,7 @@
 /* 剪纸云朵与远山剪影 */
 .battle-theater-cloud {
   position: absolute;
-  height: 22px;
+  height: 20px;
   border-radius: 999px;
   background: rgba(255, 250, 238, 0.88);
   border: 1.5px solid rgba(58, 42, 30, 0.22);
@@ -311,18 +318,17 @@
 .battle-theater-cloud.is-c1 {
   top: 14%;
   left: 10%;
-  width: 78px;
+  width: 74px;
   animation: battle-theater-cloud-drift 8s ease-in-out infinite alternate;
 }
 
 .battle-theater-cloud.is-c2 {
-  top: 32%;
+  top: 30%;
   left: 34%;
-  width: 62px;
+  width: 58px;
   animation: battle-theater-cloud-drift 10s ease-in-out infinite alternate-reverse;
 }
 
-/* 右侧云朵偏右避开左上角主伤害大印章 */
 .battle-theater-page.is-right .battle-theater-cloud.is-c1 {
   left: auto;
   right: 26%;
@@ -340,91 +346,26 @@
   left: -8%;
   right: -8%;
   bottom: -2px;
-  height: 44%;
-  background: linear-gradient(180deg, rgba(146, 166, 134, 0.56) 0%, rgba(124, 146, 114, 0.72) 100%);
+  height: 46%;
+  background: linear-gradient(180deg, rgba(146, 166, 134, 0.54) 0%, rgba(124, 146, 114, 0.72) 100%);
   clip-path: polygon(0% 100%, 0% 54%, 18% 24%, 38% 58%, 58% 18%, 78% 52%, 100% 30%, 100% 100%);
 }
 
-/* 地面卡纸舞台层（随地形切换材质色） */
+/* 2.5D 真 3/4 俯角透视立体地台（下半 55%） */
 .battle-theater-ground {
   position: absolute;
-  inset: 58% 0 0 0;
-  border-top: 2px solid rgba(58, 42, 30, 0.42);
-  background: linear-gradient(180deg, #b8c98a 0%, #98ae6b 55%, #7f9556 100%);
+  inset: 45% 0 0 0;
   pointer-events: none;
+  z-index: 1;
 }
 
-.battle-theater-page.is-road .battle-theater-ground {
-  background:
-    linear-gradient(
-      180deg,
-      #8da466 0%,
-      #7c9458 18%,
-      #5c4a3c 18.5%,
-      #5c4a3c 21.5%,
-      #b9ad99 22%,
-      #a99c87 54%,
-      #f5ebd2 54.5%,
-      #f5ebd2 58.5%,
-      #9d907c 59%,
-      #8c7f6c 86%,
-      #5c4a3c 86.5%,
-      #5c4a3c 89.5%,
-      #738950 90%,
-      #647845 100%
-    );
+.battle-theater-ground-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
-.battle-theater-page.is-road .battle-theater-ground::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 53%;
-  height: 7%;
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0px,
-    transparent 24px,
-    #9e917d 24px,
-    #9e917d 44px
-  );
-  opacity: 0.92;
-}
-
-.battle-theater-page.is-forest .battle-theater-ground {
-  background: linear-gradient(180deg, #8aa76d 0%, #6d8b54 60%, #587243 100%);
-}
-
-.battle-theater-page.is-mountain .battle-theater-ground {
-  background: linear-gradient(180deg, #c1b39e 0%, #9d8d79 60%, #7d6f5f 100%);
-}
-
-.battle-theater-page.is-river .battle-theater-ground {
-  background:
-    repeating-linear-gradient(
-      -12deg,
-      rgba(234, 247, 252, 0.26) 0px,
-      rgba(234, 247, 252, 0.26) 10px,
-      transparent 10px,
-      transparent 24px
-    ),
-    linear-gradient(180deg, #74b2cc 0%, #528fae 65%, #3d7290 100%);
-}
-
-.battle-theater-page.is-mud .battle-theater-ground {
-  background: linear-gradient(180deg, #9d8768 0%, #7c674c 65%, #65523c 100%);
-}
-
-.battle-theater-page.is-urban .battle-theater-ground {
-  background: linear-gradient(180deg, #d7ccb8 0%, #b9ac95 60%, #9c8f79 100%);
-}
-
-.battle-theater-page.is-industrial .battle-theater-ground {
-  background: linear-gradient(180deg, #a69d95 0%, #837973 60%, #6a615c 100%);
-}
-
-/* 中景地形纸艺立牌 */
+/* 中景地形纸艺立牌（插在地台远缘并带贴地折槽接触影） */
 .battle-theater-props {
   position: absolute;
   inset: 0;
@@ -432,34 +373,57 @@
   z-index: 2;
 }
 
-.battle-theater-prop {
+.battle-theater-prop-wrap {
   position: absolute;
-  bottom: 35%;
-  height: 36%;
+  bottom: 49%;
+  height: 29%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.battle-theater-prop-wrap.is-slot-0 {
+  left: 22%;
+}
+
+.battle-theater-prop-wrap.is-slot-1 {
+  right: 16%;
+  bottom: 51%;
+  height: 26%;
+}
+
+.battle-theater-prop-wrap.is-slot-2 {
+  left: 50%;
+  bottom: 52%;
+  height: 24%;
+}
+
+.battle-theater-prop-shadow {
+  position: absolute;
+  bottom: -3px;
+  left: 10%;
+  right: 10%;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(48, 35, 25, 0.34);
+  filter: blur(2px);
+}
+
+.battle-theater-prop-img {
+  height: 100%;
   width: auto;
-  max-width: 44%;
+  max-width: 150px;
   object-fit: contain;
-  filter: drop-shadow(0 5px 4px rgba(58, 42, 30, 0.30));
-  opacity: 0.94;
+  position: relative;
+  z-index: 2;
+  filter: saturate(0.92) brightness(0.96) drop-shadow(0 4px 3px rgba(58, 42, 30, 0.28));
 }
 
-.battle-theater-prop.is-slot-0 {
-  left: 14%;
+.battle-theater-prop-img.is-mirrored {
+  transform: scaleX(-1);
 }
 
-.battle-theater-prop.is-slot-1 {
-  right: 14%;
-  bottom: 38%;
-  height: 32%;
-}
-
-.battle-theater-prop.is-slot-2 {
-  left: 44%;
-  bottom: 40%;
-  height: 28%;
-}
-
-/* 多编队纸模单位群（1-5 机纵深排布） */
+/* 多编队纸模单位群（严格站在 2.5D 透视地面带内，近大远小 + 双层贴地投影） */
 .battle-theater-squad {
   position: absolute;
   inset: 0;
@@ -471,43 +435,68 @@
   position: absolute;
   width: calc(108px * var(--ui-scale));
   height: calc(92px * var(--ui-scale));
-  transform: translate(-50%, -50%) scale(var(--slot-scale, 1));
+  transform: translate(-50%, -58%) scale(var(--slot-scale, 1));
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  animation: battle-theater-unit-enter 260ms cubic-bezier(0.22, 1.12, 0.36, 1) var(--slot-delay, 0ms) both;
+  animation: battle-theater-unit-enter 240ms cubic-bezier(0.22, 1.12, 0.36, 1) var(--slot-delay, 0ms) both;
 }
 
 .battle-theater-unit.is-air-unit {
   animation:
-    battle-theater-unit-enter 260ms cubic-bezier(0.22, 1.12, 0.36, 1) var(--slot-delay, 0ms) both,
+    battle-theater-unit-enter 240ms cubic-bezier(0.22, 1.12, 0.36, 1) var(--slot-delay, 0ms) both,
     battle-theater-air-bob 1.2s ease-in-out infinite alternate;
 }
 
+/* 外层环境光遮蔽大投影（贴合 3/4 俯角透视地面） */
+.battle-theater-unit-ao {
+  position: absolute;
+  bottom: 4px;
+  left: 10%;
+  right: 10%;
+  height: 19px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(48, 35, 25, 0.44) 0%,
+    rgba(48, 35, 25, 0.18) 58%,
+    rgba(48, 35, 25, 0) 100%
+  );
+  transform: skewX(-14deg);
+}
+
+/* 内层紧贴履带/鞋底的硬核纸模折槽接触影 */
 .battle-theater-unit-shadow {
   position: absolute;
-  bottom: 6px;
-  left: 18%;
-  right: 18%;
-  height: 11px;
+  bottom: 8px;
+  left: 20%;
+  right: 20%;
+  height: 9px;
   border-radius: 50%;
-  background: rgba(58, 42, 30, 0.28);
-  filter: blur(2px);
+  background: rgba(42, 30, 22, 0.56);
+  filter: blur(1px);
+}
+
+.battle-theater-unit.is-air-unit .battle-theater-unit-ao {
+  bottom: -56px;
+  opacity: 0.45;
+  transform: scale(0.84) skewX(-12deg);
 }
 
 .battle-theater-unit.is-air-unit .battle-theater-unit-shadow {
-  bottom: -48px;
-  opacity: 0.42;
-  transform: scale(0.76);
+  bottom: -52px;
+  opacity: 0.30;
+  transform: scale(0.72);
 }
 
 .battle-theater-unit-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: center bottom;
   position: relative;
   z-index: 2;
-  filter: drop-shadow(0 4px 3px rgba(58, 42, 30, 0.34));
+  filter: drop-shadow(0 2px 1.5px rgba(48, 35, 25, 0.32));
 }
 
 .battle-theater-unit-fallback {
@@ -518,7 +507,7 @@
 
 /* 开火动作：后坐力/连射抖动/俯冲前掠 */
 .battle-theater-unit.is-attacker-unit.is-firing {
-  animation: battle-theater-recoil-left 280ms ease-out var(--slot-delay, 0ms) 2;
+  animation: battle-theater-recoil-left 260ms ease-out var(--slot-delay, 0ms) 2;
 }
 
 .battle-theater-unit.is-attacker-unit.is-firing.weapon-air_dive {
@@ -526,7 +515,7 @@
 }
 
 .battle-theater-unit.is-defender-unit.is-firing {
-  animation: battle-theater-recoil-right 280ms ease-out var(--slot-delay, 0ms) 2;
+  animation: battle-theater-recoil-right 260ms ease-out var(--slot-delay, 0ms) 2;
 }
 
 /* 幸存受击：暖白闪光 + 剧烈震颤 */
@@ -535,10 +524,10 @@
 }
 
 .battle-theater-unit.is-hit-survive .battle-theater-unit-img {
-  filter: drop-shadow(0 4px 3px rgba(58, 42, 30, 0.34)) brightness(1.38) contrast(1.08);
+  filter: drop-shadow(0 2px 1.5px rgba(48, 35, 25, 0.32)) brightness(1.38) contrast(1.08);
 }
 
-/* 阵亡纸模：当场向后翻滚折倒为焦黑战损纸模残骸（保留在地面维持舞台饱满感） */
+/* 阵亡纸模：向后翻滚折倒为贴地焦黑战损纸模残骸 */
 .battle-theater-unit.is-attacker-unit.is-casualty {
   animation: battle-theater-casualty-left 480ms cubic-bezier(0.22, 0.85, 0.35, 1) var(--slot-delay, 0ms) forwards;
 }
@@ -599,7 +588,7 @@
 /* 伤害大印章角标 */
 .battle-theater-dmg-callout {
   position: absolute;
-  top: 16px;
+  top: 14px;
   padding: 5px 14px;
   border-radius: 6px;
   border: 2.5px solid var(--paper-ink);
@@ -614,20 +603,20 @@
 }
 
 .battle-theater-dmg-callout.is-primary {
-  left: 18px;
+  left: 16px;
   transform: rotate(-6deg);
 }
 
 .battle-theater-dmg-callout.is-counter {
-  right: 18px;
+  right: 16px;
   background: #c7762b;
   transform: rotate(6deg);
 }
 
 .battle-theater-nocounter {
   position: absolute;
-  top: 64px;
-  left: 20px;
+  top: 62px;
+  left: 18px;
   padding: 2px 8px;
   border-radius: 4px;
   background: rgba(58, 42, 30, 0.80);
@@ -637,39 +626,45 @@
   z-index: 8;
 }
 
-/* 左右两侧透明剪纸 CO 大立绘实时互动 */
+/* 左右两侧透明剪纸 CO 大立绘实时互动与聚光灯焦点 */
 .battle-theater-co {
   position: absolute;
-  bottom: -6px;
-  width: calc(170px * var(--ui-scale));
-  height: calc(215px * var(--ui-scale));
-  z-index: 8;
+  bottom: -4px;
+  width: calc(164px * var(--ui-scale));
+  height: calc(210px * var(--ui-scale));
+  z-index: 9;
   pointer-events: none;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease, opacity 220ms ease;
 }
 
 .battle-theater-co.is-left {
-  left: -8px;
-  animation: battle-theater-co-in-left 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  left: -4px;
 }
 
 .battle-theater-co.is-right {
-  right: -8px;
-  animation: battle-theater-co-in-right 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  right: -4px;
 }
 
-.battle-theater-co.is-left.is-power-surge {
-  transform: translateX(10px) scale(1.09);
+.battle-theater-co.is-left.is-speaking {
+  transform: translateX(10px) scale(1.08);
+  z-index: 10;
 }
 
-.battle-theater-co.is-right.is-power-surge {
-  transform: translateX(-10px) scale(1.09);
+.battle-theater-co.is-right.is-speaking {
+  transform: translateX(-10px) scale(1.08);
+  z-index: 10;
 }
 
-.battle-theater-co.is-co-shocked {
+.battle-theater-co.is-co-dim {
+  filter: brightness(0.76) saturate(0.82);
+  opacity: 1 !important;
+}
+
+/* 仅对内部图片施加受击抖动，绝不触碰外层 opacity/入场动画，彻底杜绝半透明透底！ */
+.battle-theater-co.is-co-shocked .battle-theater-co-img {
   animation: battle-theater-co-shake 300ms ease-out;
 }
 
@@ -685,7 +680,7 @@
 
 .battle-theater-speedburst {
   position: absolute;
-  inset: 12% 0 0 0;
+  inset: 10% -10% 0 -10%;
   border-radius: 50%;
   background: repeating-conic-gradient(
     from 0deg,
@@ -696,15 +691,140 @@
   animation: battle-theater-burst-spin 1.8s linear infinite;
 }
 
-/* 底部跳过提示栏 */
+/* 漫画手账风 CO 战地喊话/反应气泡（独立锚定在舞台上方开阔蓝天带，100% 避开树木、单位、残骸与伤害徽章！） */
+.battle-theater-speech {
+  position: absolute;
+  top: 10px;
+  width: calc(230px * var(--ui-scale));
+  max-width: calc(32 * var(--app-vw));
+  padding: 7px 11px 8px;
+  border-radius: 10px;
+  border: 2.5px solid var(--paper-ink);
+  background: rgba(252, 247, 234, 0.98);
+  box-shadow:
+    0 6px 18px rgba(43, 32, 25, 0.28),
+    3px 4px 0 rgba(58, 42, 30, 0.34);
+  z-index: 11;
+  pointer-events: none;
+  animation: battle-theater-speech-pop 200ms cubic-bezier(0.2, 1.24, 0.36, 1) both;
+}
+
+.battle-theater-speech.is-left {
+  left: 14px;
+  transform-origin: left bottom;
+}
+
+.battle-theater-speech.is-right {
+  right: 14px;
+  transform-origin: right bottom;
+}
+
+.battle-theater-speech::after {
+  content: '';
+  position: absolute;
+  bottom: -10px;
+  width: 14px;
+  height: 14px;
+  background: rgba(252, 247, 234, 0.97);
+  border-right: 2.5px solid var(--paper-ink);
+  border-bottom: 2.5px solid var(--paper-ink);
+  transform: rotate(45deg);
+}
+
+.battle-theater-speech.is-left::after {
+  left: 34px;
+}
+
+.battle-theater-speech.is-right::after {
+  right: 34px;
+}
+
+.battle-theater-speech-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.battle-theater-speech-head.is-right {
+  justify-content: flex-end;
+}
+
+.battle-theater-speech-name {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  color: #fff8ea;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--paper-ink);
+}
+
+.battle-theater-speech-text {
+  margin: 0;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.35;
+  font-weight: 800;
+  color: var(--paper-ink);
+}
+
+/* 底部演出分幕进度条 + 跳过提示 */
 .battle-theater-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 5px 14px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
   background: #ede2ca;
   border-top: 2px solid var(--paper-ink);
   border-radius: 0 0 9px 9px;
+}
+
+.battle-theater-beat-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.battle-theater-beat-label {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--paper-ink);
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #faf4e6;
+  border: 1.5px solid rgba(58, 42, 30, 0.45);
+}
+
+.battle-theater-beat-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.battle-theater-beat-step {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b5846;
+  background: #f7f0df;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(58, 42, 30, 0.28);
+  white-space: nowrap;
+}
+
+.battle-theater-beat-step.is-done {
+  color: #3a2a1e;
+  background: #e4d1b0;
+  border-color: rgba(58, 42, 30, 0.45);
+}
+
+.battle-theater-beat-step.is-current {
+  color: #fff8ea !important;
+  background: #b8342a !important;
+  border-color: #3a2a1e !important;
+  box-shadow: 1.5px 1.5px 0 rgba(58, 42, 30, 0.34);
 }
 
 .battle-theater-skip-hint {
@@ -727,7 +847,7 @@
 @keyframes battle-theater-pop-open {
   from {
     opacity: 0.72;
-    transform: rotateX(26deg) scale(0.86);
+    transform: rotateX(24deg) scale(0.88);
   }
   to {
     opacity: 1;
@@ -738,11 +858,11 @@
 @keyframes battle-theater-unit-enter {
   from {
     opacity: 0;
-    transform: translate(-50%, -35%) scale(calc(var(--slot-scale, 1) * 0.76));
+    transform: translate(-50%, -44%) scale(calc(var(--slot-scale, 1) * 0.78));
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) scale(var(--slot-scale, 1));
   }
 }
 
@@ -757,76 +877,76 @@
 
 @keyframes battle-theater-recoil-left {
   0%, 100% {
-    transform: translate(-50%, -50%) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) scale(var(--slot-scale, 1));
   }
   30% {
-    transform: translate(calc(-50% - 14px), calc(-50% - 4px)) rotate(-6deg) scale(var(--slot-scale, 1));
+    transform: translate(calc(-50% - 14px), calc(-58% - 4px)) rotate(-6deg) scale(var(--slot-scale, 1));
   }
   65% {
-    transform: translate(calc(-50% + 5px), -50%) rotate(2deg) scale(var(--slot-scale, 1));
+    transform: translate(calc(-50% + 5px), -58%) rotate(2deg) scale(var(--slot-scale, 1));
   }
 }
 
 @keyframes battle-theater-recoil-right {
   0%, 100% {
-    transform: translate(-50%, -50%) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) scale(var(--slot-scale, 1));
   }
   30% {
-    transform: translate(calc(-50% + 14px), calc(-50% - 4px)) rotate(6deg) scale(var(--slot-scale, 1));
+    transform: translate(calc(-50% + 14px), calc(-58% - 4px)) rotate(6deg) scale(var(--slot-scale, 1));
   }
   65% {
-    transform: translate(calc(-50% - 5px), -50%) rotate(-2deg) scale(var(--slot-scale, 1));
+    transform: translate(calc(-50% - 5px), -58%) rotate(-2deg) scale(var(--slot-scale, 1));
   }
 }
 
 @keyframes battle-theater-air-dive-left {
   0%, 100% {
-    transform: translate(-50%, -50%) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) scale(var(--slot-scale, 1));
   }
   45% {
-    transform: translate(calc(-50% + 26px), calc(-50% + 18px)) rotate(12deg) scale(calc(var(--slot-scale, 1) * 1.08));
+    transform: translate(calc(-50% + 26px), calc(-58% + 18px)) rotate(12deg) scale(calc(var(--slot-scale, 1) * 1.08));
   }
 }
 
 @keyframes battle-theater-hit-jolt {
   0%, 100% {
-    transform: translate(-50%, -50%) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) scale(var(--slot-scale, 1));
   }
   22% {
-    transform: translate(calc(-50% + 10px), calc(-50% - 6px)) rotate(7deg) scale(calc(var(--slot-scale, 1) * 0.94));
+    transform: translate(calc(-50% + 10px), calc(-58% - 6px)) rotate(7deg) scale(calc(var(--slot-scale, 1) * 0.94));
   }
   52% {
-    transform: translate(calc(-50% - 6px), -50%) rotate(-5deg) scale(var(--slot-scale, 1));
+    transform: translate(calc(-50% - 6px), -58%) rotate(-5deg) scale(var(--slot-scale, 1));
   }
 }
 
 @keyframes battle-theater-casualty-right {
   0% {
     opacity: 1;
-    transform: translate(-50%, -50%) rotate(0deg) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) rotate(0deg) scale(var(--slot-scale, 1));
   }
   42% {
     opacity: 0.96;
-    transform: translate(calc(-50% + 22px), calc(-50% - 28px)) rotate(26deg) scale(calc(var(--slot-scale, 1) * 0.94));
+    transform: translate(calc(-50% + 22px), calc(-58% - 26px)) rotate(24deg) scale(calc(var(--slot-scale, 1) * 0.94));
   }
   100% {
-    opacity: 0.72;
-    transform: translate(calc(-50% + 26px), calc(-50% + 14px)) rotate(var(--wreck-rot, 48deg)) scaleX(var(--slot-scale, 1)) scaleY(calc(var(--slot-scale, 1) * 0.46));
+    opacity: 0.74;
+    transform: translate(calc(-50% + 24px), calc(-58% + 12px)) rotate(var(--wreck-rot, 44deg)) scaleX(var(--slot-scale, 1)) scaleY(calc(var(--slot-scale, 1) * 0.46));
   }
 }
 
 @keyframes battle-theater-casualty-left {
   0% {
     opacity: 1;
-    transform: translate(-50%, -50%) rotate(0deg) scale(var(--slot-scale, 1));
+    transform: translate(-50%, -58%) rotate(0deg) scale(var(--slot-scale, 1));
   }
   42% {
     opacity: 0.96;
-    transform: translate(calc(-50% - 22px), calc(-50% - 28px)) rotate(-26deg) scale(calc(var(--slot-scale, 1) * 0.94));
+    transform: translate(calc(-50% - 22px), calc(-58% - 26px)) rotate(-24deg) scale(calc(var(--slot-scale, 1) * 0.94));
   }
   100% {
-    opacity: 0.72;
-    transform: translate(calc(-50% - 26px), calc(-50% + 14px)) rotate(-48deg) scaleX(var(--slot-scale, 1)) scaleY(calc(var(--slot-scale, 1) * 0.46));
+    opacity: 0.74;
+    transform: translate(calc(-50% - 24px), calc(-58% + 12px)) rotate(var(--wreck-rot, -44deg)) scaleX(var(--slot-scale, 1)) scaleY(calc(var(--slot-scale, 1) * 0.46));
   }
 }
 
@@ -868,6 +988,17 @@
   to {
     opacity: 1;
     transform: scale(1) rotate(-6deg);
+  }
+}
+
+@keyframes battle-theater-speech-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -928,6 +1059,7 @@
   .battle-theater-book,
   .battle-theater-unit,
   .battle-theater-co,
+  .battle-theater-speech,
   .battle-theater-stamp,
   .battle-theater-dmg-callout,
   .battle-theater-cloud,

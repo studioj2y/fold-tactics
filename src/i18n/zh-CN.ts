@@ -190,7 +190,15 @@ export const ZH_CN_MESSAGES = {
   'combat.indirect': '曲射',
   'combat.counterLabel': '反击',
   'combat.diveSkipHint': '点击或按空格跳过',
-  'combat.theaterSkipHint': '点击画面或按空格跳过'
+  'combat.theaterSkipHint': '点击画面或按空格跳过',
+  'combat.stageAtkCallout': '开火指令',
+  'combat.stageAtkFire': '单位齐射',
+  'combat.stageDefHit': '命中受击',
+  'combat.stageDefReact': '敌方反应',
+  'combat.stageCounterCallout': '反击号令',
+  'combat.stageCounterFire': '反击开火',
+  'combat.stageAtkHit': '我方受击',
+  'combat.stageAftermath': '战果收束'
 } as const;
 
 export type UiMessageKey = keyof typeof ZH_CN_MESSAGES;

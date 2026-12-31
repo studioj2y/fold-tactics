@@ -130,8 +130,8 @@ export function resolveTheaterTerrainProps(
       return ['./assets/paper/terrain/drawbridge_arch.png'];
     case 'road':
       return [
-        './assets/paper/terrain/drawbridge_arch.png',
-        './assets/paper/terrain/forest_a.png'
+        './assets/paper/terrain/forest_a.png',
+        './assets/paper/terrain/forest_b.png'
       ];
     case 'plain':
       return [

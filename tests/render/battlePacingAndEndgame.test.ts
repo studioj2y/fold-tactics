@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, createInitialStateFromMap } from '../../src/core/engine';
 import type { CoId, Command, MapSpec } from '../../src/core/types';
 import { CO_DEFS } from '../../src/data/cos';
+import { CO_BATTLE_LINES, pickCoBattleLine } from '../../src/data/coBattleLines';
 import { pickCoEndgameSpeech } from '../../src/data/coEndgameSpeeches';
 import {
   buildStagedVisualState,
@@ -233,6 +234,29 @@ describe('Battle pacing staged visual state machine', () => {
     expect(computeSquadDisplayCounts('unit', 'LEV', 100, 40, 100).maxSlots).toBe(1);
     expect(resolveTheaterTerrainProps('forest', 'neutral')).toHaveLength(3);
     expect(resolveTheaterTerrainProps('hq', 'crimson')).toEqual(['./assets/paper/terrain/hq_crimson.png']);
+
+    // Verify all 12 COs have complete bilingual battle callout/reaction lines with cog-only & anti-spoiler discipline
+    const allCos = Object.keys(CO_DEFS) as CoId[];
+    expect(Object.keys(CO_BATTLE_LINES)).toHaveLength(12);
+    for (const coId of allCos) {
+      for (const cat of [
+        'attack',
+        'attackHeavy',
+        'hurtLight',
+        'hurtHeavy',
+        'counterCallout',
+        'aftermathWin'
+      ] as const) {
+        const zh = pickCoBattleLine(coId, cat, 'zh-CN', 1);
+        const en = pickCoBattleLine(coId, cat, 'en-US', 2);
+        expect(zh && zh.length >= 6).toBe(true);
+        expect(en && en.length >= 6).toBe(true);
+        if (coId !== 'cog') {
+          expect(zh).not.toContain('小家伙');
+          expect(en!.toLowerCase()).not.toContain('little one');
+        }
+      }
+    }
   });
 });
 

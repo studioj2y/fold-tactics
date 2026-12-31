@@ -840,7 +840,15 @@ export function App() {
       window.clearTimeout(combatCutawayTimerRef.current);
       combatCutawayTimerRef.current = null;
     }
+    const wasTheater = Boolean(combatCutawayEvent?.theaterActive);
     setCombatCutawayEvent(null);
+    if (wasTheater) {
+      clearBattleStaging();
+      for (const id of pendingAudioTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      pendingAudioTimersRef.current.clear();
+    }
     if (battleDiveActive || rendererRef.current?.isBattleDiveActive()) {
       for (const id of battleDiveTimersRef.current) {
         window.clearTimeout(id);
@@ -994,22 +1002,22 @@ export function App() {
     if (theaterEnabled || combatCutawayEnabledRef.current || diveEnabled) {
       const openDelayMs = theaterEnabled ? Math.max(0, timeline?.theaterOpenMs ?? 0) : 0;
       const relFireMs = timeline
-        ? Math.max(120, timeline.attackerFireMs - openDelayMs)
+        ? Math.max(240, timeline.attackerFireMs - openDelayMs)
         : Math.round(moveDelaySec * 1000);
       const relImpactMs = timeline
-        ? Math.max(relFireMs + 160, timeline.defenderHitMs - openDelayMs)
+        ? Math.max(relFireMs + 220, timeline.defenderHitMs - openDelayMs)
         : undefined;
       const relCounterFireMs =
         timeline && timeline.defenderCounterFireMs !== null
-          ? Math.max((relImpactMs ?? relFireMs) + 220, timeline.defenderCounterFireMs - openDelayMs)
+          ? Math.max((relImpactMs ?? relFireMs) + 900, timeline.defenderCounterFireMs - openDelayMs)
           : null;
       const relCounterHitMs =
         timeline && timeline.attackerHitMs !== null
-          ? Math.max((relCounterFireMs ?? relImpactMs ?? relFireMs) + 160, timeline.attackerHitMs - openDelayMs)
+          ? Math.max((relCounterFireMs ?? relImpactMs ?? relFireMs) + 220, timeline.attackerHitMs - openDelayMs)
           : null;
       const theaterStayMs = timeline
-        ? Math.max(900, timeline.settleMs - openDelayMs + 120)
-        : 2200;
+        ? Math.max(1800, timeline.settleMs - openDelayMs + 160)
+        : 3200;
       const cutaway = buildCombatCutawayEvent(
         prevState,
         nextState,

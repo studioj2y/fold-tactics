@@ -192,5 +192,13 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'combat.indirect': 'Artillery',
   'combat.counterLabel': 'Counter',
   'combat.diveSkipHint': 'Click or Space to skip',
-  'combat.theaterSkipHint': 'Click stage or Space to skip'
+  'combat.theaterSkipHint': 'Click stage or Space to skip',
+  'combat.stageAtkCallout': 'Orders',
+  'combat.stageAtkFire': 'Volley',
+  'combat.stageDefHit': 'Impact',
+  'combat.stageDefReact': 'Reaction',
+  'combat.stageCounterCallout': 'Counter Order',
+  'combat.stageCounterFire': 'Counterfire',
+  'combat.stageAtkHit': 'Return Hit',
+  'combat.stageAftermath': 'Aftermath'
 };
