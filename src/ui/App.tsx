@@ -1139,6 +1139,18 @@ export function App() {
         if (ev.raisedCoords?.length || ev.spawnedUnitIds?.length) {
           bank?.play('paper_flap');
         }
+        const pOwner = curMatchState.players[ev.playerIndex];
+        const coUnit =
+          curMatchState.units.find((u) => u.owner === ev.playerIndex && u.isCoVehicle === ev.coId) ??
+          curMatchState.units.find((u) => u.owner === ev.playerIndex);
+        const powerCoord: Coord = coUnit
+          ? coUnit.pos
+          : { x: Math.floor(curMatchState.width / 2), y: Math.floor(curMatchState.height / 2) };
+        rendererRef.current?.triggerCoPowerFx(
+          powerCoord,
+          pOwner?.faction ?? 'crimson',
+          ev.kind
+        );
         if (cutInTimerRef.current !== null) {
           window.clearTimeout(cutInTimerRef.current);
         }
@@ -1162,6 +1174,18 @@ export function App() {
         if (ev.spawnedUnitIds?.length) {
           bank?.play('paper_flap');
         }
+        const pOwner = curMatchState.players[ev.playerIndex];
+        const coUnit =
+          curMatchState.units.find((u) => u.owner === ev.playerIndex && u.isCoVehicle === ev.partnerCo) ??
+          curMatchState.units.find((u) => u.owner === ev.playerIndex);
+        const relayCoord: Coord = coUnit
+          ? coUnit.pos
+          : { x: Math.floor(curMatchState.width / 2), y: Math.floor(curMatchState.height / 2) };
+        rendererRef.current?.triggerCoPowerFx(
+          relayCoord,
+          pOwner?.faction ?? 'crimson',
+          'tag_relay'
+        );
         if (cutInTimerRef.current !== null) {
           window.clearTimeout(cutInTimerRef.current);
         }

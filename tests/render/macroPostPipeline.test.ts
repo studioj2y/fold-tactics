@@ -98,6 +98,11 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('#include <colorspace_fragment>');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('accumBokehTap');
     expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('coc > 0.02');
+    expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('tBloom');
+    expect(MACRO_TABLETOP_SHADER.fragmentShader).toContain('bloomStrength');
+    expect(MACRO_TABLETOP_SHADER.uniforms.tBloom).toBeDefined();
+    expect(MACRO_TABLETOP_SHADER.uniforms.bloomTintColor).toBeDefined();
+    expect(MACRO_TABLETOP_SHADER.uniforms.bloomStrength.value).toBeGreaterThan(0.05);
     expect(MACRO_TABLETOP_SHADER.fragmentShader).not.toContain('cNE');
   });
 
@@ -165,6 +170,29 @@ describe('MacroPostPipeline pure helpers & shader spec', () => {
     pipeline.setGtaoMotionStride(0);
     pipeline.render(0.016);
     expect(observedGtaoEnabled.slice(8)).toEqual([true, false, true, true]);
+
+    // Selective paper-warm optical bloom scales with Extra/Standard preset and decays pulses smoothly
+    const macroUniforms = (pipeline as unknown as { macroPass: { uniforms: Record<string, { value: number }> } })
+      .macroPass.uniforms;
+    pipeline.setExtraDetail(true);
+    expect(pipeline.isExtraDetail()).toBe(true);
+    expect(macroUniforms.bloomStrength!.value).toBeCloseTo(0.14, 4);
+
+    pipeline.triggerBloomPulse(0.28, 0.4, '#FFE4B8');
+    expect(pipeline.hasActiveBloomPulse()).toBe(true);
+    expect(macroUniforms.bloomStrength!.value).toBeCloseTo(0.42, 4);
+
+    pipeline.render(0.2);
+    expect(pipeline.hasActiveBloomPulse()).toBe(true);
+    expect(macroUniforms.bloomStrength!.value).toBeGreaterThan(0.14);
+    expect(macroUniforms.bloomStrength!.value).toBeLessThan(0.42);
+
+    pipeline.render(0.25);
+    expect(pipeline.hasActiveBloomPulse()).toBe(false);
+    expect(macroUniforms.bloomStrength!.value).toBeCloseTo(0.14, 4);
+
+    pipeline.setExtraDetail(false);
+    expect(macroUniforms.bloomStrength!.value).toBeCloseTo(0.07, 4);
 
     pipeline.dispose();
   });

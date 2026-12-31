@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { computeMacroApertureParams } from './attractTour';
@@ -96,6 +97,7 @@ export const MACRO_TABLETOP_SHADER = {
     tGtao: { value: null as THREE.Texture | null },
     tNormal: { value: null as THREE.Texture | null },
     tDepth: { value: null as THREE.Texture | null },
+    tBloom: { value: null as THREE.Texture | null },
     resolution: { value: new THREE.Vector2(1280, 720) },
     cameraNear: { value: 0.5 },
     cameraFar: { value: 160.0 },
@@ -112,6 +114,8 @@ export const MACRO_TABLETOP_SHADER = {
     goboTint: { value: 0.03 },
     aoTintColor: { value: new THREE.Color(PAPER_PALETTE.ink) },
     paperCoreColor: { value: new THREE.Color(PAPER_PALETTE.ivory) },
+    bloomTintColor: { value: new THREE.Color('#FFF1D6') },
+    bloomStrength: { value: 0.14 },
     aoStrength: { value: 0.38 },
     tiltShiftEnabled: { value: 1.0 },
     extraDetail: { value: 1.0 }
@@ -128,6 +132,7 @@ uniform sampler2D tDiffuse;
 uniform sampler2D tGtao;
 uniform sampler2D tNormal;
 uniform highp sampler2D tDepth;
+uniform sampler2D tBloom;
 uniform vec2 resolution;
 uniform float cameraNear;
 uniform float cameraFar;
@@ -144,6 +149,8 @@ uniform float goboStrength;
 uniform float goboTint;
 uniform vec3 aoTintColor;
 uniform vec3 paperCoreColor;
+uniform vec3 bloomTintColor;
+uniform float bloomStrength;
 uniform float aoStrength;
 uniform float tiltShiftEnabled;
 uniform float extraDetail;
@@ -282,11 +289,207 @@ void main() {
   float grain = fract( sin( dot( vUv * resolution, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
   col.rgb += ( grain - 0.5 ) * 0.004;
 
+  // 6) Selective Paper-Warm Mipmap Bloom（借鉴 pmndrs/postprocessing 合并单 Pass，仅微亮高能特效与灯笼，不洗白卡纸）
+  if ( bloomStrength > 0.002 ) {
+    vec3 bloomCol = texture2D( tBloom, vUv ).rgb * bloomTintColor;
+    col.rgb += bloomCol * bloomStrength;
+  }
+
   gl_FragColor = col;
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
 };
+
+const BLOOM_EXTRACT_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    texelSize: { value: new THREE.Vector2(1 / 320, 1 / 180) },
+    threshold: { value: 0.90 },
+    softKnee: { value: 0.24 }
+  },
+  vertexShader: /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform vec2 texelSize;
+uniform float threshold;
+uniform float softKnee;
+varying vec2 vUv;
+
+vec3 softThreshold(vec3 col) {
+  float br = max(col.r, max(col.g, col.b));
+  float knee = max(0.0001, threshold * softKnee);
+  float soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+  soft = (soft * soft) / (4.0 * knee);
+  float contrib = max(soft, br - threshold) / max(br, 0.0001);
+  return col * max(0.0, contrib);
+}
+
+void main() {
+  vec2 d = texelSize;
+  vec3 c =
+    texture2D(tDiffuse, vUv + vec2(-d.x, -d.y)).rgb +
+    texture2D(tDiffuse, vUv + vec2( d.x, -d.y)).rgb +
+    texture2D(tDiffuse, vUv + vec2(-d.x,  d.y)).rgb +
+    texture2D(tDiffuse, vUv + vec2( d.x,  d.y)).rgb;
+  gl_FragColor = vec4(softThreshold(c * 0.25), 1.0);
+}`
+};
+
+const BLOOM_KAWASE_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    texelSize: { value: new THREE.Vector2(1 / 160, 1 / 90) },
+    offset: { value: 1.35 }
+  },
+  vertexShader: /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform vec2 texelSize;
+uniform float offset;
+varying vec2 vUv;
+
+void main() {
+  vec2 d = texelSize * offset;
+  vec3 c = texture2D(tDiffuse, vUv).rgb * 0.28;
+  c += texture2D(tDiffuse, vUv + vec2(-d.x, -d.y)).rgb * 0.18;
+  c += texture2D(tDiffuse, vUv + vec2( d.x, -d.y)).rgb * 0.18;
+  c += texture2D(tDiffuse, vUv + vec2(-d.x,  d.y)).rgb * 0.18;
+  c += texture2D(tDiffuse, vUv + vec2( d.x,  d.y)).rgb * 0.18;
+  gl_FragColor = vec4(c, 1.0);
+}`
+};
+
+/**
+ * 合并选择性 1/4→1/8 双层 Kawase 暖光 Bloom 金字塔的终极单 Pass：
+ * - 不增加 EffectComposer 全屏 Pass 数量，仍严格维持 3 Pass
+ * - 仅在 bloomStrength > 0.002 时执行极轻量的低分辨率金字塔采样，省电/窄屏零开销
+ */
+class PaperMacroUberPass extends ShaderPass {
+  private readonly quarterTarget: THREE.WebGLRenderTarget;
+  private readonly eighthTarget: THREE.WebGLRenderTarget;
+  private readonly extractMat: THREE.ShaderMaterial;
+  private readonly kawaseMat: THREE.ShaderMaterial;
+  private readonly extractQuad: FullScreenQuad;
+  private readonly kawaseQuad: FullScreenQuad;
+
+  constructor(width: number, height: number) {
+    super(MACRO_TABLETOP_SHADER);
+    const rtOpts: THREE.RenderTargetOptions = {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false
+    };
+    const qW = Math.max(2, Math.floor(width * 0.25));
+    const qH = Math.max(2, Math.floor(height * 0.25));
+    this.quarterTarget = new THREE.WebGLRenderTarget(qW, qH, rtOpts);
+    this.eighthTarget = new THREE.WebGLRenderTarget(Math.max(2, Math.floor(qW * 0.5)), Math.max(2, Math.floor(qH * 0.5)), rtOpts);
+
+    this.extractMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(BLOOM_EXTRACT_SHADER.uniforms),
+      vertexShader: BLOOM_EXTRACT_SHADER.vertexShader,
+      fragmentShader: BLOOM_EXTRACT_SHADER.fragmentShader,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.kawaseMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(BLOOM_KAWASE_SHADER.uniforms),
+      vertexShader: BLOOM_KAWASE_SHADER.vertexShader,
+      fragmentShader: BLOOM_KAWASE_SHADER.fragmentShader,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.extractQuad = new FullScreenQuad(this.extractMat);
+    this.kawaseQuad = new FullScreenQuad(this.kawaseMat);
+    this.uniforms.tBloom!.value = this.quarterTarget.texture;
+  }
+
+  override setSize(width: number, height: number): void {
+    const qW = Math.max(2, Math.floor(width * 0.25));
+    const qH = Math.max(2, Math.floor(height * 0.25));
+    const eW = Math.max(2, Math.floor(qW * 0.5));
+    const eH = Math.max(2, Math.floor(qH * 0.5));
+    this.quarterTarget.setSize(qW, qH);
+    this.eighthTarget.setSize(eW, eH);
+    this.extractMat.uniforms.texelSize!.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
+    this.kawaseMat.uniforms.texelSize!.value.set(1 / qW, 1 / qH);
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number,
+    maskActive: boolean
+  ): void {
+    const bloomStrength = Number(this.uniforms.bloomStrength?.value ?? 0);
+    if (
+      bloomStrength > 0.002 &&
+      typeof renderer.setRenderTarget === 'function' &&
+      readBuffer?.texture
+    ) {
+      const prevTarget = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
+      const prevAutoClear = renderer.autoClear;
+      renderer.autoClear = false;
+
+      // 1) 1/4 分辨率阈值提取高能暖光
+      this.extractMat.uniforms.tDiffuse!.value = readBuffer.texture;
+      renderer.setRenderTarget(this.quarterTarget);
+      renderer.clear(true, false, false);
+      this.extractQuad.render(renderer);
+
+      // 2) 1/8 分辨率 Kawase 下采样柔化
+      this.kawaseMat.uniforms.tDiffuse!.value = this.quarterTarget.texture;
+      this.kawaseMat.uniforms.texelSize!.value.set(
+        1 / Math.max(1, this.quarterTarget.width),
+        1 / Math.max(1, this.quarterTarget.height)
+      );
+      this.kawaseMat.uniforms.offset!.value = 1.45;
+      renderer.setRenderTarget(this.eighthTarget);
+      renderer.clear(true, false, false);
+      this.kawaseQuad.render(renderer);
+
+      // 3) 1/4 分辨率上采样回写，得到柔顺无色带光晕
+      this.kawaseMat.uniforms.tDiffuse!.value = this.eighthTarget.texture;
+      this.kawaseMat.uniforms.texelSize!.value.set(
+        1 / Math.max(1, this.eighthTarget.width),
+        1 / Math.max(1, this.eighthTarget.height)
+      );
+      this.kawaseMat.uniforms.offset!.value = 1.15;
+      renderer.setRenderTarget(this.quarterTarget);
+      renderer.clear(true, false, false);
+      this.kawaseQuad.render(renderer);
+
+      renderer.setRenderTarget(prevTarget);
+      renderer.autoClear = prevAutoClear;
+      this.uniforms.tBloom!.value = this.quarterTarget.texture;
+    }
+
+    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.quarterTarget.dispose();
+    this.eighthTarget.dispose();
+    this.extractMat.dispose();
+    this.kawaseMat.dispose();
+    this.extractQuad.dispose();
+    this.kawaseQuad.dispose();
+  }
+}
 
 class SkipDecalGtaoPass extends GTAOPass {
   declare normalRenderTarget: THREE.WebGLRenderTarget;
@@ -352,7 +555,7 @@ export class MacroPostPipeline {
   private readonly composer: EffectComposer;
   private readonly renderPass: RenderPass;
   private readonly gtaoPass: SkipDecalGtaoPass;
-  private readonly macroPass: ShaderPass;
+  private readonly macroPass: PaperMacroUberPass;
   private gtaoDirty = true;
   private gtaoThrottleFrames = 0;
   private gtaoSkipCounter = 0;
@@ -360,6 +563,13 @@ export class MacroPostPipeline {
   private width: number;
   private height: number;
   private isNarrow: boolean;
+  private isExtra = true;
+  private baseBloomStrength = 0.14;
+  private bloomPulseBoost = 0;
+  private bloomPulseAge = 0;
+  private bloomPulseDuration = 0;
+  private readonly baseBloomTint = new THREE.Color('#FFF1D6');
+  private readonly pulseBloomTint = new THREE.Color('#FFF1D6');
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -424,13 +634,14 @@ export class MacroPostPipeline {
     });
     this.composer.addPass(this.gtaoPass);
 
-    this.macroPass = new ShaderPass(MACRO_TABLETOP_SHADER);
+    this.macroPass = new PaperMacroUberPass(fullW, fullH);
     this.macroPass.uniforms.tGtao!.value = this.gtaoPass.gtaoMap;
     this.macroPass.uniforms.tNormal!.value = this.gtaoPass.normalTexture;
     this.macroPass.uniforms.tDepth!.value = this.gtaoPass.depthTexture;
     this.macroPass.uniforms.cameraNear!.value = camera.near;
     this.macroPass.uniforms.cameraFar!.value = camera.far;
     this.macroPass.uniforms.tiltShiftEnabled!.value = this.isNarrow || !initialEnabled ? 0.0 : 1.0;
+    this.macroPass.uniforms.bloomStrength!.value = this.isNarrow || !initialEnabled ? 0.0 : this.baseBloomStrength;
     this.composer.addPass(this.macroPass);
 
     this.setSize(this.width, this.height, this.isNarrow);
@@ -470,10 +681,13 @@ export class MacroPostPipeline {
   }
 
   public setExtraDetail(isExtra: boolean): void {
+    this.isExtra = isExtra;
+    this.baseBloomStrength = isExtra ? 0.14 : 0.07;
     const nextVal = isExtra ? 1.0 : 0.0;
     if (this.macroPass.uniforms.extraDetail!.value !== nextVal) {
       this.macroPass.uniforms.extraDetail!.value = nextVal;
     }
+    this.syncBloomUniforms();
     this.gtaoPass.updateGtaoMaterial({
       samples: isExtra ? 8 : 4
     });
@@ -482,6 +696,54 @@ export class MacroPostPipeline {
       samples: isExtra ? 6 : 4
     });
     this.gtaoDirty = true;
+  }
+
+  /**
+   * 重型炮击 / 击毁爆炸 / CO 必杀触发瞬时暖光学微光脉冲，随后平顺衰减回静态基线。
+   */
+  public triggerBloomPulse(boost = 0.24, durationSec = 0.42, tintHex = '#FFE7BE'): void {
+    const safeBoost = Math.max(0, Math.min(0.45, boost));
+    const safeDur = Math.max(0.08, Math.min(1.6, durationSec));
+    if (safeBoost >= this.getActivePulseBoost() || this.bloomPulseDuration <= 0) {
+      this.bloomPulseBoost = safeBoost;
+      this.bloomPulseAge = 0;
+      this.bloomPulseDuration = safeDur;
+      this.pulseBloomTint.set(tintHex);
+      this.syncBloomUniforms();
+    }
+  }
+
+  public isExtraDetail(): boolean {
+    return this.isExtra;
+  }
+
+  public hasActiveBloomPulse(): boolean {
+    return this.bloomPulseDuration > 0 && this.bloomPulseAge < this.bloomPulseDuration;
+  }
+
+  private getActivePulseBoost(): number {
+    if (this.bloomPulseDuration <= 0 || this.bloomPulseAge >= this.bloomPulseDuration) {
+      return 0;
+    }
+    const t = Math.max(0, Math.min(1, this.bloomPulseAge / this.bloomPulseDuration));
+    const decay = (1 - t) * (1 - t);
+    return this.bloomPulseBoost * decay;
+  }
+
+  private syncBloomUniforms(): void {
+    if (!this.enabled || this.isNarrow) {
+      this.macroPass.uniforms.bloomStrength!.value = 0.0;
+      return;
+    }
+    const pulse = this.getActivePulseBoost();
+    this.macroPass.uniforms.bloomStrength!.value = this.baseBloomStrength + pulse;
+    const tint = this.macroPass.uniforms.bloomTintColor!.value as THREE.Color;
+    if (pulse > 0.004 && this.bloomPulseBoost > 0.001) {
+      const mixRatio = Math.min(1, pulse / this.bloomPulseBoost);
+      tint.copy(this.baseBloomTint).lerp(this.pulseBloomTint, mixRatio);
+    } else {
+      tint.copy(this.baseBloomTint);
+    }
   }
 
   public updateFocus(
@@ -507,6 +769,7 @@ export class MacroPostPipeline {
     }
     this.enabled = enabled;
     this.macroPass.uniforms.tiltShiftEnabled!.value = enabled && !this.isNarrow ? 1.0 : 0.0;
+    this.syncBloomUniforms();
   }
 
   public isEnabled(): boolean {
@@ -523,12 +786,22 @@ export class MacroPostPipeline {
     this.composer.setSize(this.width, this.height);
     this.macroPass.uniforms.resolution!.value.set(this.width * dpr, this.height * dpr);
     this.macroPass.uniforms.tiltShiftEnabled!.value = this.enabled && !this.isNarrow ? 1.0 : 0.0;
+    this.syncBloomUniforms();
   }
 
   public render(dt?: number): void {
     if (!this.enabled) {
       this.renderer.render(this.scene, this.camera);
       return;
+    }
+    if (this.bloomPulseDuration > 0) {
+      this.bloomPulseAge += Math.max(0, dt ?? 0.016);
+      if (this.bloomPulseAge >= this.bloomPulseDuration) {
+        this.bloomPulseDuration = 0;
+        this.bloomPulseBoost = 0;
+        this.bloomPulseAge = 0;
+      }
+      this.syncBloomUniforms();
     }
     let runGtao = this.gtaoDirty;
     if (runGtao && this.gtaoThrottleFrames > 1) {

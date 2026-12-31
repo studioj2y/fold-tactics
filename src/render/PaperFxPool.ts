@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import type { Coord, FactionId, UnitTypeId, WeatherType } from '../core/types';
 import { HEX_SLAB_HEIGHT, getBoardWorldBounds, hexToWorld, sampleMildBookArchY } from './hexGeometry';
 import { PAPER_PALETTE } from './palette';
+import {
+  createPaperAirburstMaterial,
+  createPaperBeamMaterial,
+  createPaperPowerPillarMaterial,
+  createPaperShockwaveMaterial
+} from './PaperVfxShaders';
 
 export type WeaponFxProfile =
   | 'mg_burst'
@@ -132,6 +138,27 @@ interface ScorchDecalItem {
   readonly life: number;
 }
 
+interface ShaderFxItem {
+  readonly kind: 'shockwave' | 'airburst' | 'beam' | 'power_pillar';
+  readonly mesh: THREE.Mesh;
+  readonly material: THREE.ShaderMaterial;
+  readonly startScale: number;
+  readonly endScale: number;
+  readonly peakOpacity: number;
+  readonly startX?: number;
+  readonly startY?: number;
+  readonly startZ?: number;
+  readonly endX?: number;
+  readonly endY?: number;
+  readonly endZ?: number;
+  readonly widthScale?: number;
+  readonly lengthScale?: number;
+  readonly spinY?: number;
+  delay: number;
+  age: number;
+  readonly life: number;
+}
+
 export const MOVE_HOP_STEP_SEC = 0.1;
 export const MOVE_ARRIVAL_SETTLE_SEC = 0.16;
 
@@ -181,6 +208,7 @@ export class PaperFxPool {
   private readonly bursts: ImpactBurst[] = [];
   private readonly aimGuides: AimGuideItem[] = [];
   private readonly scorchDecals: ScorchDecalItem[] = [];
+  private readonly shaderFx: ShaderFxItem[] = [];
   private readonly hops = new Map<string, MoveHopState>();
   private readonly recoils = new Map<
     string,
@@ -209,6 +237,10 @@ export class PaperFxPool {
   private readonly scorchGeo = new THREE.CircleGeometry(0.42, 8);
   private readonly rainGeo = new THREE.PlaneGeometry(0.032, 0.42);
   private readonly fleckGeo = new THREE.CircleGeometry(0.075, 6);
+  private readonly shockwavePlaneGeo = new THREE.PlaneGeometry(1.0, 1.0);
+  private readonly airburstSphereGeo = new THREE.IcosahedronGeometry(0.32, 2);
+  private readonly powerPillarGeo = new THREE.CylinderGeometry(0.52, 0.76, 2.9, 24, 1, true);
+  private fxSeedCounter = 0;
 
   private weatherMesh: THREE.InstancedMesh | null = null;
   private weatherMat: THREE.MeshBasicMaterial | null = null;
@@ -998,6 +1030,8 @@ export class PaperFxPool {
       }
       addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.34, 0.36, 2.05 + Math.min(0.6, damage / 110));
       addRing(tgtX, targetY + 0.08, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.04, 0.28, 0.28, 1.48, 0.86);
+      this.spawnShaderShockwave(tgtX, targetY + 0.075, tgtZ, PAPER_PALETTE.stampRed, PAPER_PALETTE.stickyYellow, impactDelay, 0.44, 0.55, 2.45 + Math.min(0.65, damage / 100), 2);
+      this.spawnShaderAirburst(tgtX, targetY + 0.32, tgtZ, impactDelay, 0.46, 0.52, (1.42 + strength * 0.28));
       addBurst(tgtX, targetY + 0.34, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.24, 1.72 * strength, 0, 0);
       addBurst(tgtX, targetY + 0.38, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.02, 0.20, 1.24 * strength, Math.PI * 0.25, 1);
       addSparks(tgtX, targetY + 0.28, tgtZ, 10, sparkWarm, impactDelay, 1.22, 1.38, 0.82);
@@ -1053,8 +1087,10 @@ export class PaperFxPool {
         );
         if (r === 0 || r === 2) {
           addRing(tgtX + spreadX * 0.5, targetY + 0.06, tgtZ + spreadZ * 0.5, PAPER_PALETTE.stampRed, rHit, 0.28, 0.32, 1.75);
+          this.spawnShaderAirburst(tgtX + spreadX, targetY + 0.26, tgtZ + spreadZ, rHit, 0.36, 0.38, 1.05 * strength);
         }
       }
+      this.spawnShaderShockwave(tgtX, targetY + 0.075, tgtZ, PAPER_PALETTE.stampRed, PAPER_PALETTE.stickyYellow, impactDelay + 0.03, 0.42, 0.5, 2.25, 2);
       addSparks(tgtX, targetY + 0.26, tgtZ, 10, sparkWarm, impactDelay + 0.03, 1.15, 1.28, 0.76);
       return;
     }
@@ -1066,23 +1102,25 @@ export class PaperFxPool {
         const sz = atkZ + nz * 0.26 + sideZ * (side * 0.16);
         const ex = tgtX + sideX * (side * 0.12);
         const ez = tgtZ + sideZ * (side * 0.12);
-        addTracer(
+        this.spawnShaderBeam(
           sx,
           baseY + 0.62,
           sz,
           ex,
           targetY + 0.22,
           ez,
+          PAPER_PALETTE.ivory,
           side < 0 ? PAPER_PALETTE.stickyYellow : PAPER_PALETTE.stampRed,
           delaySec + (side > 0 ? 0.035 : 0),
-          Math.max(0.085, impactOffset * 0.88),
-          0.08,
-          1.05,
-          1.1
+          Math.max(0.11, impactOffset * 0.92),
+          0.16,
+          0.78
         );
       }
       addPuff(atkX + nx * 0.2, baseY + 0.58, atkZ + nz * 0.2, nx * 0.3, 0.2, nz * 0.3, PAPER_PALETTE.ivory, delaySec, 0.32, 0.55, 1.0);
       addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.28, 0.38, 1.72);
+      this.spawnShaderShockwave(tgtX, targetY + 0.075, tgtZ, PAPER_PALETTE.stampRed, PAPER_PALETTE.stickyYellow, impactDelay, 0.36, 0.45, 2.05, 2);
+      this.spawnShaderAirburst(tgtX, targetY + 0.30, tgtZ, impactDelay, 0.38, 0.42, 1.22 * strength);
       addBurst(tgtX, targetY + 0.32, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.21, 1.42 * strength, 0.2, 0);
       addBurst(tgtX, targetY + 0.35, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.03, 0.18, 1.02 * strength, 0.9, 1);
       addSparks(tgtX, targetY + 0.26, tgtZ, 8, sparkWarm, impactDelay, 1.08, 1.2, 0.74);
@@ -1093,29 +1131,29 @@ export class PaperFxPool {
       // 气垫突击艇：贴地高速曳光 + 青白浪花/气浪冲击环与水花纸片
       const sprayPalette = ['#EAF6FA', '#8AC7DD', PAPER_PALETTE.ivory, PAPER_PALETTE.stickyYellow];
       addPuff(muzzleX, baseY + 0.24, muzzleZ, nx * 0.5, 0.32, nz * 0.5, '#EAF6FA', delaySec, 0.34, 0.6, 1.1);
-      addTracer(
+      this.spawnShaderBeam(
         muzzleX,
         baseY + 0.26,
         muzzleZ,
         tgtX - nx * 0.1,
         targetY + 0.24,
         tgtZ - nz * 0.1,
-        '#9BE3F6',
+        '#FFFFFF',
+        '#6CC4E0',
         delaySec,
-        Math.max(0.085, impactOffset * 0.88),
-        0,
-        1.15,
-        1.15
+        Math.max(0.11, impactOffset * 0.92),
+        0.18,
+        0.82
       );
       addRing(tgtX, targetY + 0.06, tgtZ, '#5CA9C9', impactDelay, 0.30, 0.4, 1.82);
-      addRing(tgtX, targetY + 0.07, tgtZ, PAPER_PALETTE.stampRed, impactDelay + 0.02, 0.24, 0.32, 1.35);
+      this.spawnShaderShockwave(tgtX, targetY + 0.075, tgtZ, '#5CA9C9', '#EAF6FA', impactDelay, 0.38, 0.45, 2.15, 2);
       addBurst(tgtX, targetY + 0.30, tgtZ, '#EAF6FA', impactDelay, 0.19, 1.32 * strength, 0.3, 0);
       addBurst(tgtX, targetY + 0.33, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.015, 0.17, 0.96 * strength, 1.05, 1);
       addSparks(tgtX, targetY + 0.24, tgtZ, 8, sprayPalette, impactDelay, 1.05, 1.35, 0.78);
       return;
     }
 
-    // heavy_cannon / boss_cannon：重型直瞄主炮（炮口大火球 + 浓烟 + 粗炮弹 + 双层冲击波 + 强火星）
+    // heavy_cannon / boss_cannon：重型直瞄主炮（炮口大火球 + 浓烟 + 流动高能光束炮弹 + 3D 纸爆火球 + 双层冲击波）
     const isBoss = profile === 'boss_cannon';
     const scaleBoost = isBoss ? 1.32 : 1.05;
     addBurst(muzzleX, baseY + 0.34, muzzleZ, PAPER_PALETTE.stickyYellow, delaySec, 0.14, 1.08 * scaleBoost, 0.35, 0);
@@ -1136,26 +1174,297 @@ export class PaperFxPool {
       );
     }
     if (len > 0.1) {
-      addTracer(
+      this.spawnShaderBeam(
         muzzleX,
         baseY + 0.34,
         muzzleZ,
         tgtX - nx * 0.10,
         targetY + 0.28,
         tgtZ - nz * 0.10,
+        PAPER_PALETTE.ivory,
         isBoss ? PAPER_PALETTE.stampRed : PAPER_PALETTE.stickyYellow,
         delaySec,
-        Math.max(0.085, impactOffset * 0.90),
-        0,
-        1.45 * scaleBoost,
-        1.22
+        Math.max(0.11, impactOffset * 0.94),
+        0.21 * scaleBoost,
+        0.88
       );
     }
     addRing(tgtX, targetY + 0.06, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.30, 0.38, (1.72 + Math.min(0.65, damage / 100)) * scaleBoost);
-    addRing(tgtX, targetY + 0.08, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.03, 0.24, 0.28, 1.24 * scaleBoost, 0.85);
+    this.spawnShaderShockwave(
+      tgtX,
+      targetY + 0.075,
+      tgtZ,
+      PAPER_PALETTE.stampRed,
+      PAPER_PALETTE.stickyYellow,
+      impactDelay,
+      0.40,
+      0.48,
+      (2.15 + Math.min(0.65, damage / 100)) * scaleBoost,
+      2
+    );
+    this.spawnShaderAirburst(
+      tgtX,
+      targetY + 0.31,
+      tgtZ,
+      impactDelay,
+      isBoss ? 0.50 : 0.40,
+      0.46 * scaleBoost,
+      (1.26 + strength * 0.24) * scaleBoost
+    );
     addBurst(tgtX, targetY + 0.32, tgtZ, PAPER_PALETTE.stampRed, impactDelay, 0.22, 1.52 * strength * scaleBoost, 0, 0);
     addBurst(tgtX, targetY + 0.36, tgtZ, PAPER_PALETTE.stickyYellow, impactDelay + 0.015, 0.18, 1.08 * strength * scaleBoost, Math.PI * 0.25, 1);
     addSparks(tgtX, targetY + 0.26, tgtZ, isBoss ? 12 : 8, sparkWarm, impactDelay, 1.15, 1.25, 0.78);
+  }
+
+  private nextFxSeed(): number {
+    this.fxSeedCounter = (this.fxSeedCounter + 1) % 997;
+    return (this.fxSeedCounter * 0.61803398875) % 1;
+  }
+
+  private spawnShaderShockwave(
+    wx: number,
+    wy: number,
+    wz: number,
+    primaryColor: string,
+    coreColor: string,
+    delay: number,
+    life: number,
+    startScale: number,
+    endScale: number,
+    rippleCount = 2,
+    additive = false
+  ): void {
+    const mat = createPaperShockwaveMaterial({
+      primaryColor,
+      coreColor,
+      inkColor: PAPER_PALETTE.ink,
+      seed: this.nextFxSeed(),
+      rippleCount,
+      additive
+    });
+    const mesh = new THREE.Mesh(this.shockwavePlaneGeo, mat);
+    mesh.position.set(wx, wy, wz);
+    mesh.rotation.x = -Math.PI * 0.5;
+    mesh.scale.set(startScale, startScale, 1);
+    mesh.visible = delay <= 0;
+    mesh.renderOrder = 908;
+    mesh.userData.skipGtao = true;
+    this.group.add(mesh);
+    this.shaderFx.push({
+      kind: 'shockwave',
+      mesh,
+      material: mat,
+      startScale,
+      endScale,
+      peakOpacity: 0.96,
+      delay,
+      age: 0,
+      life
+    });
+  }
+
+  private spawnShaderAirburst(
+    wx: number,
+    wy: number,
+    wz: number,
+    delay: number,
+    life: number,
+    startScale: number,
+    endScale: number
+  ): void {
+    const mat = createPaperAirburstMaterial({
+      coreColor: PAPER_PALETTE.ivory,
+      midColor: PAPER_PALETTE.stickyYellow,
+      outerColor: PAPER_PALETTE.stampRed,
+      smokeColor: PAPER_PALETTE.inkSoft,
+      seed: this.nextFxSeed(),
+      displacement: 0.25
+    });
+    const mesh = new THREE.Mesh(this.airburstSphereGeo, mat);
+    mesh.position.set(wx, wy, wz);
+    mesh.scale.setScalar(startScale);
+    mesh.visible = delay <= 0;
+    mesh.renderOrder = 918;
+    mesh.userData.skipGtao = true;
+    this.group.add(mesh);
+    this.shaderFx.push({
+      kind: 'airburst',
+      mesh,
+      material: mat,
+      startScale,
+      endScale,
+      peakOpacity: 0.95,
+      spinY: 2.2,
+      delay,
+      age: 0,
+      life
+    });
+  }
+
+  private spawnShaderBeam(
+    sx: number,
+    sy: number,
+    sz: number,
+    ex: number,
+    ey: number,
+    ez: number,
+    coreColor: string,
+    outerColor: string,
+    delay: number,
+    life: number,
+    widthScale: number,
+    lengthScale: number
+  ): void {
+    const mat = createPaperBeamMaterial({
+      coreColor,
+      outerColor,
+      seed: this.nextFxSeed(),
+      flowSpeed: 2.8,
+      additive: true
+    });
+    const mesh = new THREE.Mesh(this.shockwavePlaneGeo, mat);
+    mesh.position.set(sx, sy, sz);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.y = Math.atan2(ex - sx, ez - sz);
+    mesh.rotation.x = -Math.PI * 0.5;
+    mesh.scale.set(widthScale, lengthScale, 1);
+    mesh.visible = delay <= 0;
+    mesh.renderOrder = 917;
+    mesh.userData.skipGtao = true;
+    this.group.add(mesh);
+    this.shaderFx.push({
+      kind: 'beam',
+      mesh,
+      material: mat,
+      startScale: 1,
+      endScale: 1,
+      peakOpacity: 0.98,
+      startX: sx,
+      startY: sy,
+      startZ: sz,
+      endX: ex,
+      endY: ey,
+      endZ: ez,
+      widthScale,
+      lengthScale,
+      delay,
+      age: 0,
+      life: Math.max(0.06, life)
+    });
+  }
+
+  /**
+   * CO 必杀 / 超必杀 / Tag 共振 3D 棋盘演出：
+   * 螺旋升腾折纸能量柱 + 阵营双波纹冲击环 + 14 片升腾彩色纸屑（全 skipGtao）。
+   */
+  public triggerCoPowerBurst(
+    coord: Coord,
+    faction: FactionId,
+    kind: 'cop' | 'scop' | 'tag' | 'tag_relay',
+    cols: number,
+    rows: number,
+    surfaceY?: number
+  ): void {
+    const w = hexToWorld(coord.x, coord.y, cols, rows);
+    const baseY = surfaceY ?? defaultHexSurfaceY(w.wx, cols, rows);
+    const ramp = PAPER_PALETTE.factions[faction];
+    const isSuper = kind === 'scop' || kind === 'tag' || kind === 'tag_relay';
+    const scaleBoost = kind === 'tag' ? 1.35 : isSuper ? 1.18 : 1.0;
+
+    // 1) 螺旋折纸能量柱
+    const pillarMat = createPaperPowerPillarMaterial({
+      primaryColor: ramp[1],
+      accentColor: isSuper ? PAPER_PALETTE.stickyYellow : ramp[2],
+      coreColor: PAPER_PALETTE.ivory,
+      seed: this.nextFxSeed()
+    });
+    const pillarMesh = new THREE.Mesh(this.powerPillarGeo, pillarMat);
+    pillarMesh.position.set(w.wx, baseY + 1.42 * scaleBoost, w.wz);
+    pillarMesh.scale.set(0.65 * scaleBoost, 0.85 * scaleBoost, 0.65 * scaleBoost);
+    pillarMesh.renderOrder = 919;
+    pillarMesh.userData.skipGtao = true;
+    this.group.add(pillarMesh);
+    this.shaderFx.push({
+      kind: 'power_pillar',
+      mesh: pillarMesh,
+      material: pillarMat,
+      startScale: 0.72 * scaleBoost,
+      endScale: 1.24 * scaleBoost,
+      peakOpacity: 0.94,
+      spinY: 2.6,
+      delay: 0,
+      age: 0,
+      life: isSuper ? 1.18 : 0.92
+    });
+
+    // 2) 地面双层扩散纸艺冲击波
+    this.spawnShaderShockwave(
+      w.wx,
+      baseY + 0.08,
+      w.wz,
+      ramp[1],
+      PAPER_PALETTE.stickyYellow,
+      0.03,
+      isSuper ? 0.88 : 0.68,
+      0.7,
+      3.8 * scaleBoost,
+      2,
+      true
+    );
+    if (isSuper) {
+      this.spawnShaderShockwave(
+        w.wx,
+        baseY + 0.11,
+        w.wz,
+        PAPER_PALETTE.stickyYellow,
+        PAPER_PALETTE.ivory,
+        0.16,
+        0.82,
+        0.65,
+        4.6 * scaleBoost,
+        2,
+        true
+      );
+    }
+
+    // 3) 升腾阵营彩纸碎片
+    const palette = [ramp[1], ramp[2], PAPER_PALETTE.stickyYellow, PAPER_PALETTE.ivory];
+    const shardCount = isSuper ? 16 : 12;
+    for (let i = 0; i < shardCount; i++) {
+      const ang = (i / shardCount) * Math.PI * 2;
+      const spd = 0.65 + (i % 4) * 0.28;
+      const mat = new THREE.MeshBasicMaterial({
+        color: palette[i % palette.length]!,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this.shardGeo, mat);
+      mesh.position.set(
+        w.wx + Math.cos(ang) * 0.32,
+        baseY + 0.22 + (i % 3) * 0.18,
+        w.wz + Math.sin(ang) * 0.32
+      );
+      mesh.rotation.set(i * 0.5, i * 0.8, i * 0.35);
+      mesh.scale.set(0.85, 0.85, 1);
+      mesh.renderOrder = 914;
+      mesh.userData.skipGtao = true;
+      this.group.add(mesh);
+      this.confetti.push({
+        mesh,
+        material: mat,
+        vx: Math.cos(ang) * spd,
+        vy: 2.05 + (i % 3) * 0.42,
+        vz: Math.sin(ang) * spd,
+        spinX: 5.5 + (i % 3) * 2.1,
+        spinY: 6.0 + (i % 2) * 2.4,
+        spinZ: 4.5 + (i % 4) * 1.4,
+        delay: (i % 3) * 0.04,
+        age: 0,
+        life: 0.78
+      });
+    }
   }
 
   /**
@@ -1376,6 +1685,7 @@ export class PaperFxPool {
       this.bursts.length > 0 ||
       this.aimGuides.length > 0 ||
       this.scorchDecals.length > 0 ||
+      this.shaderFx.length > 0 ||
       this.hops.size > 0 ||
       this.recoils.size > 0 ||
       this.hitJolts.size > 0
@@ -1592,6 +1902,62 @@ export class PaperFxPool {
       s.mesh.rotation.z += s.spinZ * stepDt;
       s.material.opacity = t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.35) : 1;
     }
+
+    for (let i = this.shaderFx.length - 1; i >= 0; i--) {
+      const fx = this.shaderFx[i]!;
+      let stepDt = dt;
+      if (fx.delay > 0) {
+        if (dt <= fx.delay) {
+          fx.delay -= dt;
+          fx.mesh.visible = false;
+          continue;
+        }
+        stepDt = dt - fx.delay;
+        fx.delay = 0;
+      }
+      fx.mesh.visible = true;
+      fx.age += stepDt;
+      const t = fx.age / fx.life;
+      if (t >= 1) {
+        this.group.remove(fx.mesh);
+        fx.material.dispose();
+        this.shaderFx.splice(i, 1);
+        continue;
+      }
+      fx.material.uniforms.uProgress!.value = t;
+      fx.material.uniforms.uOpacity!.value = fx.peakOpacity;
+      if (fx.kind === 'shockwave') {
+        const easeOut = 1 - (1 - t) * (1 - t);
+        const sc = fx.startScale + (fx.endScale - fx.startScale) * easeOut;
+        fx.mesh.scale.set(sc, sc, 1);
+      } else if (fx.kind === 'airburst') {
+        const swell = 1 - Math.pow(1 - t, 2.2);
+        const sc = fx.startScale + (fx.endScale - fx.startScale) * swell;
+        fx.mesh.scale.setScalar(sc);
+        fx.mesh.rotation.y += (fx.spinY ?? 1.8) * stepDt;
+      } else if (fx.kind === 'power_pillar') {
+        const easeOut = 1 - Math.pow(1 - t, 2.0);
+        const sc = fx.startScale + (fx.endScale - fx.startScale) * easeOut;
+        fx.mesh.scale.set(sc, 0.85 + easeOut * 0.45, sc);
+        fx.mesh.rotation.y += (fx.spinY ?? 2.4) * stepDt;
+      } else if (
+        fx.kind === 'beam' &&
+        fx.startX !== undefined &&
+        fx.startY !== undefined &&
+        fx.startZ !== undefined &&
+        fx.endX !== undefined &&
+        fx.endY !== undefined &&
+        fx.endZ !== undefined
+      ) {
+        fx.mesh.position.set(
+          fx.startX + (fx.endX - fx.startX) * t,
+          fx.startY + (fx.endY - fx.startY) * t,
+          fx.startZ + (fx.endZ - fx.startZ) * t
+        );
+        const lenScale = Math.max(0.32, 1.15 - t * 0.65) * (fx.lengthScale ?? 0.85);
+        fx.mesh.scale.set(fx.widthScale ?? 0.18, lenScale, 1);
+      }
+    }
   }
 
   public reset(): void {
@@ -1623,6 +1989,10 @@ export class PaperFxPool {
       this.group.remove(sc.mesh);
       sc.material.dispose();
     }
+    for (const fx of this.shaderFx) {
+      this.group.remove(fx.mesh);
+      fx.material.dispose();
+    }
     this.puffs.length = 0;
     this.confetti.length = 0;
     this.tracers.length = 0;
@@ -1630,6 +2000,7 @@ export class PaperFxPool {
     this.bursts.length = 0;
     this.aimGuides.length = 0;
     this.scorchDecals.length = 0;
+    this.shaderFx.length = 0;
     this.hops.clear();
     this.recoils.clear();
     this.hitJolts.clear();
@@ -1730,5 +2101,8 @@ export class PaperFxPool {
     this.scorchGeo.dispose();
     this.rainGeo.dispose();
     this.fleckGeo.dispose();
+    this.shockwavePlaneGeo.dispose();
+    this.airburstSphereGeo.dispose();
+    this.powerPillarGeo.dispose();
   }
 }

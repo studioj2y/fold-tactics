@@ -9,6 +9,7 @@ import {
   BATTLE_THEATER_INTRO_MS
 } from '../render/battlePacing';
 import { BattleTheaterFxRunner } from './battleTheaterCanvas';
+import { runBattleTheaterBeatCue, runBattleTheaterIntroTimeline } from './animeMotion';
 import {
   computeSquadDisplayCounts,
   resolveTheaterTerrainProps,
@@ -363,6 +364,7 @@ export function BattleTheaterOverlay(props: BattleTheaterOverlayProps) {
   const ev = props.event;
   const [stage, setStage] = useState<TheaterStage>('intro');
   const [brokenUrls, setBrokenUrls] = useState<Record<string, true>>({});
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useLayoutEffect(() => {
@@ -475,6 +477,28 @@ export function BattleTheaterOverlay(props: BattleTheaterOverlayProps) {
       runner.dispose();
     };
   }, [ev?.id, ev?.theaterActive]);
+
+  useEffect(() => {
+    if (!ev || !ev.theaterActive || !rootRef.current) {
+      return;
+    }
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('theater_stage')) {
+      return;
+    }
+    const handle = runBattleTheaterIntroTimeline(rootRef.current);
+    return () => handle.cancel();
+  }, [ev?.id, ev?.theaterActive]);
+
+  useEffect(() => {
+    if (!ev || !ev.theaterActive || !rootRef.current || stage === 'intro') {
+      return;
+    }
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('theater_stage')) {
+      return;
+    }
+    const handle = runBattleTheaterBeatCue(rootRef.current, stage);
+    return () => handle.cancel();
+  }, [ev?.id, ev?.theaterActive, stage]);
 
   if (!ev || !ev.theaterActive) {
     return null;
@@ -634,6 +658,7 @@ export function BattleTheaterOverlay(props: BattleTheaterOverlayProps) {
 
   return (
     <div
+      ref={rootRef}
       class={`battle-theater-backdrop stage-${stage} focus-${focusSide} weather-${ev.weather}`}
       data-testid="battle-theater-overlay"
       data-theater-stage={stage}

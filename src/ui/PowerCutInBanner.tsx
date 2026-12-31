@@ -1,10 +1,11 @@
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CoDef, CoId, CoPortraitVariant, FactionId } from '../core/types';
 import { CO_DEFS } from '../data/cos';
 import { AVAILABLE_CO_PORTRAIT_VARIANTS } from '../generated/paperManifest';
 import { localizeCoInfo, useLocale, type LocaleId } from '../i18n';
 import { hexToRgba, PAPER_PALETTE } from '../render/palette';
+import { runPowerCutInTimeline } from './animeMotion';
 import { resolveCoPortraitUrl } from './portraitResolver';
 
 export interface CutInBannerPayload {
@@ -96,7 +97,8 @@ function CutInVisualPortrait({
           src={portraitUrl}
           alt={CO_DEFS[coId].name}
           class={`cutin-portrait-img ${isPowerCutout ? 'is-power-cutout' : 'is-framed-portrait'}`}
-          decoding="async"
+          loading="eager"
+          decoding="sync"
           onError={() => setImgFailed(true)}
         />
       </div>
@@ -167,6 +169,11 @@ export function formatSevenPowerOutcome(
  */
 export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
   const locale = useLocale();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const handle = runPowerCutInTimeline(rootRef.current);
+    return () => handle.cancel();
+  }, [banner.id]);
   const priDef = CO_DEFS[banner.primaryCo];
   const secDef = banner.secondaryCo ? CO_DEFS[banner.secondaryCo] : null;
   const priLoc = localizeCoInfo(priDef.id, locale);
@@ -266,6 +273,7 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
 
   return (
     <div
+      ref={rootRef}
       class={`cutin-backdrop ${isTag ? 'is-tag' : ''} ${hasDual ? 'is-dual' : ''} ${hasAnyPowerCutout ? 'has-power-cutout' : ''}`}
       style={stageVars}
       data-testid="power-cutin-banner"
@@ -292,6 +300,29 @@ export function PowerCutInBanner({ banner, onDismiss }: PowerCutInBannerProps) {
         <span class="cutin-washi-tape is-left" aria-hidden="true" />
         <span class="cutin-washi-tape is-right" aria-hidden="true" />
         <div class="cutin-band-backdrop" aria-hidden="true" />
+        <svg
+          class="cutin-ink-slash-svg"
+          viewBox="0 0 1200 220"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            class="cutin-ink-slash-path"
+            d="M 18 196 L 1182 26"
+            fill="none"
+            stroke="rgba(255, 248, 232, 0.72)"
+            stroke-width="3.2"
+            stroke-linecap="round"
+          />
+          <path
+            class="cutin-ink-slash-path"
+            d="M 70 206 L 1130 44"
+            fill="none"
+            stroke="rgba(58, 42, 30, 0.42)"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
         {hasDual && secDef ? (
           <div class="cutin-dual-layout">
             <div class={`cutin-panel is-primary ${priHasPower ? 'is-power-cutout' : 'is-framed-portrait'}`}>

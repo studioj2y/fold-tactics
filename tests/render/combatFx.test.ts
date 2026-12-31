@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   PaperFxPool,
   computeAttackStartDelaySec,
   computeMoveHopDurationSec,
   resolveWeaponFxProfile
 } from '../../src/render/PaperFxPool';
+import {
+  createPaperAirburstMaterial,
+  createPaperBeamMaterial,
+  createPaperPowerPillarMaterial,
+  createPaperShockwaveMaterial
+} from '../../src/render/PaperVfxShaders';
 
 describe('PaperFxPool combat impact visuals', () => {
   it('spawns tracer, burst, ring, hit sparks and defender hit-jolt then cleans up cleanly', () => {
@@ -156,6 +163,40 @@ describe('PaperFxPool combat impact visuals', () => {
       pool.sampleUnitTransform('def-2', 10, 8);
     }
     expect(pool.group.children.length).toBe(0);
+    pool.dispose();
+  });
+
+  it('builds zero-texture procedural papercraft shaders and runs CO Power 3D pillar bursts cleanly', () => {
+    const shock = createPaperShockwaveMaterial();
+    const burst = createPaperAirburstMaterial();
+    const beam = createPaperBeamMaterial();
+    const pillar = createPaperPowerPillarMaterial();
+    for (const mat of [shock, burst, beam, pillar]) {
+      expect(mat).toBeInstanceOf(THREE.ShaderMaterial);
+      expect(mat.transparent).toBe(true);
+      expect(mat.depthWrite).toBe(false);
+      expect(mat.uniforms.uProgress).toBeDefined();
+      expect(mat.uniforms.uOpacity).toBeDefined();
+      expect(mat.fragmentShader).not.toContain('#000000');
+      mat.dispose();
+    }
+
+    const pool = new PaperFxPool();
+    pool.triggerCoPowerBurst({ x: 3, y: 2 }, 'crimson', 'tag', 10, 8, 0.2);
+    expect(pool.hasActiveEffects()).toBe(true);
+    expect(pool.group.children.length).toBeGreaterThanOrEqual(19);
+    expect(pool.group.children.every((c) => c.userData.skipGtao === true)).toBe(true);
+
+    const hasShaderMesh = pool.group.children.some(
+      (c) => c instanceof THREE.Mesh && c.material instanceof THREE.ShaderMaterial
+    );
+    expect(hasShaderMesh).toBe(true);
+
+    for (let i = 0; i < 35; i++) {
+      pool.update(0.05);
+    }
+    expect(pool.group.children.length).toBe(0);
+    expect(pool.hasActiveEffects()).toBe(false);
     pool.dispose();
   });
 });

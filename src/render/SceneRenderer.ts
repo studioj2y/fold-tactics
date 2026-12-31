@@ -2119,7 +2119,7 @@ export class SceneRenderer {
       this.boardCols,
       this.boardRows,
       srcSurf + 0.55,
-      { targetSurfaceY: tgtSurf?.baseY, damage: 50 }
+      { targetSurfaceY: tgtSurf?.baseY, damage: 50, weaponProfile: 'boss_cannon' }
     );
     this.fxPool.triggerDestroyConfetti(
       targetCoord,
@@ -2128,7 +2128,32 @@ export class SceneRenderer {
       this.boardRows,
       tgtSurf?.baseY
     );
+    this.macroPost?.triggerBloomPulse(0.28, 0.52, '#FFD29D');
     this.triggerScreenShake(0.14, 0.28);
+  }
+
+  public triggerCoPowerFx(
+    coord: Coord,
+    faction: FactionId,
+    kind: 'cop' | 'scop' | 'tag' | 'tag_relay'
+  ): void {
+    const surf = this.terrainSurfaceMap.get(`${coord.x},${coord.y}`);
+    this.fxPool.triggerCoPowerBurst(
+      coord,
+      faction,
+      kind,
+      this.boardCols,
+      this.boardRows,
+      surf?.baseY
+    );
+    const ramp = PAPER_PALETTE.factions[faction];
+    const isSuper = kind === 'scop' || kind === 'tag' || kind === 'tag_relay';
+    this.macroPost?.triggerBloomPulse(
+      kind === 'tag' ? 0.34 : isSuper ? 0.28 : 0.22,
+      isSuper ? 0.92 : 0.68,
+      ramp[2]
+    );
+    this.triggerScreenShake(isSuper ? 0.11 : 0.065, isSuper ? 0.30 : 0.20);
   }
 
   private spawnDyingUnitStandIn(
@@ -2324,6 +2349,13 @@ export class SceneRenderer {
       atkProfile === 'rocket_salvo' ||
       atkProfile === 'boss_cannon';
     this.triggerScreenShake(isHeavy ? 0.125 : 0.068, isHeavy ? 0.27 : 0.18, defHitSec);
+    if (isHeavy) {
+      this.macroPost?.triggerBloomPulse(
+        destroyedTarget || destroyedAttacker ? 0.26 : 0.18,
+        destroyedTarget || destroyedAttacker ? 0.48 : 0.34,
+        '#FFE4B8'
+      );
+    }
     if (destroyedTarget) {
       this.fxPool.triggerDestroyConfetti(
         destroyedTarget.coord,
@@ -3350,6 +3382,7 @@ export class SceneRenderer {
         !this.overlayCtrl.hasActiveFogPeels() &&
         this.dyingUnitStandIns.length === 0 &&
         !this.fxPool.hasActiveEffects() &&
+        !(this.macroPost?.hasActiveBloomPulse() ?? false) &&
         now - this.lastActiveMotionMs > 450;
       if (isMatchIdle && now - this.lastIdleRenderMs < 32) {
         this.rafId = requestAnimationFrame(tick);

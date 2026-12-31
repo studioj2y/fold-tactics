@@ -1,7 +1,9 @@
 import type { JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import type { CoId, FactionId } from '../core/types';
 import { AVAILABLE_CO_PORTRAITS } from '../generated/paperManifest';
 import { useLocale } from '../i18n';
+import { runTurnBannerTimeline } from './animeMotion';
 import { FactionEmblem } from './FactionEmblem';
 
 export interface TurnBannerPayload {
@@ -30,6 +32,11 @@ export interface TurnTransitionBannerProps {
 export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
   const { banner } = props;
   const isEn = useLocale() === 'en-US';
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const handle = runTurnBannerTimeline(rootRef.current);
+    return () => handle.cancel();
+  }, [banner.id]);
   const hasPortrait = AVAILABLE_CO_PORTRAITS.includes(banner.primaryCo);
   const isMatchStart = banner.kind === 'match_start';
   const eyebrowText = isMatchStart
@@ -48,6 +55,7 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
   return (
     <div
       key={banner.id}
+      ref={rootRef}
       class={`turn-transition-wrap is-fullscreen-cinematic faction-${banner.faction}${
         isMatchStart ? ' is-match-start' : ''
       }`}
@@ -96,6 +104,21 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
                   : banner.coName}
               </span>
             </div>
+            <svg
+              class="turn-ink-flourish-svg"
+              viewBox="0 0 280 10"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                class="turn-ink-flourish-path"
+                d="M 2 5 Q 140 1.5 278 5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
           </div>
         </div>
         <span class={`turn-wing is-right faction-bg-${banner.faction}`} aria-hidden="true" />

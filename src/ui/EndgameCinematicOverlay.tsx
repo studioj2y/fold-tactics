@@ -1,9 +1,10 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { CoEndgameSpeech } from '../data/coEndgameSpeeches';
 import { CO_DEFS } from '../data/cos';
 import type { GameState } from '../core/types';
 import { getBuiltinMap } from '../data/maps';
 import { localizeCoInfo, localizeFactionName, localizeMapName, useLocale } from '../i18n';
+import { runEndgameBannerTimeline, runEndgameSpeechTimeline } from './animeMotion';
 import { StampIcon } from './StampIcons';
 import { TheaterPortrait } from './StoryTheaterModal';
 
@@ -37,6 +38,20 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
   const winnerFaction = state.players[state.winner ?? 0]?.faction ?? 'crimson';
   const playerFaction = state.players[0]?.faction ?? 'crimson';
   const mapTitle = localizeMapName(state.mapId, state.mapId, locale);
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const speechRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (stage === 'banner') {
+      const handle = runEndgameBannerTimeline(bannerRef.current);
+      return () => handle.cancel();
+    }
+    if (stage === 'co_speech' && speech) {
+      const handle = runEndgameSpeechTimeline(speechRef.current);
+      return () => handle.cancel();
+    }
+    return undefined;
+  }, [stage, speech?.coId, speech?.text]);
 
   useEffect(() => {
     if (stage !== 'banner' && stage !== 'co_speech') {
@@ -77,6 +92,7 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
 
     return (
       <div
+        ref={bannerRef}
         class={`endgame-banner-backdrop ${isVictory ? 'is-victory' : 'is-defeat'} faction-${winnerFaction}`}
         data-testid="endgame-banner"
         role="button"
@@ -86,6 +102,22 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
         <div class={`endgame-banner-ribbon ${isVictory ? 'is-victory' : 'is-defeat'}`}>
           <div class="endgame-banner-inner">
             <div class="endgame-banner-seal">
+              <svg
+                class="endgame-seal-ring-svg"
+                viewBox="0 0 88 88"
+                aria-hidden="true"
+              >
+                <circle
+                  class="endgame-seal-ring-path"
+                  cx="44"
+                  cy="44"
+                  r="40"
+                  fill="none"
+                  stroke="rgba(58, 42, 30, 0.55)"
+                  stroke-width="2.2"
+                  stroke-dasharray="6 4"
+                />
+              </svg>
               <StampIcon kind={isVictory ? 'star' : 'warn'} className="endgame-seal-icon" />
             </div>
             <div class="endgame-banner-copy">
@@ -112,6 +144,7 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
 
     return (
       <div
+        ref={speechRef}
         class={`endgame-speech-backdrop ${isVictory ? 'is-victory' : 'is-defeat'} faction-${co?.faction ?? playerFaction}`}
         data-testid="endgame-co-speech"
       >

@@ -30,6 +30,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "animejs": "^5.1.0",
     "preact": "^10.25.0",
     "three": "^0.172.0"
   },
