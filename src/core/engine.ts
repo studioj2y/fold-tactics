@@ -4,7 +4,17 @@ import { TERRAIN_DEFS } from '../data/terrain';
 import { UNIT_DEFS } from '../data/units';
 import { calculateDamage, visualHp } from './combat';
 import {
+  CLOSING_FRONTLINE_EROSION_HP,
+  CLOSING_FRONTLINE_MIN_HP,
+  computeClosingFrontline,
+  computeUnderdogResolve,
+  evaluateRiskRewardBounty,
+  resolveTacticalChainReward,
+  type TacticalChainReason
+} from './gameMechanics';
+import {
   addCombatEnergyForPlayer,
+  addFlatEnergyStars,
   applyDestroyedUnitCoEffects,
   canActivatePowerNow,
   canBlazePushTargetTo,
@@ -167,6 +177,38 @@ function markPlayerActed(
   return players.map((p, idx) =>
     idx === playerIndex && !p.hasActedThisTurn ? { ...p, hasActedThisTurn: true } : p
   );
+}
+
+function advanceTacticalChain(
+  state: GameState,
+  players: readonly PlayerState[],
+  playerIdx: number,
+  reason: TacticalChainReason,
+  pos: Coord,
+  events: DomainEvent[]
+): readonly PlayerState[] {
+  const isPuzzle = state.mode === 'puzzle';
+  const powersOff = Boolean(state.rules?.coPowersDisabled);
+  return players.map((p, idx) => {
+    if (idx !== playerIdx) return p;
+    const nextCount = (p.turnChainCount ?? 0) + 1;
+    const reward = resolveTacticalChainReward(nextCount, isPuzzle || powersOff);
+    let updated: PlayerState = { ...p, turnChainCount: nextCount };
+    if (reward.energyStars > 0) {
+      updated = addFlatEnergyStars(updated, reward.energyStars);
+    }
+    if (nextCount >= 2) {
+      events.push({
+        type: 'TacticalChainTriggered',
+        playerIndex: playerIdx,
+        chainCount: nextCount,
+        reason,
+        energyBonus: reward.energyStars,
+        pos
+      });
+    }
+    return updated;
+  });
 }
 
 function withUpdatedTile(
@@ -753,7 +795,8 @@ function runTurnStartSettlement(
     tagPartnerCo: null,
     sevenRoll: null,
     swappedThisTurn: false,
-    hasActedThisTurn: false
+    hasActedThisTurn: false,
+    turnChainCount: 0
   };
   const settledInput: GameState = {
     ...initialState,
@@ -950,11 +993,36 @@ function runTurnStartSettlement(
     }
   }
 
+  const closing = computeClosingFrontline(initialState);
+  let finalSurvivingUnits = survivingUnits;
+  if (closing.enabled && closing.activeKeySet.size > 0) {
+    const erodedIds: string[] = [];
+    finalSurvivingUnits = survivingUnits.map((u) => {
+      if (u.owner !== playerIdx || u.loadedInId) return u;
+      if (!closing.activeKeySet.has(coordKey(u.pos))) return u;
+      const nextHp = Math.max(CLOSING_FRONTLINE_MIN_HP, u.hp - CLOSING_FRONTLINE_EROSION_HP);
+      if (nextHp < u.hp) {
+        erodedIds.push(u.id);
+        return { ...u, hp: nextHp };
+      }
+      return u;
+    });
+    if (erodedIds.length > 0) {
+      events.push({
+        type: 'ClosingFrontlineEroded',
+        playerIndex: playerIdx,
+        ringDepth: closing.activeRingDepth,
+        affectedUnitIds: erodedIds,
+        damage: CLOSING_FRONTLINE_EROSION_HP
+      });
+    }
+  }
+
   const players = initialState.players.map((p, idx) => (idx === playerIdx ? player : p));
   const settledState: GameState = {
     ...initialState,
     tiles: nextTiles,
-    units: survivingUnits,
+    units: finalSurvivingUnits,
     players,
     stats: nextStats
   };
@@ -1031,6 +1099,7 @@ export function createInitialStateFromMap(
     maxDays: rulesConfig?.maxDays ?? null,
     coPowersDisabled: Boolean(rulesConfig?.coPowersDisabled),
     fixedZeroLuck: Boolean(rulesConfig?.fixedZeroLuck || spec.mode === 'puzzle'),
+    closingFrontline: Boolean(rulesConfig?.closingFrontline && spec.mode !== 'puzzle'),
     bannedUnits: [...new Set(rulesConfig?.bannedUnits ?? [])]
   };
 
@@ -2147,6 +2216,7 @@ export function applyCommand(
       u.id === unit.id ? { ...u, pos: dest, fuel: u.fuel - steps, acted: true } : u
     );
 
+    let nextPlayersAfterCap = markPlayerActed(state.players, state.activePlayer);
     const newProgress = tile.captureProgress + getEffectiveCaptureDelta(state, unit);
     if (newProgress >= 20) {
       const wasHq = tile.terrain === 'hq';
@@ -2164,6 +2234,28 @@ export function applyCommand(
         wasHq
       });
 
+      const riskCap = evaluateRiskRewardBounty(state, unit.owner, dest, 'bold_capture');
+      if (riskCap.triggered) {
+        nextPlayersAfterCap = nextPlayersAfterCap.map((p) =>
+          p.index === unit.owner ? { ...p, funds: p.funds + riskCap.bonusFunds } : p
+        );
+        events.push({
+          type: 'RiskRewardBounty',
+          playerIndex: unit.owner,
+          kind: 'bold_capture',
+          bonusFunds: riskCap.bonusFunds,
+          pos: dest
+        });
+      }
+      nextPlayersAfterCap = advanceTacticalChain(
+        state,
+        nextPlayersAfterCap,
+        unit.owner,
+        'capture',
+        dest,
+        events
+      );
+
       const bossTurretAlive =
         state.boss !== null && state.boss.parts.some((p) => p.id === 'turret' && p.hp > 0);
       if (wasHq && !bossTurretAlive) {
@@ -2177,7 +2269,7 @@ export function applyCommand(
             ...state,
             tiles: nextTiles,
             units: nextUnits,
-            players: markPlayerActed(state.players, state.activePlayer),
+            players: nextPlayersAfterCap,
             winner: unit.owner,
             winReason: 'hq_captured'
           },
@@ -2202,7 +2294,7 @@ export function applyCommand(
         ...state,
         tiles: nextTiles,
         units: nextUnits,
-        players: markPlayerActed(state.players, state.activePlayer)
+        players: nextPlayersAfterCap
       },
       events
     };
@@ -2744,13 +2836,29 @@ export function applyCommand(
     counterDamage: counterDmg
   });
 
-  // 能量结算（1★ = 9,000G 原价战损，受击 100%/50%，造伤 50%/25%）
+  // 能量结算（1★ = 9,000G 原价战损，受击 100%/50%，造伤 50%/25%，含透明逆风振奋补正）
+  const atkUnderdog = computeUnderdogResolve(state, unit.owner);
+  const defUnderdog = computeUnderdogResolve(state, defender.owner);
   let nextPlayers = state.players.map((p) => {
     if (p.index === unit.owner) {
-      return addCombatEnergyForPlayer(p, counterDmg, unit, actualDamageToDefender, defender);
+      return addCombatEnergyForPlayer(
+        p,
+        counterDmg,
+        unit,
+        actualDamageToDefender,
+        defender,
+        atkUnderdog.multiplier
+      );
     }
     if (p.index === defender.owner) {
-      return addCombatEnergyForPlayer(p, actualDamageToDefender, defender, counterDmg, unit);
+      return addCombatEnergyForPlayer(
+        p,
+        actualDamageToDefender,
+        defender,
+        counterDmg,
+        unit,
+        defUnderdog.multiplier
+      );
     }
     return p;
   });
@@ -2945,6 +3053,39 @@ export function applyCommand(
       ownValueLost: atkVal,
       coVehiclesLost: unit.isCoVehicle ? 1 : 0
     });
+  }
+
+  if (defRemainingHp <= 0) {
+    const riskKill = evaluateRiskRewardBounty(state, unit.owner, dest, 'bold_kill', defender);
+    if (riskKill.triggered) {
+      nextPlayers = nextPlayers.map((p) =>
+        p.index === unit.owner ? { ...p, funds: p.funds + riskKill.bonusFunds } : p
+      );
+      events.push({
+        type: 'RiskRewardBounty',
+        playerIndex: unit.owner,
+        kind: 'bold_kill',
+        bonusFunds: riskKill.bonusFunds,
+        pos: dest
+      });
+    }
+    nextPlayers = [...advanceTacticalChain(
+      state,
+      nextPlayers,
+      unit.owner,
+      'destroy',
+      finalDefenderPos,
+      events
+    )];
+  } else if (actualDamageToDefender >= 50) {
+    nextPlayers = [...advanceTacticalChain(
+      state,
+      nextPlayers,
+      unit.owner,
+      'heavy_strike',
+      finalDefenderPos,
+      events
+    )];
   }
 
   const postCombatState: GameState = {

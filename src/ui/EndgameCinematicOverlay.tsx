@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { computeMatchCloseProgress } from '../core/gameMechanics';
 import type { CoEndgameSpeech } from '../data/coEndgameSpeeches';
 import { CO_DEFS } from '../data/cos';
 import type { GameState } from '../core/types';
 import { getBuiltinMap } from '../data/maps';
 import { localizeCoInfo, localizeFactionName, localizeMapName, useLocale } from '../i18n';
 import { runEndgameBannerTimeline, runEndgameSpeechTimeline } from './animeMotion';
+import { recordBestAttemptProgress } from './bestProgressStorage';
 import { StampIcon } from './StampIcons';
 import { TheaterPortrait } from './StoryTheaterModal';
 
@@ -21,6 +23,7 @@ export interface EndgameCinematicOverlayProps {
   readonly onExportPolaroid?: () => void;
   readonly onStartMatch: (mapId: string) => void;
   readonly onRestartMatch: () => void;
+  readonly onInstantRetry?: () => void;
   readonly onOpenLauncher: () => void;
   readonly onGoHome: () => void;
 }
@@ -40,6 +43,14 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
   const mapTitle = localizeMapName(state.mapId, state.mapId, locale);
   const bannerRef = useRef<HTMLDivElement | null>(null);
   const speechRef = useRef<HTMLDivElement | null>(null);
+  const closeProgress = useMemo(() => {
+    if (isVictory || stage !== 'banner') {
+      return null;
+    }
+    const progress = computeMatchCloseProgress(state);
+    const best = recordBestAttemptProgress(state.mapId, progress.percent);
+    return { progress, best };
+  }, [isVictory, stage, state]);
 
   useEffect(() => {
     if (stage === 'banner') {
@@ -59,6 +70,11 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
     }
     const onKeyDown = (ev: KeyboardEvent): void => {
       if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (!isVictory && stage === 'banner' && (ev.key === 'r' || ev.key === 'R')) {
+        ev.preventDefault();
+        (props.onInstantRetry ?? props.onRestartMatch)();
+        return;
+      }
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar' || ev.key === 'Escape') {
         const target = ev.target as HTMLElement | null;
         if (stage === 'co_speech' && target?.closest('button, [role="button"]')) return;
@@ -128,6 +144,68 @@ export function EndgameCinematicOverlay(props: EndgameCinematicOverlayProps) {
               <p class="endgame-banner-sub">{subline}</p>
             </div>
           </div>
+          {closeProgress && (
+            <div
+              class="so-close-panel"
+              data-testid="so-close-bar"
+              onClick={(ev) => ev.stopPropagation()}
+            >
+              <div class="so-close-head">
+                <span class="so-close-detail">
+                  {isEn ? closeProgress.progress.detailEn : closeProgress.progress.detailZh}
+                </span>
+                <span class="so-close-goal">
+                  {isEn
+                    ? `Goal: ${closeProgress.progress.goalLabelEn}`
+                    : `目标：${closeProgress.progress.goalLabelZh}`}
+                </span>
+              </div>
+              <div class="so-close-track">
+                <div
+                  class="so-close-fill"
+                  style={{ width: `${Math.max(4, closeProgress.progress.percent)}%` }}
+                />
+                {closeProgress.best.bestPercent > 0 && (
+                  <span
+                    class="so-close-best-pin"
+                    style={{ left: `${closeProgress.best.bestPercent}%` }}
+                    title={
+                      isEn
+                        ? `Personal Best: ${closeProgress.best.bestPercent}%`
+                        : `历史最佳：${closeProgress.best.bestPercent}%`
+                    }
+                  >
+                    <i>
+                      {closeProgress.best.isNewBest
+                        ? isEn
+                          ? `NEW BEST ${closeProgress.best.bestPercent}%`
+                          : `新纪录 ${closeProgress.best.bestPercent}%`
+                        : isEn
+                          ? `BEST ${closeProgress.best.bestPercent}%`
+                          : `最佳 ${closeProgress.best.bestPercent}%`}
+                    </i>
+                  </span>
+                )}
+              </div>
+              <div class="so-close-actions">
+                <button
+                  type="button"
+                  class="touch-btn is-active instant-retry-btn"
+                  data-testid="instant-retry-btn"
+                  onClick={() => (props.onInstantRetry ?? props.onRestartMatch)()}
+                >
+                  {isEn ? '⚡ Instant Retry (R)' : '⚡ 极速重开 (R)'}
+                </button>
+                <button
+                  type="button"
+                  class="touch-btn"
+                  onClick={props.onAdvanceFromBanner}
+                >
+                  {isEn ? 'After-Action Ledger →' : '查看战报结算 →'}
+                </button>
+              </div>
+            </div>
+          )}
           <span class="endgame-banner-tip">
             {isEn ? 'Click or press Space for After-Action Ledger' : '点击屏幕或按空格查看战报结算'}
           </span>

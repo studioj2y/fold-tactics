@@ -32,6 +32,7 @@ import {
   canActivatePowerNow,
   computeBuildingVisionCoords,
   computeEnemyDangerZone,
+  resolveTacticalChainReward,
   computeEnemyZocKeys,
   computeNewlyRevealedFogCoords,
   computeUnitVisionCoords,
@@ -265,6 +266,34 @@ export function App() {
   const [fogEnabled, setFogEnabled] = useState<boolean>(readInitialFogEnabled);
   const [hotseatHandoffOpen, setHotseatHandoffOpen] = useState<boolean>(false);
   const [ambushToastText, setAmbushToastText] = useState<string | null>(null);
+  const [mechanicsToast, setMechanicsToast] = useState<{
+    readonly id: number;
+    readonly kind: 'chain' | 'bounty' | 'closing';
+    readonly title: string;
+    readonly detail?: string;
+  } | null>(null);
+  const mechanicsToastTimerRef = useRef<number | null>(null);
+  const mechanicsToastSeqRef = useRef<number>(1);
+  const showMechanicsToast = (
+    kind: 'chain' | 'bounty' | 'closing',
+    title: string,
+    detail?: string,
+    durationMs = 2400
+  ): void => {
+    if (mechanicsToastTimerRef.current !== null) {
+      window.clearTimeout(mechanicsToastTimerRef.current);
+    }
+    setMechanicsToast({
+      id: mechanicsToastSeqRef.current++,
+      kind,
+      title,
+      detail
+    });
+    mechanicsToastTimerRef.current = window.setTimeout(() => {
+      mechanicsToastTimerRef.current = null;
+      setMechanicsToast(null);
+    }, durationMs);
+  };
   const [radioToastQuip, setRadioToastQuip] = useState<BattleRadioQuip | null>(null);
   const [cutInBanner, setCutInBanner] = useState<CutInBannerPayload | null>(null);
   const [storyStage, setStoryStage] = useState<'intro' | 'outro' | null>(null);
@@ -1264,6 +1293,49 @@ export function App() {
         const quip = pickBattleRadioQuip(battleQuips, 'turn_start', undefined, undefined, ev.day);
         if (quip) {
           showRadioToast(quip, `turn_start:${ev.day}:${quip.id}`);
+        }
+      } else if (ev.type === 'TacticalChainTriggered') {
+        if (ev.playerIndex === 0 || opponentMode === 'hotseat') {
+          bank?.playChainChime(ev.chainCount);
+          const reward = resolveTacticalChainReward(ev.chainCount, curMatchState.mode === 'puzzle');
+          const isEn = getLocale() === 'en-US';
+          const energyNote =
+            ev.energyBonus > 0
+              ? isEn
+                ? `+${ev.energyBonus.toFixed(2)}★ CO Morale`
+                : `CO 士气 +${ev.energyBonus.toFixed(2)}★`
+              : undefined;
+          showMechanicsToast('chain', isEn ? reward.labelEn : reward.labelZh, energyNote, 2400);
+        }
+      } else if (ev.type === 'RiskRewardBounty') {
+        if (ev.playerIndex === 0 || opponentMode === 'hotseat') {
+          bank?.playBountyChime();
+          const isEn = getLocale() === 'en-US';
+          showMechanicsToast(
+            'bounty',
+            isEn ? `BOLD PLAY +${ev.bonusFunds}G` : `险中求胜 +${ev.bonusFunds}G`,
+            ev.kind === 'bold_capture'
+              ? isEn
+                ? 'Captured inside Enemy Danger Zone'
+                : '敌军威胁圈内强夺据点嘉奖'
+              : isEn
+                ? 'High-value kill inside Enemy Danger Zone'
+                : '敌军威胁圈内斩首重甲嘉奖',
+            2600
+          );
+        }
+      } else if (ev.type === 'ClosingFrontlineEroded') {
+        if (ev.playerIndex === 0 || opponentMode === 'hotseat') {
+          bank?.play('damage_creak');
+          const isEn = getLocale() === 'en-US';
+          showMechanicsToast(
+            'closing',
+            isEn ? `CLOSING RING #${ev.ringDepth}` : `铁幕合围 · 第 ${ev.ringDepth} 环`,
+            isEn
+              ? `${ev.affectedUnitIds.length} unit(s) eroded (-${ev.damage} HP)`
+              : `${ev.affectedUnitIds.length} 支部队受煤烟侵蚀（-${ev.damage} HP）`,
+            2600
+          );
         }
       } else if (ev.type === 'BossPartDestroyed') {
         bank?.play('explode');
@@ -3686,6 +3758,131 @@ export function App() {
     }
   };
 
+  /**
+   * 1 秒极速内存重开（Instant Retry）：
+   * 跳过剧情开场白与全屏横幅，直接内存重建初始战局（< 50ms），专为残局与战败快速复盘打造。
+   */
+  const instantRetryCurrentMatch = (): void => {
+    const base = getBuiltinMap(mapId);
+    const isLockedCampaign =
+      (base.mode === 'campaign' && base.campaign?.lockLoadout !== false) || base.mode === 'puzzle';
+    const effectiveOpponentMode: OpponentMode =
+      base.mode === 'campaign' || base.mode === 'puzzle' ? 'ai' : opponentMode;
+    const spec =
+      base.mode === 'puzzle'
+        ? base
+        : buildMapSpecWithPlayerCos(
+            base,
+            isLockedCampaign ? null : selectedCos,
+            tagEnabled,
+            fogEnabled
+          );
+    aiWorkerRef.current?.cancelPending();
+    setActiveReplay(null);
+    setCombatPopups([]);
+    dismissCombatCutaway();
+    const launchRules: MatchRulesConfig =
+      base.mode === 'skirmish'
+        ? { ...skirmishRules, difficulty }
+        : base.mode === 'puzzle'
+          ? { difficulty: 'standard', fixedZeroLuck: true }
+          : { difficulty };
+    matchCommandsRef.current = [];
+    matchLaunchMetaRef.current = {
+      seed: 20261124,
+      rules: launchRules,
+      savedReplayDone: false
+    };
+    const fresh = createInitialStateFromMap(spec, 20261124, launchRules);
+    hotseatTurnSigRef.current = `${fresh.day}:${fresh.activePlayer}`;
+    outroShownForMatchRef.current = false;
+    endgameHandledRef.current = false;
+    setEndgameStage(null);
+    setEndgameSpeech(null);
+    clearBattleStaging();
+    clearEndgameTimers();
+    setJustUnlockedAriel(false);
+    setJustUnlockedVillains(false);
+    setHotseatHandoffOpen(false);
+    setAmbushToastText(null);
+    setMechanicsToast(null);
+    dismissRadioToast();
+    seenRadioKeysRef.current.clear();
+    setStoryReplayQueue(null);
+    setStoryStage(null);
+    setStoryLineIndex(0);
+    setMatchState(fresh);
+    setUndoStack([]);
+    setDangerZoneActive(false);
+    setCodexOpen(false);
+    dismissCutIn();
+    dismissTurnBanner();
+    setUiState(initialUiSelectionState());
+    setHoveredCoord(null);
+    setCursorCoord(null);
+    setEndTurnConfirm(false);
+    setActedThisTurn(false);
+    setAutoEndingSoon(false);
+    setAutoFocusLatched(false);
+    lastFocusKeyRef.current = '';
+    prevTurnSigRef.current = `${fresh.day}:${fresh.activePlayer}`;
+    readyCycleIndexRef.current = 0;
+    soundBankRef.current?.play('paper_flap');
+    setDrawerOpen(false);
+    setLauncherOpen(false);
+    setTitleOpen(false);
+    lastActionAnimUntilRef.current = 0;
+    clearPostActionFocusTimer();
+    clearPendingTransientTimers();
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.setViewMode('match');
+      renderer.resetMatchOrientations();
+      const freshViewer = effectiveOpponentMode === 'hotseat' ? fresh.activePlayer : 0;
+      const freshVision = computeVisionState(fresh, freshViewer);
+      const freshView = maskStateForViewer(fresh, freshViewer);
+      renderer.setMatchState(
+        freshView,
+        computeOverlay(freshView, initialUiSelectionState(), null, null, freshVision, false)
+      );
+    }
+    focusNextPlayerTarget(fresh, null, true);
+  };
+
+  useEffect(() => {
+    const onPuzzleRetryKey = (ev: KeyboardEvent): void => {
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key !== 'r' && ev.key !== 'R') return;
+      const target = ev.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      const cur = latestRef.current;
+      if (
+        cur.viewMode !== 'match' ||
+        cur.titleOpen ||
+        cur.launcherOpen ||
+        cur.drawerOpen ||
+        cur.storyModalOpen ||
+        cur.activeInterludeOpen ||
+        cur.archiveOpen ||
+        cur.codexOpen ||
+        cur.prologueOpen ||
+        cur.cutInBanner !== null ||
+        cur.matchState.mode !== 'puzzle'
+      ) {
+        return;
+      }
+      ev.preventDefault();
+      instantRetryCurrentMatch();
+    };
+    window.addEventListener('keydown', onPuzzleRetryKey);
+    return () => window.removeEventListener('keydown', onPuzzleRetryKey);
+  }, [mapId, selectedCos, tagEnabled, fogEnabled, skirmishRules, difficulty]);
+
   const resumeSavedMatch = (): void => {
     const latestSaved = loadMatchSession() ?? savedSession;
     if (!latestSaved) return;
@@ -4437,6 +4634,8 @@ export function App() {
             focusNextPlayerTarget(matchState, null, false);
           }}
           ambushToastText={ambushToastText}
+          mechanicsToast={mechanicsToast}
+          onInstantRetry={instantRetryCurrentMatch}
           cutInBanner={cutInBanner}
           onDismissCutIn={dismissCutIn}
           selectedCos={selectedCos}
@@ -4729,6 +4928,7 @@ export function App() {
               )
             }
             onRestartMatch={() => startNewMatch(mapId, selectedCos)}
+            onInstantRetry={instantRetryCurrentMatch}
             onOpenLauncher={() => {
               setEndgameStage(null);
               setDrawerOpen(false);

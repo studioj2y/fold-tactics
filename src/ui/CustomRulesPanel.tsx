@@ -30,6 +30,7 @@ export function hasCustomSkirmishRules(rules: MatchRulesConfig): boolean {
       (rules.weatherOverride !== undefined && rules.weatherOverride !== null) ||
       rules.coPowersDisabled ||
       rules.fixedZeroLuck ||
+      rules.closingFrontline ||
       (rules.bannedUnits && rules.bannedUnits.length > 0)
   );
 }
@@ -178,6 +179,21 @@ export function CustomRulesPanel({ rules, onChange }: CustomRulesPanelProps) {
                 {locale === 'en-US'
                   ? `Luck: ${rules.fixedZeroLuck ? '0% Fixed' : 'Standard'}`
                   : `幸运值：${rules.fixedZeroLuck ? '固定 0 幸运' : '标准随机'}`}
+              </button>
+              <button
+                type="button"
+                class={`touch-btn rule-chip ${rules.closingFrontline ? 'is-active' : ''}`}
+                data-testid="rule-toggle-closing-frontline"
+                title={
+                  locale === 'en-US'
+                    ? 'From Day 5, soot rings close inward every 3 days (1-day telegraph, -15 HP erosion, min 10 HP)'
+                    : '第 5 回合起每 3 回合向外圈合围煤烟警戒带（提前 1 天预告，滞留 -15 HP，最低留 10 HP）'
+                }
+                onClick={() => onChange({ ...rules, closingFrontline: !rules.closingFrontline })}
+              >
+                {locale === 'en-US'
+                  ? `Closing Space: ${rules.closingFrontline ? 'On' : 'Off'}`
+                  : `铁幕合围：${rules.closingFrontline ? '开启（第5天起缩圈）' : '关闭'}`}
               </button>
             </div>
           </div>

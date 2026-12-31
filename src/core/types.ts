@@ -226,6 +226,7 @@ export interface MatchRulesConfig {
   readonly tagOverride?: boolean | null;
   readonly coPowersDisabled?: boolean;
   readonly fixedZeroLuck?: boolean;
+  readonly closingFrontline?: boolean;
   readonly bannedUnits?: readonly UnitTypeId[];
   readonly playerCosOverride?: Readonly<Record<number, readonly [CoId, CoId | null]>>;
 }
@@ -235,6 +236,7 @@ export interface NormalizedMatchRules {
   readonly maxDays: number | null;
   readonly coPowersDisabled: boolean;
   readonly fixedZeroLuck: boolean;
+  readonly closingFrontline?: boolean;
   readonly bannedUnits: readonly UnitTypeId[];
 }
 
@@ -356,6 +358,8 @@ export interface PlayerState {
   readonly coCooldownUntilDay: Record<CoId, number>;
   readonly swappedThisTurn: boolean;
   readonly hasActedThisTurn: boolean;
+  /** 本回合战术连携计数（击毁/占领/破缝/重创递进，回合初自动清零） */
+  readonly turnChainCount?: number;
   readonly ai?: string | null;
 }
 
@@ -653,6 +657,28 @@ export type DomainEvent =
       readonly bossId: 'rail_cannon';
       readonly center: Coord;
       readonly hitUnitIds: readonly string[];
+      readonly damage: number;
+    }
+  | {
+      readonly type: 'TacticalChainTriggered';
+      readonly playerIndex: number;
+      readonly chainCount: number;
+      readonly reason: 'destroy' | 'capture' | 'breach' | 'heavy_strike';
+      readonly energyBonus: number;
+      readonly pos: Coord;
+    }
+  | {
+      readonly type: 'RiskRewardBounty';
+      readonly playerIndex: number;
+      readonly kind: 'bold_capture' | 'bold_kill';
+      readonly bonusFunds: number;
+      readonly pos: Coord;
+    }
+  | {
+      readonly type: 'ClosingFrontlineEroded';
+      readonly playerIndex: number;
+      readonly ringDepth: number;
+      readonly affectedUnitIds: readonly string[];
       readonly damage: number;
     }
   | {

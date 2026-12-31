@@ -1920,3 +1920,193 @@
   font-weight: 900;
   line-height: 1;
 }
+
+/* ==========================================================================
+   Game Mechanics 强化反馈：So Close 进度条、Instant Retry、连携/悬赏印章、逆风振奋、铁幕合围
+   ========================================================================== */
+
+.so-close-panel {
+  width: min(calc(540px * var(--ui-scale)), calc(88 * var(--app-vw)));
+  margin-top: calc(6px * var(--ui-scale));
+  padding: calc(12px * var(--ui-scale)) calc(16px * var(--ui-scale));
+  background: rgba(251, 246, 235, 0.94);
+  border: 2.5px solid var(--paper-ink);
+  border-radius: 7px;
+  box-shadow: 3px 4px 0 rgba(58, 42, 30, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+}
+
+.so-close-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: calc(12.5px * var(--ui-scale));
+  font-weight: 800;
+  color: var(--paper-ink);
+}
+
+.so-close-goal {
+  color: var(--paper-stamp-red);
+  font-size: calc(11.5px * var(--ui-scale));
+}
+
+.so-close-track {
+  position: relative;
+  height: calc(16px * var(--ui-scale));
+  border-radius: 999px;
+  background: #e5d7be;
+  border: 2px solid var(--paper-ink);
+  overflow: visible;
+}
+
+.so-close-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d87a4a 0%, #c83e2b 100%);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.so-close-best-pin {
+  position: absolute;
+  top: calc(-6px * var(--ui-scale));
+  bottom: calc(-6px * var(--ui-scale));
+  width: 2.5px;
+  background: var(--paper-ink);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.so-close-best-pin > i {
+  position: absolute;
+  top: calc(-19px * var(--ui-scale));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-style: normal;
+  font-size: calc(10px * var(--ui-scale));
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--paper-sticky-lemon);
+  color: var(--paper-ink);
+  border: 1.5px solid var(--paper-ink);
+}
+
+.so-close-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10px * var(--ui-scale));
+  margin-top: calc(4px * var(--ui-scale));
+}
+
+.instant-retry-btn {
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.puzzle-instant-retry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale));
+  flex-wrap: wrap;
+}
+
+.puzzle-instant-retry-btn {
+  padding: calc(3px * var(--ui-scale)) calc(9px * var(--ui-scale));
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 800;
+}
+
+.underdog-resolve-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(1.5px * var(--ui-scale)) calc(7px * var(--ui-scale));
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-ink);
+  background: #fbe3a4;
+  color: #7c2d12;
+  font-size: calc(10.5px * var(--ui-scale));
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.underdog-resolve-badge.is-tier-2 {
+  background: #f8c6b2;
+  color: #8f1d1d;
+}
+
+.closing-frontline-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(2px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-ink);
+  background: #e9dfd1;
+  color: var(--paper-ink);
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.closing-frontline-pill.is-warning {
+  background: #fce0a2;
+  color: #9b2226;
+}
+
+.mechanics-stamp-toast {
+  position: fixed;
+  top: calc(74px * var(--ui-scale));
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.2deg);
+  z-index: 64;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: calc(7px * var(--ui-scale)) calc(18px * var(--ui-scale));
+  border-radius: 6px;
+  border: 2.5px solid var(--paper-ink);
+  background: #fff7e2;
+  color: var(--paper-ink);
+  box-shadow: 3px 5px 0 rgba(58, 42, 30, 0.34);
+  animation: modal-fade-in 180ms cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.mechanics-stamp-toast.is-chain {
+  background: linear-gradient(180deg, #fff4d2 0%, #f9d98c 100%);
+  border-color: #9b2226;
+}
+
+.mechanics-stamp-toast.is-bounty {
+  background: linear-gradient(180deg, #fcf8e8 0%, #e7ecc8 100%);
+  border-color: #3a5a40;
+}
+
+.mechanics-stamp-toast.is-closing {
+  background: linear-gradient(180deg, #f5e6df 0%, #e6c6bb 100%);
+  border-color: #7c2d12;
+}
+
+.mechanics-toast-title {
+  font-size: calc(14.5px * var(--ui-scale));
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #9b2226;
+}
+
+.mechanics-stamp-toast.is-bounty .mechanics-toast-title {
+  color: #2d5a36;
+}
+
+.mechanics-toast-detail {
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 700;
+  color: var(--paper-ink-soft);
+}

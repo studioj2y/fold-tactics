@@ -1342,20 +1342,22 @@ export function addCombatEnergyForPlayer(
   hpLostByOwnUnit: number,
   ownUnit: Pick<UnitState, 'type' | 'isCoVehicle'>,
   hpDealtToEnemyUnit: number,
-  enemyUnit: Pick<UnitState, 'type' | 'isCoVehicle'>
+  enemyUnit: Pick<UnitState, 'type' | 'isCoVehicle'>,
+  chargeMultiplier = 1
 ): PlayerState {
   // Tag Power 双回合期间双将均停止充能；单人必杀激活期间主席暂停充能
   if (player.tagPhase !== 'none') {
     return player;
   }
 
+  const safeMult = Number.isFinite(chargeMultiplier) && chargeMultiplier > 0 ? chargeMultiplier : 1;
   const takenStars =
     hpLostByOwnUnit > 0
-      ? (hpLostByOwnUnit / 100) * (getUnitStrategicBaseValue(ownUnit) / ENERGY_STAR_VALUE)
+      ? (hpLostByOwnUnit / 100) * (getUnitStrategicBaseValue(ownUnit) / ENERGY_STAR_VALUE) * safeMult
       : 0;
   const dealtStars =
     hpDealtToEnemyUnit > 0
-      ? (hpDealtToEnemyUnit / 100) * (getUnitStrategicBaseValue(enemyUnit) / ENERGY_STAR_VALUE)
+      ? (hpDealtToEnemyUnit / 100) * (getUnitStrategicBaseValue(enemyUnit) / ENERGY_STAR_VALUE) * safeMult
       : 0;
 
   if (takenStars <= 0 && dealtStars <= 0) {
@@ -1381,6 +1383,18 @@ export function addCombatEnergyForPlayer(
     }
   }
 
+  return { ...player, energy: nextEnergy };
+}
+
+export function addFlatEnergyStars(player: PlayerState, stars: number): PlayerState {
+  if (stars <= 0 || player.tagPhase !== 'none' || player.activePower !== 'none') {
+    return player;
+  }
+  const nextEnergy = { ...player.energy };
+  nextEnergy[player.primaryCo] = Math.min(
+    getMaxCoEnergy(player, player.primaryCo),
+    roundEnergy((nextEnergy[player.primaryCo] ?? 0) + stars)
+  );
   return { ...player, energy: nextEnergy };
 }
 

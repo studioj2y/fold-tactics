@@ -1030,4 +1030,33 @@ export class SoundBank {
         break;
     }
   }
+
+  /**
+   * 战术连携递增五声音阶印章提示音（Combo Meter 听觉升级反馈）。
+   */
+  public playChainChime(chainCount: number): void {
+    if (this.muted || this.volume <= 0) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const idx = Math.max(0, Math.min(scale.length - 1, Math.floor(chainCount) - 2));
+    const rootFreq = scale[idx]!;
+    this.playFoleySlice(ctx, 'wood_stamp', now, 0.22, 1.0 + idx * 0.06);
+    this.scheduleTone(ctx, now, 0.10, 'triangle', rootFreq, rootFreq * 1.02, 0.22);
+    this.scheduleTone(ctx, now + 0.075, 0.16, 'triangle', rootFreq * 1.25, rootFreq * 1.26, 0.24);
+  }
+
+  /**
+   * 险中求胜军费嘉奖清脆金属硬币/印章音。
+   */
+  public playBountyChime(): void {
+    if (this.muted || this.volume <= 0) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playFoleySlice(ctx, 'cardstock_snap', now, 0.20, 1.14);
+    this.scheduleTone(ctx, now, 0.08, 'triangle', 659.25, 659.25, 0.20);
+    this.scheduleTone(ctx, now + 0.065, 0.14, 'triangle', 987.77, 1046.5, 0.24);
+  }
 }

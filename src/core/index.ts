@@ -9,3 +9,4 @@ export * from './scoring';
 export * from './engine';
 export * from './undo';
 export * from './dangerZone';
+export * from './gameMechanics';

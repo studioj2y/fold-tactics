@@ -9,6 +9,8 @@ import type { SavedReplayRecord } from './replayStorage';
 import {
   canSwapCoNow,
   canTileBuildNow,
+  computeClosingFrontline,
+  computeUnderdogResolve,
   evaluateBonusStamp,
   evaluateMatchScore,
   findOwnedHqPos,
@@ -205,6 +207,13 @@ export interface MatchHudProps {
   readonly hotseatHandoffOpen: boolean;
   readonly onRevealHotseatTurn: () => void;
   readonly ambushToastText: string | null;
+  readonly mechanicsToast?: {
+    readonly id: number;
+    readonly kind: 'chain' | 'bounty' | 'closing';
+    readonly title: string;
+    readonly detail?: string;
+  } | null;
+  readonly onInstantRetry?: () => void;
   readonly cutInBanner: CutInBannerPayload | null;
   readonly onDismissCutIn: () => void;
   readonly selectedCos: readonly [CoId, CoId];
@@ -1189,10 +1198,20 @@ export function MatchHud(props: MatchHudProps) {
                           </strong>
                           {isEn ? `: ${locPuzzle.meta.objectiveSummary}` : `：${locPuzzle.meta.objectiveSummary}`}
                         </p>
-                        <details class="puzzle-hint-details">
-                          <summary>{isEn ? 'Show Tactical Hint' : '展开参谋战术提示'}</summary>
-                          <p>{locPuzzle.meta.hintText}</p>
-                        </details>
+                        <div class="puzzle-instant-retry-row">
+                          <details class="puzzle-hint-details">
+                            <summary>{isEn ? 'Show Tactical Hint' : '展开参谋战术提示'}</summary>
+                            <p>{locPuzzle.meta.hintText}</p>
+                          </details>
+                          <button
+                            type="button"
+                            class="touch-btn puzzle-instant-retry-btn"
+                            data-testid="puzzle-instant-retry-btn"
+                            onClick={() => (props.onInstantRetry ?? props.onRestartMatch)()}
+                          >
+                            {isEn ? '⚡ Retry (R)' : '⚡ 极速重开 (R)'}
+                          </button>
+                        </div>
                       </div>
                     ) : null}
                     {(() => {
@@ -1361,7 +1380,51 @@ export function MatchHud(props: MatchHudProps) {
                       {powerAvail.primaryEnergy.toFixed(1)}/{formatStars(powerAvail.copRequired)}·
                       {formatStars(powerAvail.scopRequired)}★
                     </span>
+                    {(() => {
+                      const underdog = computeUnderdogResolve(state, activePlayer.index);
+                      if (underdog.tier <= 0) return null;
+                      return (
+                        <span
+                          class={`underdog-resolve-badge is-tier-${underdog.tier}`}
+                          data-testid="underdog-resolve-badge"
+                          title={
+                            isEn
+                              ? `Underdog Resolve: trailing army value boosts CO charge by +${underdog.bonusPct}% until caught up`
+                              : `逆风振奋：当前兵力价值落后，CO 战斗充能透明提升 +${underdog.bonusPct}%，追平后自动消退`
+                          }
+                        >
+                          {isEn ? `Comeback +${underdog.bonusPct}%` : `逆风振奋 +${underdog.bonusPct}%`}
+                        </span>
+                      );
+                    })()}
                   </div>
+                );
+              })()}
+              {(() => {
+                const closing = computeClosingFrontline(state);
+                if (!closing.enabled) return null;
+                return (
+                  <span
+                    class={`closing-frontline-pill ${closing.isWarningDay ? 'is-warning' : ''}`}
+                    data-testid="closing-frontline-pill"
+                    title={
+                      isEn
+                        ? 'Closing Space active: units caught in outer soot rings lose 15 HP at turn start (min 10 HP)'
+                        : '铁幕合围已开启：滞留外圈煤烟警戒带的单位每回合初受 -15 HP 侵蚀（最低留 10 HP）'
+                    }
+                  >
+                    {closing.isWarningDay
+                      ? isEn
+                        ? `Ring Shrinks Day ${closing.nextShrinkDay}`
+                        : `缩圈预警：第 ${closing.nextShrinkDay} 天合围`
+                      : closing.activeRingDepth > 0
+                        ? isEn
+                          ? `Closing Ring #${closing.activeRingDepth}`
+                          : `铁幕合围 · 第 ${closing.activeRingDepth} 环`
+                        : isEn
+                          ? `Ring Starts Day ${closing.nextShrinkDay ?? 5}`
+                          : `第 ${closing.nextShrinkDay ?? 5} 天起合围`}
+                  </span>
                 );
               })()}
               {activePlayer.secondaryCo && (
@@ -2395,6 +2458,20 @@ export function MatchHud(props: MatchHudProps) {
       {props.ambushToastText && (
         <div class="ambush-toast" data-testid="ambush-toast">
           {props.ambushToastText}
+        </div>
+      )}
+
+      {/* 战术连携 / 险中求胜 / 铁幕合围手账印章浮标 */}
+      {props.mechanicsToast && (
+        <div
+          key={props.mechanicsToast.id}
+          class={`mechanics-stamp-toast is-${props.mechanicsToast.kind}`}
+          data-testid="mechanics-stamp-toast"
+        >
+          <strong class="mechanics-toast-title">{props.mechanicsToast.title}</strong>
+          {props.mechanicsToast.detail && (
+            <span class="mechanics-toast-detail">{props.mechanicsToast.detail}</span>
+          )}
         </div>
       )}
 

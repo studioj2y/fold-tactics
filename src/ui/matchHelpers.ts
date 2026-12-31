@@ -1,5 +1,6 @@
 import {
   computeBuildingVisionCoords,
+  computeClosingFrontline,
   computeEnemyZocKeys,
   computeNewlyRevealedFogCoords,
   computeUnitVisionCoords,
@@ -483,7 +484,10 @@ export function computeOverlay(
     }
   }
 
-  const telegraphCoords = getBossTelegraphCoords(state);
+  const closing = computeClosingFrontline(state);
+  const telegraphCoords = closing.enabled
+    ? [...getBossTelegraphCoords(state), ...closing.activeCoords, ...closing.warningCoords]
+    : getBossTelegraphCoords(state);
 
   return {
     reachableCoords,
