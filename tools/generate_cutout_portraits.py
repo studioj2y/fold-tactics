@@ -154,7 +154,7 @@ def cutout_portrait(src_path: Path) -> Image.Image:
 
     seeds = (
         [(0, x) for x in range(w)]
-        + [(h - 1, x) for x in range(w)]
+        + [(h - 1, x) for x in range(w) if dist_bg[h - 1, x] <= 38.0]
         + [(y, 0) for y in range(h)]
         + [(y, w - 1) for y in range(h)]
     )
@@ -164,6 +164,21 @@ def cutout_portrait(src_path: Path) -> Image.Image:
     # Fill interior holes first, then morphologically open (5px) to break thin bridges/stray leaf specks
     outer_bg0 = flood_fill_mask(~fg, seeds)
     solid0 = ~outer_bg0
+
+    # Guard against floodfill breaching an open bottom border into dark clothing (e.g. cinder_serious / seven_happy)
+    if float(solid0.mean()) < 0.28:
+        strict_passable = (dist_bg <= 44.0) & (~is_white_sticker)
+        strict_seeds = (
+            [(0, x) for x in range(w) if strict_passable[0, x]]
+            + [(y, 0) for y in range(h) if strict_passable[y, 0]]
+            + [(y, w - 1) for y in range(h) if strict_passable[y, w - 1]]
+            + [(h - 1, x) for x in range(w) if dist_bg[h - 1, x] <= 26.0]
+        )
+        exterior = flood_fill_mask(strict_passable, strict_seeds)
+        fg = ~exterior
+        outer_bg0 = flood_fill_mask(~fg, strict_seeds)
+        solid0 = ~outer_bg0
+        seeds = strict_seeds
 
     # Strip any remaining warm-brown cast shadow pixels clinging to the outer rim (up to 7px deep)
     # stopping strictly at bright ivory sticker pixels (luma >= 215 & chroma <= 38) or saturated character colors.

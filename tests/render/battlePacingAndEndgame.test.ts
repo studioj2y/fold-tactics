@@ -8,8 +8,13 @@ import { pickCoEndgameSpeech } from '../../src/data/coEndgameSpeeches';
 import {
   buildStagedVisualState,
   computeBattleTimeline,
+  shouldOpenBattleTheater,
   shouldTriggerBattleDive
 } from '../../src/render/battlePacing';
+import {
+  computeSquadDisplayCounts,
+  resolveTheaterTerrainProps
+} from '../../src/ui/combatCutaway';
 import {
   detectRecommendedQualityPreset,
   isIntegratedOrLowPowerGpu
@@ -195,6 +200,39 @@ describe('Battle pacing staged visual state machine', () => {
     expect(diveTimeline!.stages.some((s) => s.stage === 'dive_in')).toBe(true);
     const sDive = buildStagedVisualState(prev, next, diveTimeline!, 'dive_in');
     expect(sDive.units.find((u) => u.id === atk.id)?.acted).toBe(false);
+
+    // Full-stage Pop-Up Battle Theater pacing & squad casualties
+    expect(shouldOpenBattleTheater('player_only', true, false)).toBe(true);
+    expect(shouldOpenBattleTheater('player_only', false, false)).toBe(false);
+    expect(shouldOpenBattleTheater('all', false, false)).toBe(true);
+    expect(shouldOpenBattleTheater('all', false, true)).toBe(false);
+    expect(shouldOpenBattleTheater('off', true, false)).toBe(false);
+
+    const theaterTimeline = computeBattleTimeline(prev, next, cmd, events, false, {
+      enableTheater: true,
+      enableDive: true,
+      isIndirect: false
+    });
+    expect(theaterTimeline!.hasTheater).toBe(true);
+    expect(theaterTimeline!.hasDive).toBe(false);
+    expect(theaterTimeline!.theaterOpenMs).toBe(theaterTimeline!.moveDurationMs);
+    expect(theaterTimeline!.stages.some((s) => s.stage === 'theater_open')).toBe(true);
+
+    expect(computeSquadDisplayCounts('unit', 'LT', 100, 20, 100)).toEqual({
+      maxSlots: 5,
+      beforeCount: 5,
+      afterCount: 1,
+      lostCount: 4
+    });
+    expect(computeSquadDisplayCounts('unit', 'HOW', 100, 0, 100)).toEqual({
+      maxSlots: 3,
+      beforeCount: 3,
+      afterCount: 0,
+      lostCount: 3
+    });
+    expect(computeSquadDisplayCounts('unit', 'LEV', 100, 40, 100).maxSlots).toBe(1);
+    expect(resolveTheaterTerrainProps('forest', 'neutral')).toHaveLength(3);
+    expect(resolveTheaterTerrainProps('hq', 'crimson')).toEqual(['./assets/paper/terrain/hq_crimson.png']);
   });
 });
 

@@ -51,6 +51,10 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'settings.qualityHigh': 'Extra',
   'settings.qualityStandard': 'Med',
   'settings.qualityEco': 'Eco',
+  'settings.battleAnim': 'Battle',
+  'settings.battleAnimPlayer': 'Player',
+  'settings.battleAnimAll': 'All',
+  'settings.battleAnimOff': 'Off',
   'settings.combatCutaway': 'Strip',
   'settings.cutawayOn': 'Battle Strip On',
   'settings.cutawayOff': 'Battle Strip Off',
@@ -187,5 +191,6 @@ export const EN_US_MESSAGES: UiMessageMap = {
   'combat.noCounter': 'No Counter',
   'combat.indirect': 'Artillery',
   'combat.counterLabel': 'Counter',
-  'combat.diveSkipHint': 'Click or Space to skip'
+  'combat.diveSkipHint': 'Click or Space to skip',
+  'combat.theaterSkipHint': 'Click stage or Space to skip'
 };

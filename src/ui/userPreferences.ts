@@ -6,6 +6,14 @@ export type QualityPreset = 'extra' | 'standard' | 'eco';
 
 export type BattleCameraMode = 'player_dive' | 'dramatic_only' | 'off';
 
+/**
+ * 战斗画面演出模式：
+ * - player_only（默认）：玩家主动交战展开华丽大画面立体书剧场，AI 回合走地图快速演出；
+ * - all：玩家与视野内 AI 交战均展开大画面立体书剧场（AI 2.5× 极速时自动退回地图快演）；
+ * - off：关闭大画面剧场，使用地图内常规演出（3D 沙盘轻俯冲 + 差异弹道 + 精简底边战报条）。
+ */
+export type BattleAnimationMode = 'player_only' | 'all' | 'off';
+
 export interface UserPreferences {
   readonly bgmVolume: number; // 0..1
   readonly sfxVolume: number; // 0..1
@@ -13,6 +21,7 @@ export interface UserPreferences {
   readonly qualityPreset: QualityPreset;
   readonly combatCutaway: boolean;
   readonly battleCameraMode: BattleCameraMode;
+  readonly battleAnimationMode?: BattleAnimationMode;
   readonly difficulty?: DifficultyId;
 }
 
@@ -22,7 +31,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   audioMuted: false,
   qualityPreset: 'extra',
   combatCutaway: true,
-  battleCameraMode: 'player_dive'
+  battleCameraMode: 'player_dive',
+  battleAnimationMode: 'player_only'
 };
 
 export function hasSavedQualityPreset(storage: Storage | null = defaultStorage()): boolean {
@@ -81,6 +91,11 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
       rawBattleCam === 'player_dive' || rawBattleCam === 'dramatic_only' || rawBattleCam === 'off'
         ? rawBattleCam
         : DEFAULT_USER_PREFERENCES.battleCameraMode;
+    const rawBattleAnim = (parsed as { battleAnimationMode?: string }).battleAnimationMode;
+    const battleAnimationMode: BattleAnimationMode =
+      rawBattleAnim === 'player_only' || rawBattleAnim === 'all' || rawBattleAnim === 'off'
+        ? rawBattleAnim
+        : DEFAULT_USER_PREFERENCES.battleAnimationMode!;
     return {
       bgmVolume:
         typeof parsed.bgmVolume === 'number'
@@ -100,6 +115,7 @@ export function loadUserPreferences(storage: Storage | null = defaultStorage()):
           ? parsed.combatCutaway
           : DEFAULT_USER_PREFERENCES.combatCutaway,
       battleCameraMode,
+      battleAnimationMode,
       ...(difficulty ? { difficulty } : {})
     };
   } catch {

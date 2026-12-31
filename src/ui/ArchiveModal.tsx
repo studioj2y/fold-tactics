@@ -35,6 +35,7 @@ import {
   resolveInterludeBackdropUrl
 } from './interludeProgress';
 import { getAvailableVariantsForCo, resolveCoPortraitUrl } from './portraitResolver';
+import { FactionEmblem } from './FactionEmblem';
 import { StampIcon } from './StampIcons';
 
 export type ArchiveTab = 'cos' | 'world' | 'bonds' | 'interludes' | 'polaroids';
@@ -556,7 +557,10 @@ export function ArchiveModal(props: ArchiveModalProps) {
                       class={`archive-lore-card faction-border-${fac.faction} is-faction-card`}
                     >
                       <div class="archive-lore-head">
-                        <span class={`badge faction-bg-${fac.faction}`}>{fac.name}</span>
+                        <span class={`badge faction-bg-${fac.faction}`}>
+                          <FactionEmblem faction={fac.faction} className="badge-emblem-icon" />
+                          {fac.name}
+                        </span>
                         <strong>{fac.tagline}</strong>
                         {fac.stage === 'initial' && (
                           <span class="archive-stage-tag">

@@ -1,6 +1,7 @@
-import type { CoId, Coord, DomainEvent, FactionId, GameState, TerrainId, UnitTypeId } from '../core/types';
+import type { CoId, Coord, DomainEvent, FactionId, GameState, TerrainId, UnitTypeId, WeatherType } from '../core/types';
 import { TERRAIN_DEFS } from '../data/terrain';
 import { UNIT_DEFS } from '../data/units';
+import { resolveWeaponFxProfile, type WeaponFxProfile } from '../render/PaperFxPool';
 
 export type CombatCutawayTargetKind = 'unit' | 'boss_part' | 'pipe_seam';
 
@@ -12,6 +13,7 @@ export interface CombatCutawaySide {
   readonly faction: FactionId;
   readonly coId: CoId | null;
   readonly terrainId: TerrainId;
+  readonly terrainOwnerFaction: FactionId | 'neutral';
   readonly defenseStars: number;
   readonly hpBefore: number; // 0..100 (or boss hp)
   readonly hpAfter: number;
@@ -19,23 +21,133 @@ export interface CombatCutawaySide {
   readonly damagedPct: number;
   readonly destroyed: boolean;
   readonly stickerUrl: string | null;
+  readonly weaponProfile: WeaponFxProfile;
 }
 
 export interface CombatCutawayEvent {
   readonly id: number;
   readonly attacker: CombatCutawaySide;
   readonly defender: CombatCutawaySide;
+  readonly weather: WeatherType;
   readonly damageDealt: number;
   readonly counterDamage: number;
   readonly stampTag: 'KO!' | 'CRIT!' | 'BOOM!' | 'BANG!';
   readonly isIndirect: boolean;
   readonly diveActive: boolean;
+  readonly theaterActive: boolean;
   readonly showCoCutIn: boolean;
   readonly attackerPowerActive: boolean;
   readonly delayMs: number;
+  readonly theaterDelayMs: number;
+  readonly fireAtMs: number;
   readonly impactAtMs?: number;
+  readonly counterFireAtMs?: number | null;
   readonly counterAtMs?: number | null;
   readonly durationMs: number;
+}
+
+export interface SquadDisplayCounts {
+  readonly maxSlots: number;
+  readonly beforeCount: number;
+  readonly afterCount: number;
+  readonly lostCount: number;
+}
+
+/**
+ * 计算立体书大剧场中单侧展示的编队单位数量（《高级战争》多编队减员视觉映射，纯函数）：
+ * - 常规班组/轻甲（INF/EXO/SCT/LT/FLK/HOV）：满编 5 机；
+ * - 重炮/火箭/步行机甲/武装直升机（HOW/KAT/WLK/GUN）：满编 3 机；
+ * - 巨型利维坦/Boss 车厢/管线接缝（LEV/boss_part/pipe_seam）：1 机巨无霸主景。
+ */
+export function computeSquadDisplayCounts(
+  kind: CombatCutawayTargetKind,
+  unitType: UnitTypeId | null,
+  hpBefore: number,
+  hpAfter: number,
+  maxHp: number
+): SquadDisplayCounts {
+  const maxSlots =
+    kind !== 'unit' || unitType === 'LEV' || unitType === null
+      ? 1
+      : unitType === 'HOW' || unitType === 'KAT' || unitType === 'WLK' || unitType === 'GUN'
+        ? 3
+        : 5;
+  const denom = Math.max(1, maxHp);
+  const toCount = (hp: number): number => {
+    if (hp <= 0) return 0;
+    return Math.max(1, Math.min(maxSlots, Math.ceil((hp / denom) * maxSlots)));
+  };
+  const beforeCount = toCount(hpBefore);
+  let afterCount = toCount(hpAfter);
+  // 若造成重创且单位仍存活、且满编 >= 3，至少在画面上打飞 1 机增强视觉反馈（当掉血 >= 22%）
+  if (hpAfter > 0 && beforeCount >= 2 && afterCount === beforeCount && (hpBefore - hpAfter) / denom >= 0.22) {
+    afterCount = Math.max(1, beforeCount - 1);
+  }
+  return {
+    maxSlots,
+    beforeCount,
+    afterCount,
+    lostCount: Math.max(0, beforeCount - afterCount)
+  };
+}
+
+/**
+ * 按地形与所属阵营解析立体书剧场中景纸艺立牌素材路径（纯函数，全采用仓库既有素材）。
+ */
+export function resolveTheaterTerrainProps(
+  terrainId: TerrainId,
+  ownerFaction: FactionId | 'neutral'
+): readonly string[] {
+  switch (terrainId) {
+    case 'forest':
+      return [
+        './assets/paper/terrain/forest_a.png',
+        './assets/paper/terrain/forest_b.png',
+        './assets/paper/terrain/forest_a.png'
+      ];
+    case 'mountain':
+      return [
+        './assets/paper/terrain/mountain_b.png',
+        './assets/paper/terrain/mountain_a.png'
+      ];
+    case 'city':
+      return [
+        `./assets/paper/terrain/city_${ownerFaction}.png`,
+        `./assets/paper/terrain/city_${ownerFaction}.png`
+      ];
+    case 'factory':
+      return [`./assets/paper/terrain/factory_${ownerFaction}.png`];
+    case 'airport':
+      return [`./assets/paper/terrain/airport_${ownerFaction}.png`];
+    case 'com_tower':
+      return [
+        `./assets/paper/terrain/com_tower_${ownerFaction}.png`,
+        './assets/paper/terrain/prop_radar_dish.png'
+      ];
+    case 'hq':
+      return [`./assets/paper/terrain/hq_${ownerFaction}.png`];
+    case 'drawbridge':
+      return ['./assets/paper/terrain/drawbridge_arch.png'];
+    case 'road':
+      return [
+        './assets/paper/terrain/drawbridge_arch.png',
+        './assets/paper/terrain/forest_a.png'
+      ];
+    case 'plain':
+      return [
+        './assets/paper/terrain/forest_a.png',
+        './assets/paper/terrain/forest_b.png'
+      ];
+    case 'river':
+    case 'mud':
+      return ['./assets/paper/terrain/forest_b.png'];
+    case 'pipe_wall':
+      return ['./assets/paper/terrain/pipe_wall.png'];
+    case 'pipe_seam':
+      return ['./assets/paper/terrain/pipe_seam.png'];
+    default:
+      return [];
+  }
 }
 
 export function resolveUnitStickerUrl(
@@ -85,8 +197,12 @@ export function buildCombatCutawayEvent(
   options?: {
     readonly fastAi?: boolean;
     readonly diveActive?: boolean;
+    readonly theaterActive?: boolean;
+    readonly theaterDelayMs?: number;
     readonly moveDelayMs?: number;
+    readonly fireAtMs?: number;
     readonly impactAtMs?: number;
+    readonly counterFireAtMs?: number | null;
     readonly counterAtMs?: number | null;
     readonly totalDurationMs?: number;
   }
@@ -105,9 +221,16 @@ export function buildCombatCutawayEvent(
 
   const nextAtk = nextState.units.find((u) => u.id === unitId);
   const attackerPos = path[path.length - 1] ?? prevAtk.pos;
-  const attackerTerrain: TerrainId = prevState.tiles[attackerPos.y]?.[attackerPos.x]?.terrain ?? 'plain';
+  const attackerTile = prevState.tiles[attackerPos.y]?.[attackerPos.x];
+  const attackerTerrain: TerrainId = attackerTile?.terrain ?? 'plain';
+  const attackerTerrainOwnerFaction: FactionId | 'neutral' =
+    attackerTile && attackerTile.owner !== null
+      ? prevState.players[attackerTile.owner]?.faction ?? 'neutral'
+      : 'neutral';
   const attackerFaction: FactionId = prevState.players[prevAtk.owner]?.faction ?? 'crimson';
   const atkDef = UNIT_DEFS[prevAtk.type];
+  const dist = Math.abs(attackerPos.x - target.x) + Math.abs(attackerPos.y - target.y);
+  const isIndirect = dist > 1 || atkDef.isIndirect;
 
   const damageDealt =
     atkEv?.type === 'UnitAttacked'
@@ -131,16 +254,23 @@ export function buildCombatCutawayEvent(
     faction: attackerFaction,
     coId: getActiveCoForPlayer(prevState, prevAtk.owner),
     terrainId: attackerTerrain,
+    terrainOwnerFaction: attackerTerrainOwnerFaction,
     defenseStars: TERRAIN_DEFS[attackerTerrain]?.stars ?? 0,
     hpBefore: attackerHpBefore,
     hpAfter: attackerHpAfter,
     maxHp: 100,
     damagedPct: counterDamage,
     destroyed: attackerDestroyed,
-    stickerUrl: resolveUnitStickerUrl(prevAtk.type, attackerFaction, 'right')
+    stickerUrl: resolveUnitStickerUrl(prevAtk.type, attackerFaction, 'right'),
+    weaponProfile: resolveWeaponFxProfile(prevAtk.type, prevAtk.ammo, isIndirect)
   };
 
-  const targetTerrain: TerrainId = prevState.tiles[target.y]?.[target.x]?.terrain ?? 'plain';
+  const targetTile = prevState.tiles[target.y]?.[target.x];
+  const targetTerrain: TerrainId = targetTile?.terrain ?? 'plain';
+  const targetTerrainOwnerFaction: FactionId | 'neutral' =
+    targetTile && targetTile.owner !== null
+      ? prevState.players[targetTile.owner]?.faction ?? 'neutral'
+      : 'neutral';
   let defenderSide: CombatCutawaySide | null = null;
 
   if (atkEv?.type === 'UnitAttacked') {
@@ -161,13 +291,15 @@ export function buildCombatCutawayEvent(
       faction: defFaction,
       coId: getActiveCoForPlayer(prevState, prevDef.owner),
       terrainId: targetTerrain,
+      terrainOwnerFaction: targetTerrainOwnerFaction,
       defenseStars: TERRAIN_DEFS[targetTerrain]?.stars ?? 0,
       hpBefore: prevDef.hp,
       hpAfter: nextDef ? nextDef.hp : 0,
       maxHp: 100,
       damagedPct: damageDealt,
       destroyed: !nextDef,
-      stickerUrl: resolveUnitStickerUrl(prevDef.type, defFaction, 'left')
+      stickerUrl: resolveUnitStickerUrl(prevDef.type, defFaction, 'left'),
+      weaponProfile: resolveWeaponFxProfile(prevDef.type, prevDef.ammo, false)
     };
   } else if (bossEv?.type === 'BossDamaged') {
     const prevPart = prevState.boss?.parts.find((p) => p.id === bossEv.partId);
@@ -182,13 +314,15 @@ export function buildCombatCutawayEvent(
       faction: 'soot',
       coId: 'zero',
       terrainId: targetTerrain,
+      terrainOwnerFaction: 'soot',
       defenseStars: TERRAIN_DEFS[targetTerrain]?.stars ?? 0,
       hpBefore,
       hpAfter: Math.max(0, bossEv.remainingHp),
       maxHp,
       damagedPct: damageDealt,
       destroyed: bossEv.remainingHp <= 0,
-      stickerUrl: './assets/paper/terrain/pipe_wall.png'
+      stickerUrl: './assets/paper/terrain/pipe_wall.png',
+      weaponProfile: 'boss_cannon'
     };
   } else if (seamEv?.type === 'PipeSeamDamaged') {
     const prevTile = prevState.tiles[target.y]?.[target.x];
@@ -201,13 +335,15 @@ export function buildCombatCutawayEvent(
       faction: 'soot',
       coId: null,
       terrainId: 'pipe_seam',
+      terrainOwnerFaction: 'soot',
       defenseStars: 0,
       hpBefore,
       hpAfter: Math.max(0, seamEv.remainingHp),
       maxHp: 100,
       damagedPct: damageDealt,
       destroyed: seamEv.remainingHp <= 0,
-      stickerUrl: './assets/paper/terrain/pipe_seam.png'
+      stickerUrl: './assets/paper/terrain/pipe_seam.png',
+      weaponProfile: 'boss_cannon'
     };
   }
 
@@ -215,17 +351,22 @@ export function buildCombatCutawayEvent(
     return null;
   }
 
-  const dist = Math.abs(attackerPos.x - target.x) + Math.abs(attackerPos.y - target.y);
   const fastAi = Boolean(options?.fastAi);
-  const diveActive = Boolean(options?.diveActive && !fastAi);
+  const theaterActive = Boolean(options?.theaterActive && !fastAi);
+  const diveActive = !theaterActive && Boolean(options?.diveActive && !fastAi);
   const atkPlayer = prevState.players[prevAtk.owner];
   const attackerPowerActive = Boolean(atkPlayer && atkPlayer.activePower !== 'none');
   const showCoCutIn = Boolean(
-    diveActive &&
+    (diveActive || theaterActive) &&
       attackerSide.coId &&
       (defenderSide.destroyed || damageDealt >= 65 || attackerPowerActive)
   );
+  const theaterDelayMs = Math.max(0, Math.round(options?.theaterDelayMs ?? 0));
   const delayMs = Math.max(0, Math.min(700, Math.round(options?.moveDelayMs ?? 0)));
+  const fireAtMs = Math.max(
+    80,
+    Math.round(options?.fireAtMs ?? (theaterActive ? 340 : Math.max(90, delayMs)))
+  );
   const durationMs =
     options?.totalDurationMs !== undefined
       ? Math.max(700, Math.round(options.totalDurationMs))
@@ -239,15 +380,20 @@ export function buildCombatCutawayEvent(
     id: seqId,
     attacker: attackerSide,
     defender: defenderSide,
+    weather: prevState.weather,
     damageDealt,
     counterDamage,
     stampTag: resolveStampTag(damageDealt, defenderSide.destroyed),
-    isIndirect: dist > 1,
+    isIndirect,
     diveActive,
+    theaterActive,
     showCoCutIn,
     attackerPowerActive,
     delayMs,
+    theaterDelayMs,
+    fireAtMs,
     impactAtMs: options?.impactAtMs,
+    counterFireAtMs: options?.counterFireAtMs,
     counterAtMs: options?.counterAtMs,
     durationMs
   };

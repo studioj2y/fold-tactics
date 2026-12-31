@@ -2256,6 +2256,10 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
       await gotItBtn.click();
     }
     await page.getByTestId('settings-btn').dispatchEvent('click');
+    await expect(page.getByTestId('battle-anim-player_only-btn')).toHaveClass(/is-active/);
+    // 切换战斗画面为「关」，验证常规地图演出底边战报条开关与渲染
+    await page.getByTestId('battle-anim-off-btn').click();
+    await expect(page.getByTestId('battle-anim-off-btn')).toHaveClass(/is-active/);
     await expect(page.getByTestId('combat-cutaway-toggle-btn')).toBeVisible();
     await expect(page.getByTestId('combat-cutaway-toggle-btn')).toHaveClass(/is-active/);
     await page.getByTestId('combat-cutaway-toggle-btn').click();
@@ -2662,7 +2666,7 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
 
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/?autostart=1&map=prologue_0_1&skip_welcome=1&skip_interlude=1&instant_story=1&hold_battle_dive=1');
+    await page.goto('/?autostart=1&map=prologue_0_1&skip_welcome=1&skip_interlude=1&instant_story=1&hold_battle_theater=1');
     await waitForFrames(page, 2, 60_000);
 
     // 跳过开场剧情与引导便签
@@ -2688,19 +2692,26 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
       await gotItBtn.click();
     }
 
-    // 校验设置抽屉中的战地俯冲镜头三档默认 player_dive
+    // 1. 校验单位待命徽章已全面切换为原创炽焰纹章（彻底消除白底红圆点），并拍棋盘截图确认
+    await expect(page.locator('.ready-pip-dot')).toHaveCount(0);
+    await expect(page.locator('[data-faction-emblem="crimson"]').first()).toBeVisible();
+    await waitForMoreFrames(page, 2, 30_000);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'faction-emblem-board-1280x720.png') });
+
+    // 2. 校验设置抽屉中的「战斗画面」默认「仅玩家」且三档完整
     await page.getByTestId('settings-btn').dispatchEvent('click');
+    await expect(page.getByTestId('battle-anim-player_only-btn')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('battle-anim-all-btn')).toBeVisible();
+    await expect(page.getByTestId('battle-anim-off-btn')).toBeVisible();
     await expect(page.getByTestId('battle-cam-player_dive-btn')).toHaveClass(/is-active/);
-    await expect(page.getByTestId('battle-cam-dramatic_only-btn')).toBeVisible();
-    await expect(page.getByTestId('battle-cam-off-btn')).toBeVisible();
     await page.getByTestId('settings-btn').dispatchEvent('click');
 
-    // 触发玩家攻击（0-1 轻坦 (2,4) 移动至 (5,4) 攻击 (6,4) 侦察车）进入 3D Walk-In 俯冲镜头
-    await waitForMoreFrames(page, 3, 30_000);
+    // 3. 触发玩家攻击（0-1 轻坦 (2,4) 移动至 (5,4) 攻击 (6,4) 侦察车）展开大画面华丽立体书剧场
+    await waitForMoreFrames(page, 2, 30_000);
     const ltPt = await projectTile(page, 2, 4, 6);
     await page.mouse.click(ltPt.x, ltPt.y);
     await expect(page.getByTestId('info-card')).toContainText('轻型巡洋坦', { timeout: 10_000 });
-    await waitForMoreFrames(page, 3, 30_000);
+    await waitForMoreFrames(page, 2, 30_000);
     const bridgePt = await projectTile(page, 5, 4, 12);
     await page.mouse.click(bridgePt.x, bridgePt.y);
     await expect(page.getByTestId('action-menu')).toBeVisible({ timeout: 10_000 });
@@ -2709,25 +2720,26 @@ test.describe('Foldout Tactics Pop-Up Diorama Visual QA & M1 E2E', () => {
     const sctPt = await projectTile(page, 6, 4, 6);
     await page.mouse.click(sctPt.x, sctPt.y);
 
-    // 校验俯冲画幅边 + 精简底边战报条出现且贴底不遮挡中心 3D 舞台
-    await expect(page.getByTestId('battle-dive-letterbox')).toBeVisible({ timeout: 15_000 });
-    const strip = page.getByTestId('combat-cutaway-overlay');
-    await expect(strip).toBeVisible({ timeout: 15_000 });
+    // 校验大画面立体书剧场、编队群、Canvas 特效层、双方 CO 立绘与伤害印章
+    const theater = page.getByTestId('battle-theater-overlay');
+    await expect(theater).toBeVisible({ timeout: 18_000 });
+    await expect(page.getByTestId('battle-theater-canvas')).toBeVisible();
+    await expect(page.getByTestId('battle-theater-attacker-squad')).toBeVisible();
+    await expect(page.getByTestId('battle-theater-defender-squad')).toBeVisible();
     await expect(page.getByTestId('combat-damage-badge')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('settings-btn')).toHaveCount(0);
 
-    const stripBox = await strip.boundingBox();
-    expect(stripBox).not.toBeNull();
-    expect(stripBox!.y).toBeGreaterThan(560);
-    expect(stripBox!.height).toBeLessThan(110);
+    const stageBox = await page.getByTestId('battle-theater-stage').boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(stageBox!.width).toBeGreaterThan(800);
+    expect(stageBox!.height).toBeGreaterThan(420);
 
-    await waitForMoreFrames(page, 4, 30_000);
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'battle-walkin-dive-1280x720.png') });
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'battle-theater-1280x720.png') });
 
-    // 按空格提前跳过俯冲并恢复 MatchHud
+    // 按空格提前跳过大剧场并恢复 MatchHud
     await page.keyboard.press('Space');
-    await expect(page.getByTestId('battle-dive-letterbox')).toHaveCount(0, { timeout: 5_000 });
+    await expect(theater).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('settings-btn')).toBeVisible({ timeout: 5_000 });
 
     expect(errors).toEqual([]);

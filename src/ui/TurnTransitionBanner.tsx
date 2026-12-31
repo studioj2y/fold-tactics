@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import type { CoId, FactionId } from '../core/types';
 import { AVAILABLE_CO_PORTRAITS } from '../generated/paperManifest';
 import { useLocale } from '../i18n';
+import { FactionEmblem } from './FactionEmblem';
 
 export interface TurnBannerPayload {
   readonly id: number;
@@ -79,7 +80,10 @@ export function TurnTransitionBanner(props: TurnTransitionBannerProps) {
           </div>
           <div class="turn-copy">
             <div class="turn-eyebrow">
-              <span class={`badge faction-bg-${banner.faction}`}>{eyebrowText}</span>
+              <span class={`badge faction-bg-${banner.faction}`}>
+                <FactionEmblem faction={banner.faction} className="badge-emblem-icon" />
+                {eyebrowText}
+              </span>
               {banner.isTagExtraTurn && (
                 <span class="turn-phase-tag is-tag">{isEn ? 'Dual Tag' : '双重轰鸣'}</span>
               )}

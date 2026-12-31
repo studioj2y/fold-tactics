@@ -49,6 +49,10 @@ export const ZH_CN_MESSAGES = {
   'settings.qualityHigh': 'Extra',
   'settings.qualityStandard': '标准',
   'settings.qualityEco': '省电',
+  'settings.battleAnim': '战斗画面',
+  'settings.battleAnimPlayer': '仅玩家',
+  'settings.battleAnimAll': '全开',
+  'settings.battleAnimOff': '关',
   'settings.combatCutaway': '战报',
   'settings.cutawayOn': '底边战报开',
   'settings.cutawayOff': '底边战报关',
@@ -185,7 +189,8 @@ export const ZH_CN_MESSAGES = {
   'combat.noCounter': '无反击',
   'combat.indirect': '曲射',
   'combat.counterLabel': '反击',
-  'combat.diveSkipHint': '点击或按空格跳过'
+  'combat.diveSkipHint': '点击或按空格跳过',
+  'combat.theaterSkipHint': '点击画面或按空格跳过'
 } as const;
 
 export type UiMessageKey = keyof typeof ZH_CN_MESSAGES;

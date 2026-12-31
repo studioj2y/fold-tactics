@@ -5,6 +5,7 @@ import { UNIT_DEFS } from '../data/units';
 import type { LocaleId } from '../i18n';
 import { getTerrainSurfaceLayers, getUnitBadgeTopLayers } from '../render/SceneRenderer';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
+import { FactionEmblem } from './FactionEmblem';
 import { StampIcon } from './StampIcons';
 
 export interface ProjectedCombatPopup {
@@ -203,7 +204,10 @@ export function ProjectedBoardBadges(props: ProjectedBoardBadgesProps) {
                     class={`unit-pip is-ready-pip faction-${state.players[u.owner]?.faction ?? 'crimson'}`}
                     data-testid={`ready-unit-${u.id}`}
                   >
-                    <i class="ready-pip-dot" />
+                    <FactionEmblem
+                      faction={state.players[u.owner]?.faction ?? 'crimson'}
+                      className="ready-pip-emblem"
+                    />
                   </span>
                 )}
                 {coId && (

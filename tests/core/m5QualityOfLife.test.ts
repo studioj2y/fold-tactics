@@ -277,7 +277,8 @@ describe('M5.3 Enemy danger zone, 3D overlay, preferences, and audio volume slid
         audioMuted: false,
         qualityPreset: 'eco',
         combatCutaway: false,
-        battleCameraMode: 'dramatic_only'
+        battleCameraMode: 'dramatic_only',
+        battleAnimationMode: 'off'
       },
       storage
     );
@@ -287,7 +288,8 @@ describe('M5.3 Enemy danger zone, 3D overlay, preferences, and audio volume slid
       audioMuted: false,
       qualityPreset: 'eco',
       combatCutaway: false,
-      battleCameraMode: 'dramatic_only'
+      battleCameraMode: 'dramatic_only',
+      battleAnimationMode: 'off'
     });
 
     // BgmController volume scale updates active audio element live

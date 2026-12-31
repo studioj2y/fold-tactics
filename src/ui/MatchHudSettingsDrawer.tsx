@@ -1,7 +1,7 @@
 import { setLocale, t, type LocaleId } from '../i18n';
 import type { CameraPitch, IntegerZoom, SceneViewMode } from '../render/SceneRenderer';
 import type { ControlScheme } from './interaction';
-import type { BattleCameraMode, QualityPreset } from './userPreferences';
+import type { BattleAnimationMode, BattleCameraMode, QualityPreset } from './userPreferences';
 
 export interface MatchHudSettingsDrawerProps {
   readonly locale: LocaleId;
@@ -15,6 +15,7 @@ export interface MatchHudSettingsDrawerProps {
   readonly qualityPreset: QualityPreset;
   readonly combatCutawayEnabled: boolean;
   readonly battleCameraMode: BattleCameraMode;
+  readonly battleAnimationMode: BattleAnimationMode;
   readonly autoEndTurn: boolean;
   readonly autoFocusEnabled: boolean;
   readonly opponentMode: 'ai' | 'hotseat';
@@ -24,6 +25,7 @@ export interface MatchHudSettingsDrawerProps {
   readonly onQualityPresetChange: (preset: QualityPreset) => void;
   readonly onToggleCombatCutaway: () => void;
   readonly onBattleCameraModeChange: (mode: BattleCameraMode) => void;
+  readonly onBattleAnimationModeChange: (mode: BattleAnimationMode) => void;
   readonly onBgmVolumeChange: (volume: number) => void;
   readonly onSfxVolumeChange: (volume: number) => void;
   readonly onTogglePitch: () => void;
@@ -85,6 +87,28 @@ export function MatchHudSettingsDrawer(props: MatchHudSettingsDrawerProps) {
               class={`touch-btn ${props.qualityPreset === presetId ? 'is-active' : ''}`}
               data-testid={`quality-${presetId}-btn`}
               onClick={() => props.onQualityPresetChange(presetId)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="drawer-row">
+        <span class="drawer-label">{t('settings.battleAnim', undefined, locale)}</span>
+        <div class="drawer-seg">
+          {(
+            [
+              ['player_only', t('settings.battleAnimPlayer', undefined, locale)],
+              ['all', t('settings.battleAnimAll', undefined, locale)],
+              ['off', t('settings.battleAnimOff', undefined, locale)]
+            ] as const
+          ).map(([animMode, label]) => (
+            <button
+              key={animMode}
+              type="button"
+              class={`touch-btn ${props.battleAnimationMode === animMode ? 'is-active' : ''}`}
+              data-testid={`battle-anim-${animMode}-btn`}
+              onClick={() => props.onBattleAnimationModeChange(animMode)}
             >
               {label}
             </button>

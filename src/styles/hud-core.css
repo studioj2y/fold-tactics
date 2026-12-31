@@ -1374,59 +1374,61 @@
   white-space: nowrap;
 }
 
-.unit-pip.is-ready-pip {
-  padding: 0 calc(4px * var(--ui-scale));
-  background: var(--paper-ivory);
-  border-color: #325d3c;
+.faction-emblem-svg {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  vertical-align: -2px;
 }
 
-.ready-pip-dot {
-  display: block;
-  width: calc(8px * var(--ui-scale));
-  height: calc(8px * var(--ui-scale));
-  border-radius: 999px;
-  background: #4c8258;
-  box-shadow: 0 0 0 1.5px var(--paper-ivory);
+.badge-emblem-icon {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+  color: #fff6e4;
+}
+
+.unit-pip.is-ready-pip {
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  padding: 0;
+  border-radius: 5px 5px 9px 9px;
+  border: 1.5px solid var(--paper-ink);
+  box-shadow:
+    0 1.5px 0 rgba(58, 42, 30, 0.38),
+    inset 0 1px 0 rgba(255, 248, 232, 0.35);
+}
+
+.ready-pip-emblem {
+  width: calc(14px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
+  color: #faf4e6;
 }
 
 .unit-pip.is-ready-pip.faction-crimson {
-  border-color: #9b3b37;
-}
-
-.unit-pip.is-ready-pip.faction-crimson .ready-pip-dot {
-  background: #c85652;
+  background: linear-gradient(160deg, #cf544b 0%, #9f352f 100%);
+  border-color: #4a231e;
 }
 
 .unit-pip.is-ready-pip.faction-azure {
-  border-color: #3b5f7e;
-}
-
-.unit-pip.is-ready-pip.faction-azure .ready-pip-dot {
-  background: #5882a6;
+  background: linear-gradient(160deg, #5d8fb7 0%, #376184 100%);
+  border-color: #263d52;
 }
 
 .unit-pip.is-ready-pip.faction-amber {
-  border-color: #ad7c22;
-}
-
-.unit-pip.is-ready-pip.faction-amber .ready-pip-dot {
-  background: #d9a441;
+  background: linear-gradient(160deg, #e0ac43 0%, #b57c1c 100%);
+  border-color: #543b15;
 }
 
 .unit-pip.is-ready-pip.faction-verdant {
-  border-color: #325d3c;
-}
-
-.unit-pip.is-ready-pip.faction-verdant .ready-pip-dot {
-  background: #4c8258;
+  background: linear-gradient(160deg, #589364 0%, #33663e 100%);
+  border-color: #223d28;
 }
 
 .unit-pip.is-ready-pip.faction-soot {
-  border-color: #54446a;
-}
-
-.unit-pip.is-ready-pip.faction-soot .ready-pip-dot {
-  background: #7a6892;
+  background: linear-gradient(160deg, #7f6c96 0%, #524368 100%);
+  border-color: #30263d;
 }
 
 .unit-hp-badge.is-acted,

@@ -88,7 +88,7 @@ import {
   isSkirmishMapAllowedInBuild,
   isWebDemoBuild
 } from '../platform/buildTarget';
-import type { BattleCameraMode, QualityPreset } from './userPreferences';
+import type { BattleAnimationMode, BattleCameraMode, QualityPreset } from './userPreferences';
 import type { ActionableTargetEntry } from '../render/tacticalFocus';
 import { CoPortraitSlot } from './CoPortraitSlot';
 import { formatSevenPowerOutcome, PowerCutInBanner, type CutInBannerPayload } from './PowerCutInBanner';
@@ -99,6 +99,7 @@ import {
   type UiMenuAction,
   type UiSelectionState
 } from './interaction';
+import { FactionEmblem } from './FactionEmblem';
 import { StampIcon } from './StampIcons';
 import {
   evaluateMissionChecklist,
@@ -148,6 +149,8 @@ export interface MatchHudProps {
   readonly onToggleCombatCutaway: () => void;
   readonly battleCameraMode: BattleCameraMode;
   readonly onBattleCameraModeChange: (mode: BattleCameraMode) => void;
+  readonly battleAnimationMode: BattleAnimationMode;
+  readonly onBattleAnimationModeChange: (mode: BattleAnimationMode) => void;
   readonly undoCount: number;
   readonly undoLabel: string | null;
   readonly dangerZoneActive: boolean;
@@ -657,7 +660,10 @@ export function MatchHud(props: MatchHudProps) {
       {!props.launcherOpen && !props.storyModalOpen && (
       <div class="match-hud">
         <div class={`hud-pill journal-strip match-top-left faction-border-${activePlayer.faction}`}>
-          <span class={`badge faction-bg-${activePlayer.faction}`}>{factionName}</span>
+          <span class={`badge faction-bg-${activePlayer.faction}`}>
+            <FactionEmblem faction={activePlayer.faction} className="badge-emblem-icon" />
+            {factionName}
+          </span>
           <span class="day-text">Day {state.day}</span>
           <span class="funds-text" data-testid="funds-readout">
             {activePlayer.funds.toLocaleString()}G
@@ -916,7 +922,10 @@ export function MatchHud(props: MatchHudProps) {
             class={`ai-turn-banner faction-border-${activePlayer.faction}`}
             data-testid="ai-turn-banner"
           >
-            <span class={`badge faction-bg-${activePlayer.faction}`}>{factionName}</span>
+            <span class={`badge faction-bg-${activePlayer.faction}`}>
+            <FactionEmblem faction={activePlayer.faction} className="badge-emblem-icon" />
+            {factionName}
+          </span>
             <span class="ai-banner-text">{isEn ? 'AI Commanding…' : 'AI 指挥行动中'}</span>
             <button
               type="button"
@@ -961,6 +970,7 @@ export function MatchHud(props: MatchHudProps) {
             qualityPreset={props.qualityPreset}
             combatCutawayEnabled={props.combatCutawayEnabled}
             battleCameraMode={props.battleCameraMode}
+            battleAnimationMode={props.battleAnimationMode}
             autoEndTurn={props.autoEndTurn}
             autoFocusEnabled={props.autoFocusEnabled}
             opponentMode={props.opponentMode}
@@ -970,6 +980,7 @@ export function MatchHud(props: MatchHudProps) {
             onQualityPresetChange={props.onQualityPresetChange}
             onToggleCombatCutaway={props.onToggleCombatCutaway}
             onBattleCameraModeChange={props.onBattleCameraModeChange}
+            onBattleAnimationModeChange={props.onBattleAnimationModeChange}
             onBgmVolumeChange={props.onBgmVolumeChange}
             onSfxVolumeChange={props.onSfxVolumeChange}
             onTogglePitch={props.onTogglePitch}
